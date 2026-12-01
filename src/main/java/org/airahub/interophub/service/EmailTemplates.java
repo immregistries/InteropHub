@@ -159,6 +159,33 @@ public final class EmailTemplates {
     }
 
     // -------------------------------------------------------------------------
+    // TOPIC_SPACE_MEMBER_ADDED — tell someone an admin added them to a topic space
+    // -------------------------------------------------------------------------
+
+    public static String topicSpaceMemberAddedSubject(String spaceName) {
+        return "You've been added to the "
+                + (spaceName != null && !spaceName.isBlank() ? spaceName : "InteropHub") + " topic space";
+    }
+
+    public static String topicSpaceMemberAddedBody(String recipientName, String spaceName, String addedByName,
+            String spaceLink, String homeLink, boolean includeRegistrationCta) {
+        String space = spaceName != null && !spaceName.isBlank() ? spaceName : "an InteropHub";
+        StringBuilder body = new StringBuilder();
+        body.append("Hi ").append(recipientName != null && !recipientName.isBlank() ? recipientName : "there")
+                .append(",\n\n");
+        body.append("You've been added to the ").append(space).append(" topic space on InteropHub");
+        if (addedByName != null && !addedByName.isBlank()) {
+            body.append(" by ").append(addedByName);
+        }
+        body.append(".\n\nYou can now see its topics and meetings:\n  ").append(spaceLink).append("\n");
+        if (includeRegistrationCta) {
+            body.append("\nTo sign in for the first time, enter this email address at:\n  ")
+                    .append(homeLink != null ? homeLink : spaceLink).append("\n");
+        }
+        return body.toString();
+    }
+
+    // -------------------------------------------------------------------------
     // TOPIC_FOLLOWER_REGISTRATION_INVITE — invite an unregistered follower to
     // finish registering
     // -------------------------------------------------------------------------

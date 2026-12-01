@@ -20,12 +20,25 @@ final class AdminShellRenderer {
 
     static void render(HttpServletRequest request, HttpServletResponse response, String documentTitle,
             AdminSection section, String activeHref, ContentRenderer contentRenderer) throws IOException {
+        render(request, response, documentTitle, section, activeHref, null, null, contentRenderer);
+    }
+
+    /**
+     * Same as above, plus an optional page-specific local stylesheet and
+     * markup (typically a script tag) written after the content.
+     */
+    static void render(HttpServletRequest request, HttpServletResponse response, String documentTitle,
+            AdminSection section, String activeHref, String localStylesheet, String trailingHtml,
+            ContentRenderer contentRenderer) throws IOException {
         String contextPath = request.getContextPath();
-        AiraPage page = InteropAiraPageFactory.base(request, documentTitle)
+        var builder = InteropAiraPageFactory.base(request, documentTitle)
                 .applicationSubtitle("Admin")
                 .mainClass("aira-main")
-                .context(InteropAiraPageFactory.adminContext(section))
-                .build();
+                .context(InteropAiraPageFactory.adminContext(section));
+        if (localStylesheet != null) {
+            builder.addLocalStylesheet(localStylesheet);
+        }
+        AiraPage page = builder.build();
 
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
@@ -38,6 +51,9 @@ final class AdminShellRenderer {
             AdminSectionNavRenderer.render(out, contextPath, section, contextPath + activeHref);
             out.println("      </div>");
             out.println("    </div>");
+            if (trailingHtml != null) {
+                out.println(trailingHtml);
+            }
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }

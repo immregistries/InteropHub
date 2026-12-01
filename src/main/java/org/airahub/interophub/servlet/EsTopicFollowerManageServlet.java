@@ -9,6 +9,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.airahub.interophub.dao.EsSubscriptionDao;
@@ -18,8 +19,11 @@ import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.EmailReason;
+import org.airahub.interophub.service.PersonPicker;
+import org.airahub.interophub.service.PersonPickerService;
 import org.airahub.interophub.service.TopicFollowerCsv;
 import org.airahub.interophub.service.TopicFollowerManagementService;
+import org.airahub.interophub.service.TopicFollowerPickerContext;
 
 /**
  * Handles the managed-follower workflow (docs/topic-managed-followers.md):
@@ -41,6 +45,7 @@ public class EsTopicFollowerManageServlet extends HttpServlet {
     private final EsTopicDao esTopicDao;
     private final EsSubscriptionDao subscriptionDao;
     private final TopicFollowerManagementService followerService;
+    private final PersonPickerService pickerService = new PersonPickerService();
 
     public EsTopicFollowerManageServlet() {
         this.authFlowService = new AuthFlowService();
@@ -152,27 +157,45 @@ public class EsTopicFollowerManageServlet extends HttpServlet {
         response.sendRedirect(manageUrl(contextPath, topicId));
     }
 
+    /**
+     * Adds the people chosen in the universal person picker
+     * (docs/tasks/universal-person-picker.md): existing accounts, or new
+     * people who get a pending account. Private-space rules are applied by
+     * {@link PersonPickerService#prepare}.
+     */
     private void handleAdd(HttpServletRequest request, HttpServletResponse response, String contextPath,
             Long topicId, User viewer) throws IOException {
-        String email = trimToNull(request.getParameter("email"));
-        String firstName = trimToNull(request.getParameter("firstName"));
-        String lastName = trimToNull(request.getParameter("lastName"));
-        String organization = trimToNull(request.getParameter("organization"));
         String reason = trimToNull(request.getParameter("reason"));
         boolean sendNotification = request.getParameter("sendNotification") != null;
 
-        if (email == null) {
-            redirectWithError(response, contextPath, topicId, "An email address is required.");
+        List<PersonPicker.Person> people = PersonPicker.parse(request.getParameterMap());
+        if (people.isEmpty()) {
+            redirectWithError(response, contextPath, topicId, "Choose at least one person to add.");
             return;
         }
 
-        TopicFollowerManagementService.Outcome<EsSubscription> outcome = followerService.addManagedFollower(
-                topicId, email, firstName, lastName, organization, reason, viewer.getUserId(), sendNotification);
-        if (!outcome.isSuccess()) {
-            redirectWithError(response, contextPath, topicId, outcome.getErrorMessage());
-            return;
+        TopicFollowerPickerContext context = new TopicFollowerPickerContext();
+        List<PersonPickerService.Prepared> prepared = pickerService.prepare(context, topicId, people, viewer);
+        List<PersonPicker.Outcome> outcomes = new ArrayList<>();
+        for (PersonPickerService.Prepared item : prepared) {
+            if (!item.ready()) {
+                outcomes.add(item.outcome());
+                continue;
+            }
+            User account = item.account();
+            PersonPicker.Person person = item.person();
+            TopicFollowerManagementService.Outcome<EsSubscription> outcome = followerService.addManagedFollower(
+                    topicId, account.getEmail(),
+                    person.userId() == null ? person.firstName() : null,
+                    person.userId() == null ? person.lastName() : null,
+                    person.userId() == null ? person.organization() : null,
+                    reason, viewer.getUserId(), sendNotification);
+            outcomes.add(outcome.isSuccess() ? item.outcome()
+                    : new PersonPicker.Outcome(item.outcome().label(), PersonPicker.AddStatus.INVALID,
+                            outcome.getErrorMessage()));
         }
-        response.sendRedirect(manageUrl(contextPath, topicId));
+        response.sendRedirect(manageUrl(contextPath, topicId) + "?notice="
+                + URLEncoder.encode(PersonPicker.summarize(outcomes, context.rosterLabel()), StandardCharsets.UTF_8));
     }
 
     private void handleInvite(HttpServletRequest request, HttpServletResponse response, String contextPath,

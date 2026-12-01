@@ -1,6 +1,6 @@
 # Task: One Way to Pick or Invite a Person
 
-**Status:** Proposed task, not yet scheduled
+**Status:** Steps 1-3 done 2026-11-30 (Dandelion action 798397). Next: step 4 (initiatives, meeting attendance).
 **Needed by:** Topic Reference review rounds (`docs/topic-reference-review-rounds-design.md`, Section 4), and every screen below
 **Goal:** Make it quick to pull people into InteropHub. Anywhere a person is added to something, the user picks an existing person in a few keystrokes, or, when the person is not found, enters them and invites them in the same flow, without leaving the page.
 
@@ -45,3 +45,72 @@ The task should also look for other places that take a person by email or user I
 5. Use it for review round reviewers.
 
 Steps 1 to 3 should be done before the review round champion UI (workstream 2 in the review rounds design), so that the reviewer picker is built on it rather than as a fifth variant.
+
+## 5. Inventory (step 1, 2026-11-30)
+
+Every screen that adds a person to something. "Adopt" is when it moves onto the picker.
+
+| # | Screen | Today | Who may do it | Adopt |
+|---|---|---|---|---|
+| 1 | Topic followers (`EsTopicManageServlet.renderAddFollowerForm` → `EsTopicFollowerManageServlet` `action=add`) | Free-text email, name, org, reason, "notify" box. Unknown email: subscription row only, no `User`. | App admin, space admin, champion/support for the topic (`TopicSpaceAccessService.canEditTopic`) | Step 3 |
+| 2 | Topic space members (`AdminEsTopicSpaceServlet.handleAddMember`) | Exact email + role. Fails if there is no `User`. No email sent. | App admin | Step 3 |
+| 3 | Initiative members / participants (`InitiativePageRenderer` + `PeopleDirectory`, `js/initiative-people-search.js`; "People to bring in" Add buttons in `SmallGroupPageRenderer`) | Ranked search, "Add new" falls back to name + email | Initiative managers | Step 4 |
+| 4 | Initiative managers (`InitiativePageRenderer` "add-manager") | Exact email of an existing account | Initiative owner | Step 4 (accounts only, no invite) |
+| 5 | Meeting attendance console (`EsMeetingAttendanceConsoleServlet`, `EsMeetingAttendanceSearchServlet`, `js/meeting-attendance-search.js`) | Search over all users, flags expected/checked-in; walk-in form with optional email | Meeting controllers (`MeetingAuthorizationService.canControlMeeting`) | Step 4 |
+| 6 | Agenda item presenters (`EsAgendaServlet` `addPresenter`) | `<datalist>` over all users, plus a separate "add by name & email" form | Agenda editors | Later (after step 4) |
+| 7 | Meeting chair / scribe (`EsAgendaServlet` `updateMeetingRoles`) | `<select>` of every user (`findAllOrderByName`) | Agenda editors | Later; the select grows with every new user |
+| 8 | Live meeting role assignment (`EsMeetingWorkspaceServlet` `assignRole`) | `<select>` of every user | Live-role assigners | Later, same reason as 7 |
+| 9 | Review round reviewers | New | Round author (champion/staff/admin) | Step 5 |
+| — | Checklist assignee (`ChecklistPageRenderer`), workspace system contacts (`WorkspaceSystemServlet`), app admins (`AdminAdminsServlet`) | Short bounded selects, or an admin-only search that already works | — | Keep as is |
+
+Not in scope: self-service forms (sign-in, registration, meeting registration, unsubscribe, campaign registration) and the admin email-log filter.
+
+Two findings that shape the design:
+
+- **Only one place creates accounts**, `AuthService.registerUser` (status ACTIVE, `emailVerified=false`). Attendance and the registration page use it; followers do not create a `User` at all. Accounts created by attendance never accept the registration legal terms, because sign-in skips the profile/terms form once a `User` exists.
+- **Private spaces are not checked when adding followers.** A champion can add anyone as a follower of a topic in a private space today.
+
+## 6. Design (step 2, proposed 2026-11-30)
+
+### Server side
+
+- **`PersonPickerContext`** (interface, one implementation per screen): `key()` (`topic-followers`, `space-members`, later `initiative-members`, `meeting-attendance`, `review-reviewers`); `canUse(actor, targetId)`; `rosterLabel()` ("Follows this topic", "Member of this space"); `roster(targetId, needle)` returning candidates; `alreadyIn(targetId, person)` returning a label or null; `signals(targetId, person, actor)`; `privateSpaceId(targetId)` (null when the target is not in a private space); `add(targetId, person, actor, options)`.
+- **`PersonDirectory`** (generalizes `PeopleDirectory`): searches the global sources once (accounts via `UserDao.searchUsers`, people known by email from subscriptions and meeting registrants), adds the context's roster, and ranks with `PeopleSearch.rank` (roster, then accounts, then known by email; deduped by normalized email). `PeopleSearch.Source.ROSTER` takes its label from the context. `PeopleDirectory` stays as is until step 4, when it becomes the initiative context.
+- **Who can search whom: `PersonVisibility.canSearchAll(actor)`**, the one place the rule lives: app admin, any space admin, or champion/support on any topic. Everyone allowed to use either step-3 screen already qualifies.
+- **Endpoint: `GET /people/picker?context=…&targetId=…&q=…`** returns `{ok, results:[{source, sourceLabel, userId, email, name, firstName, lastName, organization, alreadyIn, signals:[], spaceAccess}]}`, where `spaceAccess` is `MEMBER`, `CONFIRM` (not a member; this actor may grant it) or `BLOCKED` (not a member; this actor may not). It returns 403 unless `context.canUse(actor, targetId)`. Adding stays on each screen's own POST, so redirects, messages and options (role, reason, notify) stay where they are.
+- **`PersonPickerService.add(context, targetId, people, actor, confirmSpaceAccess)`** is shared by the screens' POST handlers. For each person: resolve or create the pending account; apply the private-space rule; call `context.add`; collect a per-person result ("added", "already there", "blocked") for the page message.
+- **Pending accounts: `PendingAccountService.findOrCreate(email, first, last, org)`**: reuse the non-deleted `User` with that normalized email, otherwise `AuthService.registerUser`. Every context uses it, so followers, members, attendees and reviewers all get the same kind of account. *(Decision needed, see below.)*
+- **Private spaces.** When `privateSpaceId` is set and the person is not an active member: a non-admin's result is `BLOCKED`, shown but not selectable, with "Not in this private topic space; ask a space admin". A space admin or app admin sees `CONFIRM`; choosing them shows "This gives *name* access to the entire *space* topic space, not just this topic," and the form must carry `confirmSpaceAccess=1`. The server checks again and adds an ACTIVE `MANUAL` space membership before calling `context.add`. A new invited person in a private space follows the same rule.
+- **Emails: `PersonInviteMailer`**, built from the follower code: checks the general unsubscribe, sends, writes `EmailSendLog` with the context's reason code, and keeps the `lastSentAt` cooldown. Followers keep their current "added as a follower" email. Space members get a new `TOPIC_SPACE_MEMBER_ADDED` email ("You've been added to the *space* topic space", with a sign-in link), sent when "Notify them" is checked (on by default).
+
+### Component
+
+- **`PersonPickerRenderer.render(out, config)`** writes the markup and **`js/person-picker.js`** drives it. Config: context, targetId, search URL, single or multiple, input name prefix.
+- Markup uses only what `aira-web` 0.1.17 already ships: `aira-search-input`, `aira-search-popover`, `aira-search-listbox`, `aira-search-option` (with `__title` and `__meta`), `aira-search-option--action` for "Someone else…", `aira-search-group__label` for source headings, `aira-chip-list` / `aira-chip` for the people chosen so far, and `aira-dialog-search` when inside a dialog.
+- Keyboard: combobox with `aria-activedescendant`; Up/Down move, Enter picks, Esc closes; Backspace on an empty field removes the last chip.
+- Already-there and blocked rows render with `aria-disabled="true"` and their label. `aira.css` has no disabled state for `aira-search-option`, so I'll propose `.aira-search-option[aria-disabled="true"]` in `aira-css-proposed-changes.md` and carry a small, marked temporary rule locally until it ships.
+- Each chosen person becomes a hidden group of inputs (`person.N.userId`, `.email`, `.firstName`, `.lastName`, `.organization`, `.spaceConfirm`), parsed by one helper, `PersonPickerInput.parse(request)`.
+- "Someone else…", or no match, opens the inline form: email (filled in when the query looks like an email), first name, last name, organization.
+
+### Adoption in step 3
+
+- **Followers:** the "+ Add a follower" form becomes the picker (multiple), keeping the reason field and the "notify" box. Already-following people show "Follows this topic".
+- **Space members:** the "Add Member" form becomes the picker (multiple), plus the role select and "Notify them". People without an account are invited instead of getting "No user was found".
+- **Tests:** unit tests for ranking with a context roster, the visibility rule, the private-space decision (`MEMBER` / `CONFIRM` / `BLOCKED`), the pending-account rule and input parsing. Then a local run of both screens.
+- Not in step 3: retiring the attendance endpoint and moving initiatives (step 4).
+
+### Decisions (agreed with Nathan 2026-11-30)
+
+1. **Pending accounts for followers.** Today an unknown follower is only a subscription row (status "Not registered"; the invite is a registration invite). With one rule, adding them creates an unverified `User`, so they show as "Unverified" and the invite becomes the verify-email magic link. **Agreed: yes, one rule.**
+2. **Legal terms for pending accounts.** People whose account was created for them (attendance today, the picker next) never see the registration terms. **Agreed: separate task, `docs/tasks/pending-account-legal-terms.md`.**
+3. **Private-space check for followers.** This tightens today's behavior: champions in private spaces can no longer add non-members as followers. **Agreed: yes; private spaces need special consideration before anyone is added.**
+
+## 7. Step 3 as built (2026-11-30)
+
+- `service/PersonPicker` (pure rules, unit tested in `PersonPickerTest`), `PersonPickerContext`, `PersonPickerContexts`, `PersonDirectory`, `PersonPickerService`, `PersonInviteMailer`, `TopicFollowerPickerContext`, `TopicSpaceMemberPickerContext`.
+- `servlet/PersonPickerSearchServlet` at `/people/picker`, `servlet/PersonPickerRenderer`, `webapp/js/person-picker.js`. Disabled matches use the shared `aira-search-option[aria-disabled="true"]` style from aira-web 0.1.18 (the temporary local `css/person-picker.css` was removed).
+- Followers (`EsTopicManageServlet`, `EsTopicFollowerManageServlet`) and admin space members (`AdminEsTopicSpaceServlet`) use it. `AdminShellRenderer.render` gained an overload for a page stylesheet and script.
+- Differences from Section 6: the context has no `add` method; each screen's POST handler calls `PersonPickerService.prepare` and then does its own add for each READY person. Follower emails still go through `TopicFollowerManagementService`; only the new space-member email uses `PersonInviteMailer`. Step 4 can move follower emails onto it.
+- Search now matches every word of the query ("jenn jub"), which the attendance and initiative searches don't.
+- The "added as a follower" email now includes the finish-registering link for unverified accounts too, since invited followers now get a pending account.
+- Verified locally: admin and non-admin (support) on a private-space topic, forged confirm rejected, no account created for blocked people, space-member add with pending account and email log entry, keyboard flow in the browser.

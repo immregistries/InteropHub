@@ -1118,6 +1118,16 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>PersonPickerSearchServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.PersonPickerSearchServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>PersonPickerSearchServlet</servlet-name>
+    <url-pattern>/people/picker</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>EsAgendaConfluenceServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.EsAgendaConfluenceServlet</servlet-class>
   </servlet>

@@ -162,10 +162,10 @@ class TopicReferenceAuthorPagesTest {
         String html = html(TopicReferenceSectionData.view(186L, true, "/hub", List.of(
                 TopicReferenceSectionData.present("/hub", 186L, "guide-hosted", "Hosted guide", "HUB", false,
                         List.of(), List.of(), digest)), 0));
-        assertTrue(html.contains("topic-reference-stat__value\">6</span>"));
-        assertTrue(html.contains("topic-reference-stat__value\">1</span>"));
-        assertTrue(html.contains("topic-reference-stat__value\">2</span>"));
-        assertTrue(html.contains("topic-reference-stat__value\">4</span>"));
+        assertTrue(html.contains("aira-stat__value\">6</span>"));
+        assertTrue(html.contains("aira-stat__value\">1</span>"));
+        assertTrue(html.contains("aira-stat__value\">2</span>"));
+        assertTrue(html.contains("aira-stat__value\">4</span>"));
         assertTrue(html.contains("View all 6 open comments"));
         assertTrue(html.contains("/hub/es/topic-guide-comments/186?document=guide-hosted&amp;show=OPEN"));
         assertTrue(html.contains("+1 more"));
@@ -288,7 +288,7 @@ class TopicReferenceAuthorPagesTest {
                         new TopicReferenceSectionData.LabelChoice("v0.3.0", "CURRENT", "CLOSED", "/x/", null)),
                         TopicReferenceDigest.empty(), false, true)), 0, true));
         assertTrue(closed.contains("Comments are closed on this version."));
-        assertFalse(closed.contains("topic-reference-stat__value"));
+        assertFalse(closed.contains("aira-stat__value"));
 
         String editorsOnly = html(TopicReferenceSectionData.view(189L, true, "/hub", List.of(
                 TopicReferenceSectionData.presentLabels("/hub", 189L, "g", "Guide", "HUB", true, List.of(

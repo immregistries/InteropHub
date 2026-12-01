@@ -1,6 +1,5 @@
-> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.17`.
+> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.18`.
 > Refresh this copy from the source project on every version bump — see `docs/aira-web/README.md`.
-
 # AIRA Web Adoption Guide
 
 This guide explains how Java Servlet applications can adopt shared AIRA web resources.

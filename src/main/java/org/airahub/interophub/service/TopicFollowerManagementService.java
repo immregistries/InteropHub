@@ -337,7 +337,8 @@ public class TopicFollowerManagementService {
             String recipientName = resolveDisplayName(matchedUser, subscription);
             String topicLink = hubLinkService.buildTopicLink(subscription.getEsTopicId());
             String manageLink = buildManageLink(subscription.getEmail(), emailNormalized);
-            boolean includeRegistrationCta = matchedUser == null;
+            // A pending account made by the person picker is not yet verified: still invite them in.
+            boolean includeRegistrationCta = matchedUser == null || !Boolean.TRUE.equals(matchedUser.getEmailVerified());
             String homeLink = includeRegistrationCta ? hubLinkService.buildLink("/home") : null;
 
             String subject = EmailTemplates.topicFollowerAddedSubject(topicName);

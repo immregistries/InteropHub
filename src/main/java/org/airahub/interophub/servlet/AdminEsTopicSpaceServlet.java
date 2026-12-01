@@ -23,7 +23,15 @@ import org.airahub.interophub.dao.UserDao;
 import org.airahub.interophub.model.EsTopicSpace;
 import org.airahub.interophub.model.EsTopicSpaceMember;
 import org.airahub.interophub.model.User;
+import org.airahub.interophub.service.EmailReason;
+import org.airahub.interophub.service.EmailTemplates;
+import org.airahub.interophub.service.HubLinkService;
+import org.airahub.interophub.service.PersonInviteMailer;
+import org.airahub.interophub.service.PersonNames;
+import org.airahub.interophub.service.PersonPicker;
+import org.airahub.interophub.service.PersonPickerService;
 import org.airahub.interophub.service.TopicSpaceAutoMembershipService;
+import org.airahub.interophub.service.TopicSpaceMemberPickerContext;
 
 public class AdminEsTopicSpaceServlet extends HttpServlet {
 
@@ -36,6 +44,9 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
     private final EsMeetingDao meetingDao;
     private final UserDao userDao;
     private final TopicSpaceAutoMembershipService autoMembershipService;
+    private final PersonPickerService pickerService = new PersonPickerService();
+    private final PersonInviteMailer inviteMailer = new PersonInviteMailer();
+    private final HubLinkService hubLinkService = new HubLinkService();
 
     public AdminEsTopicSpaceServlet() {
         this.topicSpaceDao = new EsTopicSpaceDao();
@@ -90,6 +101,10 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
             String message = request.getParameter("saved") != null ? "Topic Space updated." : null;
             if (request.getParameter("memberSaved") != null) {
                 message = "Membership updated.";
+            }
+            String memberNotice = trimToNull(request.getParameter("memberNotice"));
+            if (memberNotice != null) {
+                message = memberNotice;
             }
             Integer autoAdded = parseIntOrNull(request.getParameter("autoAdded"));
             if (autoAdded != null) {
@@ -207,6 +222,12 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
         }
     }
 
+    /**
+     * Adds the people chosen in the universal person picker
+     * (docs/tasks/universal-person-picker.md) as members with the chosen
+     * role. People with no account get a pending one; "Notify them" sends
+     * the TOPIC_SPACE_MEMBER_ADDED email.
+     */
     private void handleAddMember(HttpServletRequest request, HttpServletResponse response, String contextPath,
             User adminUser) throws IOException {
         Long spaceId = parseId(trimToNull(request.getParameter("esTopicSpaceId")));
@@ -221,38 +242,60 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
             return;
         }
 
-        String email = trimToNull(request.getParameter("memberEmail"));
         String roleRaw = trimToNull(request.getParameter("memberRole"));
+        boolean notify = request.getParameter("notifyMembers") != null;
         try {
-            String normalizedEmail = required(email, "Member email").toLowerCase(Locale.ROOT);
-            User user = userDao.findByEmailNormalized(normalizedEmail).orElse(null);
-            if (user == null) {
-                throw new IllegalArgumentException("No user was found for that email address.");
-            }
-
             EsTopicSpaceMember.MemberRole role = parseMemberRole(required(roleRaw, "Member role"));
-            EsTopicSpaceMember member = memberDao.findBySpaceIdAndUserId(spaceId, user.getUserId()).orElse(null);
-            if (member != null && member.getMemberStatus() != EsTopicSpaceMember.MemberStatus.REMOVED) {
-                throw new IllegalArgumentException("That user is already a member of this Topic Space.");
+            List<PersonPicker.Person> people = PersonPicker.parse(request.getParameterMap());
+            if (people.isEmpty()) {
+                throw new IllegalArgumentException("Choose at least one person to add.");
             }
-
-            if (member == null) {
-                member = new EsTopicSpaceMember();
-                member.setEsTopicSpaceId(spaceId);
-                member.setUserId(user.getUserId());
-            } else {
-                // Re-adding someone who was removed: reuse their row and record who brought them back.
-                member.setMemberStatus(EsTopicSpaceMember.MemberStatus.ACTIVE);
-                member.setStatusChangedAt(LocalDateTime.now());
-                member.setStatusChangedByUserId(adminUser.getUserId());
+            TopicSpaceMemberPickerContext context = new TopicSpaceMemberPickerContext();
+            List<PersonPicker.Outcome> outcomes = new ArrayList<>();
+            for (PersonPickerService.Prepared item : pickerService.prepare(context, spaceId, people, adminUser)) {
+                if (item.ready()) {
+                    addMember(topicSpace, item.account(), role, adminUser, notify);
+                }
+                outcomes.add(item.outcome());
             }
-            member.setRole(role);
-            member.setMemberSource(EsTopicSpaceMember.MemberSource.MANUAL);
-            memberDao.saveOrUpdate(member);
+            String notice = PersonPicker.summarize(outcomes, context.rosterLabel());
             response.sendRedirect(contextPath + "/admin/es/topic-spaces?esTopicSpaceId=" + spaceId
-                    + "&memberSaved=1");
+                    + "&memberNotice=" + URLEncoder.encode(notice, StandardCharsets.UTF_8));
         } catch (Exception ex) {
             renderDetails(request, response, topicSpace, ex.getMessage());
+        }
+    }
+
+    private void addMember(EsTopicSpace topicSpace, User user, EsTopicSpaceMember.MemberRole role, User adminUser,
+            boolean notify) {
+        Long spaceId = topicSpace.getEsTopicSpaceId();
+        EsTopicSpaceMember member = memberDao.findBySpaceIdAndUserId(spaceId, user.getUserId()).orElse(null);
+        if (member == null) {
+            member = new EsTopicSpaceMember();
+            member.setEsTopicSpaceId(spaceId);
+            member.setUserId(user.getUserId());
+            member.setMemberStatus(EsTopicSpaceMember.MemberStatus.ACTIVE);
+        } else {
+            // Re-adding someone who was removed: reuse their row and record who brought them back.
+            member.setMemberStatus(EsTopicSpaceMember.MemberStatus.ACTIVE);
+            member.setStatusChangedAt(LocalDateTime.now());
+            member.setStatusChangedByUserId(adminUser.getUserId());
+        }
+        member.setRole(role);
+        member.setMemberSource(EsTopicSpaceMember.MemberSource.MANUAL);
+        memberDao.saveOrUpdate(member);
+        if (notify) {
+            String recipientName = PersonNames.display(user.getDisplayName(), user.getFirstName(), user.getLastName(),
+                    null, null, null);
+            String spaceLink = hubLinkService.buildLink("/es/topics?space="
+                    + URLEncoder.encode(orEmpty(topicSpace.getSpaceCode()), StandardCharsets.UTF_8));
+            boolean unverified = !Boolean.TRUE.equals(user.getEmailVerified());
+            inviteMailer.send(EmailReason.TOPIC_SPACE_MEMBER_ADDED, user,
+                    EmailTemplates.topicSpaceMemberAddedSubject(topicSpace.getSpaceName()),
+                    EmailTemplates.topicSpaceMemberAddedBody(
+                            "Unnamed contact".equals(recipientName) ? null : recipientName,
+                            topicSpace.getSpaceName(), adminUser.getFullName(), spaceLink,
+                            hubLinkService.buildLink("/home"), unverified));
         }
     }
 
@@ -369,7 +412,7 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
         long meetingCount = meetingDao.countBySpaceId(topicSpace.getEsTopicSpaceId());
 
         AdminShellRenderer.render(request, response, "Topic Space - InteropHub", AdminSection.TOPIC_SPACES,
-                ACTIVE_HREF, out -> {
+                ACTIVE_HREF, null, PersonPickerRenderer.scriptTag(contextPath), out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">"
                             + escapeHtml(orEmpty(topicSpace.getSpaceName())) + "</h2>");
@@ -488,17 +531,15 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
                             renderRemovedMembers(out, contextPath, topicSpace, removedMembers, usersById);
                         }
 
-                        out.println("            <h3 class=\"aira-subsection-title\">Add Member</h3>");
+                        out.println("            <h3 class=\"aira-subsection-title\">Add Members</h3>");
                         out.println("            <form class=\"aira-form\" action=\"" + contextPath
                                 + "/admin/es/topic-spaces\" method=\"post\">");
                         out.println("              <input type=\"hidden\" name=\"action\" value=\"addMember\" />");
                         out.println("              <input type=\"hidden\" name=\"esTopicSpaceId\" value=\""
                                 + topicSpace.getEsTopicSpaceId() + "\" />");
-                        out.println("              <div class=\"aira-field\">");
-                        out.println("                <label for=\"memberEmail\">User Email (required)</label>");
-                        out.println(
-                                "                <input class=\"aira-input\" id=\"memberEmail\" name=\"memberEmail\" type=\"email\" required />");
-                        out.println("              </div>");
+                        PersonPickerRenderer.render(out, contextPath, new PersonPickerRenderer.Config(
+                                TopicSpaceMemberPickerContext.KEY, topicSpace.getEsTopicSpaceId(), "memberPicker",
+                                true, "People to add", null));
                         out.println("              <div class=\"aira-field\">");
                         out.println("                <label for=\"memberRole\">Role</label>");
                         out.println(
@@ -507,9 +548,11 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
                         out.println("                  <option value=\"ADMIN\">ADMIN</option>");
                         out.println("                </select>");
                         out.println("              </div>");
+                        out.println("              <label class=\"aira-radio\"><input type=\"checkbox\""
+                                + " name=\"notifyMembers\" checked /> Notify them by email</label>");
                         out.println("              <div class=\"aira-action-group\">");
                         out.println(
-                                "                <button class=\"aira-button aira-button--primary\" type=\"submit\">Add Member</button>");
+                                "                <button class=\"aira-button aira-button--primary\" type=\"submit\">Add Members</button>");
                         out.println("              </div>");
                         out.println("            </form>");
                     }

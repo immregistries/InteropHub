@@ -65,6 +65,9 @@ public final class EmailReason {
     /** Invites a manually-added topic follower with an unverified account to verify their email. */
     public static final String TOPIC_FOLLOWER_VERIFY_EMAIL = "TOPIC_FOLLOWER_VERIFY_EMAIL";
 
+    /** Sent when an admin adds someone to a topic space through the person picker. */
+    public static final String TOPIC_SPACE_MEMBER_ADDED = "TOPIC_SPACE_MEMBER_ADDED";
+
     /**
      * Invites a staff-observed attendee (registered, verified account) to
      * confirm/sign their own attendance.

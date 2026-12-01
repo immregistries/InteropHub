@@ -153,6 +153,25 @@ Use metadata chips for compact label/value facts such as stage, path, champion, 
 </span>
 ```
 
+### Linked Stats
+
+Use `aira-stat` for a small count stacked over a short label, such as Open, Overdue, or Flags on a queue summary. It is usually a link to the filtered list; a `span` works for a count with no destination. Put a row of them in `aira-cluster` so they wrap on narrow screens. The text stays the body color; hover and focus get the row-hover background.
+
+```html
+<div class="aira-cluster">
+  <a class="aira-stat" href="/queue?status=open">
+    <span class="aira-stat__value">3</span>
+    <span class="aira-stat__label">Open</span>
+  </a>
+  <a class="aira-stat" href="/queue?status=flagged">
+    <span class="aira-stat__value">0</span>
+    <span class="aira-stat__label">Flags</span>
+  </a>
+</div>
+```
+
+Use metadata chips, not stats, for side-by-side label/value facts.
+
 ### Links
 
 Application links are visually quiet by default: links inside `aira-main` are not underlined until hover. Use `aira-prose` or `aira-inline-link` when inline prose links need to be visibly underlined without hover. Buttons, navigation links, resource links, recently viewed topics, sidebar links, and other structured controls suppress inappropriate underlines through their component styles.
@@ -201,6 +220,15 @@ Use the search suggestion classes for an anchored combobox/listbox popover under
 
     <p class="aira-search-status" hidden>No matching topics or meetings</p>
   </div>
+</div>
+```
+
+A match that can't be chosen (already added, not allowed) can stay in the list so the person knows the search found it: set `aria-disabled="true"` on its `aira-search-option`. It shows in secondary text with no hover or selected background and a default cursor. Your script must skip it during keyboard navigation and ignore clicks on it; use a non-link element (`div` or `button disabled`) so it doesn't navigate.
+
+```html
+<div class="aira-search-option" id="picker-option-3" role="option" aria-disabled="true">
+  <span class="aira-search-option__title">Avery Morgan</span>
+  <span class="aira-search-option__meta">Already following</span>
 </div>
 ```
 

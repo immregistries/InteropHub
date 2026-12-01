@@ -45,7 +45,9 @@ import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.EmailReason;
 import org.airahub.interophub.service.EsTopicViewHistoryService;
+import org.airahub.interophub.service.PersonPickerService;
 import org.airahub.interophub.service.TopicFollowerManagementService;
+import org.airahub.interophub.service.TopicFollowerPickerContext;
 import org.airahub.interophub.service.TopicSpaceAccessService;
 import org.immregistries.aira.web.AiraPage;
 
@@ -71,6 +73,7 @@ public class EsTopicManageServlet extends HttpServlet {
     private final TopicSpaceAccessService topicSpaceAccessService;
     private final EsTopicViewHistoryService topicViewHistoryService;
     private final TopicFollowerManagementService topicFollowerManagementService;
+    private final PersonPickerService personPickerService = new PersonPickerService();
 
     public EsTopicManageServlet() {
         this.authFlowService = new AuthFlowService();
@@ -197,7 +200,7 @@ public class EsTopicManageServlet extends HttpServlet {
 
             switch (view) {
                 case FOLLOWERS -> renderFollowersView(out, contextPath, request, topicId, topicSubscriptions,
-                        isAdmin);
+                        isAdmin, viewer);
                 case MEETINGS -> renderMeetingsView(out, contextPath, topicId, viewer, topicMeetingSeries);
                 case COMMENTS -> renderCommentsView(out, topicId);
                 case RELATIONSHIPS -> renderRelationshipsView(out, contextPath, topicId, viewer);
@@ -215,6 +218,9 @@ public class EsTopicManageServlet extends HttpServlet {
 
             out.println("      </div>"); // end aira-right-rail-layout
             out.println("    </div>"); // end aira-container--wide aira-stack
+            if (view == TopicManageView.FOLLOWERS) {
+                out.println(PersonPickerRenderer.scriptTag(contextPath));
+            }
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
@@ -250,17 +256,22 @@ public class EsTopicManageServlet extends HttpServlet {
     // -------------------------------------------------------------------------
 
     private void renderFollowersView(PrintWriter out, String contextPath, HttpServletRequest request, Long topicId,
-            List<EsSubscription> subscriptions, boolean isAdmin) {
+            List<EsSubscription> subscriptions, boolean isAdmin, User viewer) {
         List<TopicFollowerManagementService.FollowerRow> rows = topicFollowerManagementService
                 .listFollowerRows(subscriptions);
 
         String error = trimToNull(request.getParameter("error"));
+        String notice = trimToNull(request.getParameter("notice"));
 
         out.println("          <section class=\"aira-panel\">");
         out.println("            <h2 class=\"aira-section-title\">Followers (" + rows.size() + ")</h2>");
         if (error != null) {
             out.println(
                     "            <div class=\"aira-alert aira-alert--danger\"><p>" + escapeHtml(error) + "</p></div>");
+        }
+        if (notice != null) {
+            out.println(
+                    "            <div class=\"aira-alert aira-alert--info\"><p>" + escapeHtml(notice) + "</p></div>");
         }
         if (rows.isEmpty()) {
             out.println("            <p class=\"aira-meta\">No followers yet.</p>");
@@ -308,7 +319,7 @@ public class EsTopicManageServlet extends HttpServlet {
             out.println("            </div>");
         }
 
-        renderAddFollowerForm(out, contextPath, topicId);
+        renderAddFollowerForm(out, contextPath, topicId, viewer, error != null || notice != null);
 
         out.println("          </section>");
 
@@ -429,43 +440,27 @@ public class EsTopicManageServlet extends HttpServlet {
         out.println("                    </details>");
     }
 
-    private void renderAddFollowerForm(PrintWriter out, String contextPath, Long topicId) {
-        out.println("            <details>");
-        out.println("              <summary>+ Add a follower</summary>");
+    private void renderAddFollowerForm(PrintWriter out, String contextPath, Long topicId, User viewer, boolean open) {
+        TopicFollowerPickerContext pickerContext = new TopicFollowerPickerContext();
+        out.println("            <details" + (open ? " open" : "") + ">");
+        out.println("              <summary>+ Add followers</summary>");
         out.println("              <form class=\"aira-form\" method=\"post\" action=\"" + contextPath
                 + "/es/topics/followers-manage\">");
         out.println("                <input type=\"hidden\" name=\"action\" value=\"add\">");
         out.println("                <input type=\"hidden\" name=\"topicId\" value=\"" + topicId + "\">");
-        out.println("                <div class=\"aira-field-row\">");
-        out.println("                  <div class=\"aira-field\">");
-        out.println("                    <label>Email *</label>");
-        out.println(
-                "                    <input class=\"aira-input\" type=\"email\" name=\"email\" maxlength=\"254\" required>");
-        out.println("                  </div>");
-        out.println("                  <div class=\"aira-field\">");
-        out.println("                    <label>First Name</label>");
-        out.println("                    <input class=\"aira-input\" type=\"text\" name=\"firstName\" maxlength=\"100\">");
-        out.println("                  </div>");
-        out.println("                  <div class=\"aira-field\">");
-        out.println("                    <label>Last Name</label>");
-        out.println("                    <input class=\"aira-input\" type=\"text\" name=\"lastName\" maxlength=\"100\">");
-        out.println("                  </div>");
-        out.println("                  <div class=\"aira-field\">");
-        out.println("                    <label>Organization</label>");
-        out.println(
-                "                    <input class=\"aira-input\" type=\"text\" name=\"organization\" maxlength=\"200\">");
-        out.println("                  </div>");
-        out.println("                </div>");
+        PersonPickerRenderer.render(out, contextPath, new PersonPickerRenderer.Config(
+                pickerContext.key(), topicId, "followerPicker", true, "People to add",
+                personPickerService.gate(pickerContext, topicId, viewer)));
         out.println("                <div class=\"aira-field\">");
-        out.println("                  <label>Reason / context</label>");
+        out.println("                  <label for=\"followerReason\">Reason / context</label>");
         out.println(
-                "                  <textarea class=\"aira-textarea\" name=\"reason\" rows=\"2\" placeholder=\"e.g. requested by email on 9/12\"></textarea>");
+                "                  <textarea class=\"aira-textarea\" id=\"followerReason\" name=\"reason\" rows=\"2\" placeholder=\"e.g. requested by email on 9/12\"></textarea>");
         out.println("                </div>");
         out.println(
                 "                <label class=\"aira-radio\"><input type=\"checkbox\" name=\"sendNotification\" checked> Send them an email now</label>");
         out.println("                <div class=\"aira-action-group\">");
         out.println(
-                "                  <button class=\"aira-button aira-button--primary\" type=\"submit\">Add Follower</button>");
+                "                  <button class=\"aira-button aira-button--primary\" type=\"submit\">Add Followers</button>");
         out.println("                </div>");
         out.println("              </form>");
         out.println("            </details>");

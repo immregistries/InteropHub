@@ -21,6 +21,57 @@ Entries below the revision history are the **active queue** — proposals not ye
 | 0.1.15 | 2026-11-12 | [`aira-css-changes-revision-15.md`](aira-css-changes-revision-15.md) | Page notice that hides itself (`aira-toast-region`, `aira-toast`); global `[hidden]` rule so the attribute wins over component `display` — requested in [`aira-css-request-15.md`](aira-css-request-15.md) |
 | 0.1.16 | 2026-11-12 | [`aira-css-changes-revision-16.md`](aira-css-changes-revision-16.md) | `AiraPage` versions stylesheet URLs (`aira.css?v={AIRA Web version}`, local stylesheets `?v={applicationVersion}`) so browsers don't keep a stale cached copy after an upgrade |
 | 0.1.17 | 2026-11-17 | [`aira-css-changes-revision-17.md`](aira-css-changes-revision-17.md) | Preformatted code / JSON block (`aira-code-block`, `aira-code-block--wrap`) |
+| 0.1.18 | 2026-12-01 | [`aira-css-changes-revision-18.md`](aira-css-changes-revision-18.md) | Disabled state for `aira-search-option` (`aria-disabled="true"`); linked stat figure (`aira-stat`) |
+
+---
+
+## Proposal: Disabled state for `aira-search-option`
+
+**Status:** Available in this project
+**Found during:** Universal person picker (`docs/tasks/universal-person-picker.md`), first used on the topic Followers page and the admin Topic Space members form.
+**Date:** 2026-11-30
+
+### Problem
+
+A search popover sometimes needs to show a match that cannot be chosen: a person who already follows the topic, or who is blocked by a private-space rule. Hiding them makes the user wonder whether the search missed them. `aira.css` styles `aira-search-option` hover, focus, and `aria-selected`, but has no disabled look, so a disabled option is indistinguishable from a choosable one and still shows the hover background and pointer cursor.
+
+### Current local workaround
+
+`src/main/webapp/css/person-picker.css`, a single marked temporary rule on `.aira-search-option[aria-disabled="true"]`, loaded only by pages that render the person picker. Delete the file and its two `addLocalStylesheet` calls when this ships.
+
+### Proposed shared interface
+
+Applications set `aria-disabled="true"` on an `aira-search-option` (they keep it in the listbox so it is announced, and their script skips it for keyboard selection). No new class.
+
+### Proposed `aira.css` changes
+
+```css
+.aira-search-option[aria-disabled="true"] {
+  color: var(--aira-text-secondary);
+  cursor: default;
+}
+
+.aira-search-option[aria-disabled="true"]:hover,
+.aira-search-option[aria-disabled="true"]:focus {
+  background: transparent;
+}
+
+.aira-search-option[aria-disabled="true"] .aira-search-option__title {
+  font-weight: 500;
+}
+```
+
+### Why this belongs in `aira.css`
+
+Any AIRA application with a type-ahead that shows "already added" or "not available" matches needs the same state, and it belongs with the rest of the search-option states.
+
+### Compatibility and migration impact
+
+Additive. Options without `aria-disabled` are unchanged.
+
+### Resolution
+
+Shipped in aira-web 0.1.18 ([`aira-css-changes-revision-18.md`](aira-css-changes-revision-18.md)) as proposed, plus no background on a disabled option that is also `aria-selected`. InteropHub deleted `css/person-picker.css` and its two local-stylesheet hooks (`EsTopicManageServlet`, `AdminEsTopicSpaceServlet`).
 
 ---
 
@@ -114,7 +165,7 @@ Shipped in 0.1.15 as a global `[hidden]:not([hidden="until-found" i]) { display:
 
 ## Proposal: Linked stat figure (`aira-stat`)
 
-**Status:** Proposed
+**Status:** Available in this project
 **Found during:** Topic Reference section on the topic page (`EsTopicDetailServlet`).
 **Date:** 2026-11-10
 
@@ -147,7 +198,7 @@ Additive. Once it ships, the topic page switches `topic-reference-stat` to `aira
 
 ### Resolution
 
-Pending review in the AIRA Web project.
+Shipped in aira-web 0.1.18 ([`aira-css-changes-revision-18.md`](aira-css-changes-revision-18.md)) with `aira-stat`, `aira-stat__value`, and `aira-stat__label`, matching the local stand-in's look. `TopicReferenceSection` now uses the shared classes. `css/topic-reference.css` stays, but holds only the section's layout rules (`topic-reference-stats` alignment and the rule between guides).
 
 ---
 

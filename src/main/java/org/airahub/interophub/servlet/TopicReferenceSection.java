@@ -180,9 +180,9 @@ final class TopicReferenceSection {
     }
 
     private static void stat(PrintWriter out, Count count) {
-        out.println("                      <a class=\"topic-reference-stat\" href=\"" + escape(count.href()) + "\">");
-        out.println("                        <span class=\"topic-reference-stat__value\">" + count.value() + "</span>");
-        out.println("                        <span class=\"topic-reference-stat__label\">" + escape(count.label())
+        out.println("                      <a class=\"aira-stat\" href=\"" + escape(count.href()) + "\">");
+        out.println("                        <span class=\"aira-stat__value\">" + count.value() + "</span>");
+        out.println("                        <span class=\"aira-stat__label\">" + escape(count.label())
                 + "</span>");
         out.println("                      </a>");
     }
