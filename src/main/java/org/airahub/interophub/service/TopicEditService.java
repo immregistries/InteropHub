@@ -73,6 +73,12 @@ public class TopicEditService {
 
     public TopicEditResult create(User user, EsTopicSpace space, Map<String, ?> fields, String source,
             boolean dryRun) {
+        return create(user, space, fields, source, dryRun, null);
+    }
+
+    /** As {@link #create(User, EsTopicSpace, Map, String, boolean)}, recording the API token used. */
+    public TopicEditResult create(User user, EsTopicSpace space, Map<String, ?> fields, String source,
+            boolean dryRun, Long tokenId) {
         requireActor(user);
         requireSource(source);
         validateFields(fields);
@@ -128,7 +134,7 @@ public class TopicEditService {
             }
             EsTopic saved = topicDao.saveOrUpdate(session, topic);
             topicNeighborhoodDao.replaceTopicNeighborhoods(session, saved.getEsTopicId(), neighborhoodIds);
-            changeDao.save(session, change(user, source, "CREATE", saved.getEsTopicId(), createdChanges));
+            changeDao.save(session, change(user, source, "CREATE", saved.getEsTopicId(), createdChanges, tokenId));
             transaction.commit();
             new DandelionSyncService().enqueueTopicUpsert(saved.getEsTopicId());
             return new TopicEditResult(saved, createdChanges, false);
@@ -145,6 +151,12 @@ public class TopicEditService {
 
     public TopicEditResult update(User user, EsTopic topic, LocalDateTime expectedUpdatedAt,
             Map<String, ?> fields, String source, boolean dryRun) {
+        return update(user, topic, expectedUpdatedAt, fields, source, dryRun, null);
+    }
+
+    /** As {@link #update(User, EsTopic, LocalDateTime, Map, String, boolean)}, recording the API token used. */
+    public TopicEditResult update(User user, EsTopic topic, LocalDateTime expectedUpdatedAt,
+            Map<String, ?> fields, String source, boolean dryRun, Long tokenId) {
         requireActor(user);
         requireSource(source);
         validateFields(fields);
@@ -195,7 +207,7 @@ public class TopicEditService {
 
             EsTopic saved = topicDao.saveOrUpdate(session, persisted);
             topicNeighborhoodDao.replaceTopicNeighborhoods(session, saved.getEsTopicId(), persistedNeighborhoodIds);
-            changeDao.save(session, change(user, source, "UPDATE", saved.getEsTopicId(), transactionChanges));
+            changeDao.save(session, change(user, source, "UPDATE", saved.getEsTopicId(), transactionChanges, tokenId));
             transaction.commit();
             new DandelionSyncService().enqueueTopicUpsert(saved.getEsTopicId());
             return new TopicEditResult(saved, transactionChanges, false);
@@ -447,8 +459,9 @@ public class TopicEditService {
     }
 
     private EsTopicChange change(User user, String source, String type, Long topicId,
-            Map<String, Object> changes) {
+            Map<String, Object> changes, Long tokenId) {
         EsTopicChange change = new EsTopicChange();
+        change.setAppUserTokenId(tokenId);
         change.setEsTopicId(topicId);
         change.setChangedByUserId(user.getUserId());
         change.setSource(source);

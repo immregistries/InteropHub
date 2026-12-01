@@ -15,12 +15,13 @@ public final class GuideHelp {
     public static final String CREATE_A_TOKEN = "create-a-token";
     public static final String WHERE_THE_TOKEN_GOES = "where-the-token-goes";
     public static final String WHAT_AN_AGENT_CAN_DO = "what-an-agent-can-do";
+    public static final String TOPICS = "topics";
     public static final String IF_YOU_ARE_AN_AGENT = "if-you-are-an-agent";
     public static final String TROUBLESHOOTING = "troubleshooting";
 
     /** The section anchors, in page order. */
     public static final List<String> SECTIONS = List.of(WHO_CAN_AUTHOR, CREATE_A_TOKEN, WHERE_THE_TOKEN_GOES,
-            WHAT_AN_AGENT_CAN_DO, IF_YOU_ARE_AN_AGENT, TROUBLESHOOTING);
+            WHAT_AN_AGENT_CAN_DO, TOPICS, IF_YOU_ARE_AN_AGENT, TROUBLESHOOTING);
 
     /**
      * Every contract Section 2 error code. Each has its own {@code #troubleshooting-<code>} entry on

@@ -11,9 +11,11 @@ import java.util.Set;
 import org.airahub.interophub.config.HibernateUtil;
 import org.airahub.interophub.dao.EsGuideDocumentDao;
 import org.airahub.interophub.dao.EsTopicDao;
+import org.airahub.interophub.dao.EsTopicSpaceDao;
 import org.airahub.interophub.dao.UserTokenDao;
 import org.airahub.interophub.model.EsGuideDocument;
 import org.airahub.interophub.model.EsTopic;
+import org.airahub.interophub.model.EsTopicSpace;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.model.UserToken;
 import org.hibernate.Session;
@@ -59,6 +61,12 @@ public class GuideTokenInfoService {
             guides.put(guideJson(guide));
         }
         json.put("guides", guides);
+        JSONArray spaces = new JSONArray();
+        for (SpaceFacts space : store.creatableSpaces(user)) {
+            spaces.put(new JSONObject().put("spaceCode", space.spaceCode()).put("spaceName", space.spaceName()));
+        }
+        // Topic Spaces this account may create topics in; creating also needs topics:write.
+        json.put("canCreateTopicsIn", spaces);
         json.put("help", GuideHelp.url(GuideHelp.IF_YOU_ARE_AN_AGENT));
         return json;
     }
@@ -144,6 +152,9 @@ public class GuideTokenInfoService {
     public record TopicFacts(long topicId, String topicName) {
     }
 
+    public record SpaceFacts(String spaceCode, String spaceName) {
+    }
+
     public interface Store {
         TokenFacts token(long tokenId);
 
@@ -153,12 +164,18 @@ public class GuideTokenInfoService {
         TopicFacts topic(long topicId);
 
         boolean canEdit(User user, long topicId);
+
+        /** Active Topic Spaces the user may create topics in. */
+        default List<SpaceFacts> creatableSpaces(User user) {
+            return List.of();
+        }
     }
 
     static final class HibernateStore implements Store {
         private final UserTokenDao tokenDao = new UserTokenDao();
         private final EsGuideDocumentDao documentDao = new EsGuideDocumentDao();
         private final EsTopicDao topicDao = new EsTopicDao();
+        private final EsTopicSpaceDao spaceDao = new EsTopicSpaceDao();
         private final TopicSpaceAccessService accessService = new TopicSpaceAccessService();
 
         @Override
@@ -192,6 +209,17 @@ public class GuideTokenInfoService {
         public boolean canEdit(User user, long topicId) {
             EsTopic topic = entity(topicId);
             return topic != null && accessService.canEditTopic(user, topic);
+        }
+
+        @Override
+        public List<SpaceFacts> creatableSpaces(User user) {
+            List<SpaceFacts> result = new ArrayList<>();
+            for (EsTopicSpace space : spaceDao.findAllActiveOrdered()) {
+                if (accessService.canCreateTopicInSpace(user, space.getEsTopicSpaceId())) {
+                    result.add(new SpaceFacts(space.getSpaceCode(), space.getSpaceName()));
+                }
+            }
+            return result;
         }
 
         private EsTopic entity(long topicId) {

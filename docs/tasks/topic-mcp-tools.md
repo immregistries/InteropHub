@@ -1,6 +1,6 @@
 # Topic Tools for the InteropHub API and MCP Server
 
-**Status:** Proposed task. Do this after the API and MCP server from `docs/topic-reference-comments-design.md` (Section 9) is in place.
+**Status:** Done 2026-12-01 (GitHub issue #4). E1 (steps 1 to 5) merged 2026-10-30; steps 6 to 9 added `TopicApiService`, `TopicApiServlet`, the `/mcp` endpoint with the six topic tools, tests, the help page section, and `docs/interophub-mcp-guide.md`. Implementation notes are in Section 13.
 **Primary purpose:** Let a user, through an agent, read the topics in a Topic Space, update a topic's basic information, and add new topics to a Topic Space they have rights in, without going through the admin pages or the JSON Lines import.
 
 ## 1. Decision Summary
@@ -193,3 +193,16 @@ Settled with Nathan on 2026-10-30:
 ## 12. Open Questions
 
 1. Should `create_topic` and the Add topic page accept `topicCode` as given, or should InteropHub propose one from the name and space?
+
+## 13. Implementation Notes (2026-12-01)
+
+Choices made while finishing steps 6 to 9, and the additions from issue #4:
+
+- **No MCP server existed yet** (stream H4 had not started), so this task added `/mcp` itself: the hand-written streamable HTTP handler from the H0 experiment, behind `GuideBearerTokenFilter`, serving only the six topic tools. H4 adds the comment and guide tools to the same tool list.
+- **One service for both.** `TopicApiService` builds every answer and raises `GuideApiException`; `TopicApiServlet` and the MCP tools are thin callers. Writes go through `TopicEditService` with source `API`, which now also records the token in `es_topic_change.app_user_token_id`.
+- **Conflict check.** `expectedUpdatedAt` goes in the PATCH body (no header). It is compared at millisecond precision, the precision the API shows; `es_topic.updated_at` holds microseconds.
+- **An update that changes nothing** saves nothing and writes no change record.
+- **`topicCode` on create** may hold letters, digits, hyphens, dots, and underscores. The upper-case rule in Section 5 is not enforced: most existing codes are lower case. This answers open question 12.1 for now: InteropHub accepts the code as given; the tool description asks the agent to propose one in the style of the space and confirm it.
+- **`list_topics`** also accepts `status=ALL` or a comma-separated list; `query` must match every word in the code, name, summary, or search keywords; at most 500 rows (`truncated` says when there were more).
+- **Issue #4 additions:** `topicId` on every topic; lookup by code or numeric ID; `canCreateTopics` per space and `canCreateTopicsIn` on `GET /api/token`; read-only `relationships` (only to topics the caller can see) and `editors` (display name and role, no email) on `get_topic`.
+- **CORS.** The topic endpoints share the guide bearer filter, so a registered guide origin gets CORS headers there too. Guide sign-in tokens carry only `comments`, so they cannot use the topic API.

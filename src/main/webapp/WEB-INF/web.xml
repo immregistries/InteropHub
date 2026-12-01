@@ -22,6 +22,22 @@
     <filter-name>GuideBearerTokenFilter</filter-name>
     <url-pattern>/api/token</url-pattern>
   </filter-mapping>
+  <filter-mapping>
+    <filter-name>GuideBearerTokenFilter</filter-name>
+    <url-pattern>/api/topic-spaces</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>GuideBearerTokenFilter</filter-name>
+    <url-pattern>/api/topic-spaces/*</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>GuideBearerTokenFilter</filter-name>
+    <url-pattern>/api/topics/*</url-pattern>
+  </filter-mapping>
+  <filter-mapping>
+    <filter-name>GuideBearerTokenFilter</filter-name>
+    <url-pattern>/mcp</url-pattern>
+  </filter-mapping>
 
   <servlet>
     <servlet-name>HomeServlet</servlet-name>
@@ -300,6 +316,32 @@
   <servlet-mapping>
     <servlet-name>GuideApiServlet</servlet-name>
     <url-pattern>/api/guides</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
+    <servlet-name>TopicApiServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.TopicApiServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>TopicApiServlet</servlet-name>
+    <url-pattern>/api/topic-spaces</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>TopicApiServlet</servlet-name>
+    <url-pattern>/api/topic-spaces/*</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>TopicApiServlet</servlet-name>
+    <url-pattern>/api/topics/*</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
+    <servlet-name>McpServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.mcp.McpServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>McpServlet</servlet-name>
+    <url-pattern>/mcp</url-pattern>
   </servlet-mapping>
 
   <servlet>

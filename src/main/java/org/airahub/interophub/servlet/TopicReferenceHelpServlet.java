@@ -72,6 +72,7 @@ public class TopicReferenceHelpServlet extends HttpServlet {
         out.println("<li><a href=\"#" + GuideHelp.CREATE_A_TOKEN + "\">Create a token</a></li>");
         out.println("<li><a href=\"#" + GuideHelp.WHERE_THE_TOKEN_GOES + "\">Where the token goes</a></li>");
         out.println("<li><a href=\"#" + GuideHelp.WHAT_AN_AGENT_CAN_DO + "\">What an agent can do</a></li>");
+        out.println("<li><a href=\"#" + GuideHelp.TOPICS + "\">Topics, and the MCP server</a></li>");
         out.println("<li><a href=\"#" + GuideHelp.IF_YOU_ARE_AN_AGENT + "\">If you are an agent</a></li>");
         out.println("<li><a href=\"#" + GuideHelp.TROUBLESHOOTING + "\">Troubleshooting</a></li>");
         out.println("</ul></nav>");
@@ -80,6 +81,7 @@ public class TopicReferenceHelpServlet extends HttpServlet {
         createToken(out, hub);
         whereTheTokenGoes(out);
         whatAnAgentCanDo(out, hub);
+        topics(out, hub);
         ifYouAreAnAgent(out, hub);
         troubleshooting(out, hub);
         out.println("</div>");
@@ -231,6 +233,75 @@ public class TopicReferenceHelpServlet extends HttpServlet {
         out.println("</section>");
     }
 
+    private static void topics(PrintWriter out, String hub) {
+        section(out, GuideHelp.TOPICS, "Topics, and the MCP server");
+        out.println("<p>An agent can also find, read, create, and update the topic a guide belongs to. Reading needs"
+                + " <code>topics:read</code> (or <code>topics:write</code>); changing needs <code>topics:write</code>."
+                + " The same operations are tools on InteropHub's MCP server.</p>");
+        out.println("<div class=\"aira-table-wrap\"><table class=\"aira-table\">");
+        out.println("<thead><tr><th scope=\"col\">Action</th><th scope=\"col\">Request</th>"
+                + "<th scope=\"col\">MCP tool</th></tr></thead><tbody>");
+        row(out, "Topic Spaces you can see, with <code>canCreateTopics</code>", "GET /api/topic-spaces",
+                "list_topic_spaces");
+        row(out, "A space's stages, paths, neighborhoods, and the topic types and policy statuses in use",
+                "GET /api/topic-spaces/{spaceCode}", "get_topic_space");
+        row(out, "Find topics (<code>status</code>, <code>q</code>, <code>updatedSince</code>)",
+                "GET /api/topic-spaces/{spaceCode}/topics?q=", "list_topics");
+        row(out, "Create a topic (space admins)", "POST /api/topic-spaces/{spaceCode}/topics?dryRun=true",
+                "create_topic");
+        row(out, "One topic, by code or ID: every field, editors, relationships, registered guides",
+                "GET /api/topics/{topicCode or topicId}", "get_topic");
+        row(out, "Change a topic (its editors)", "PATCH /api/topics/{topicCode or topicId}?dryRun=true",
+                "update_topic");
+        out.println("</tbody></table></div>");
+        out.println("<p>Topic fields: <code>topicName</code>, <code>topicSummary</code> (at most 300 characters),"
+                + " <code>description</code>, <code>searchKeywords</code>, <code>topicEmoji</code>,"
+                + " <code>neighborhoods</code> (a list of names; it replaces the whole set), <code>stage</code>,"
+                + " <code>path</code>, <code>status</code> (<code>ACTIVE</code>, <code>ARCHIVED</code>,"
+                + " <code>RETIRED</code>), <code>policyStatus</code>, <code>topicType</code>, and"
+                + " <code>confluenceUrl</code>. A create also sends <code>topicCode</code>, which is unique across"
+                + " all spaces and cannot be changed later. Stage, path, and neighborhoods are names, as the space"
+                + " lists them. In a change, a field left out stays as it is and a field sent as <code>null</code>"
+                + " is cleared.</p>");
+        out.println("<p>A change must send <code>expectedUpdatedAt</code>, the <code>updatedAt</code> from the last"
+                + " read. If the topic changed since, the answer is <code>409 conflict</code> with the current topic in"
+                + " <code>current</code>. Every change is recorded with the account and the token used.</p>");
+        out.println("<h3>Rules for agents</h3>");
+        out.println("<ul>");
+        out.println("<li>Read the space with <code>get_topic_space</code> before creating or changing a topic, and"
+                + " use only the stage, path, and neighborhood names it returns.</li>");
+        out.println("<li>Search with <code>list_topics</code> before creating. Report likely duplicates to the user"
+                + " instead of creating another topic.</li>");
+        out.println("<li>Propose a <code>topicCode</code> in the style of the space's existing codes, and confirm it"
+                + " with the user.</li>");
+        out.println("<li>Run the change with <code>dryRun=true</code> first and show the user the result. Save only"
+                + " after they agree, always for a new topic or a change of name, status, or stage.</li>");
+        out.println("<li>After a <code>409 conflict</code>, show the user what changed, then try again with the new"
+                + " <code>updatedAt</code> only if they agree.</li>");
+        out.println("</ul>");
+        code(out, "Check a new topic without saving it",
+                "curl -X POST \"" + hub + "/api/topic-spaces/<spaceCode>/topics?dryRun=true\" \\\n"
+                        + "  -H \"Authorization: Bearer $INTEROPHUB_TOKEN\" \\\n"
+                        + "  -H \"Content-Type: application/json\" \\\n"
+                        + "  -d '{\"topicCode\": \"site-directory\", \"topicName\": \"Site Directory\","
+                        + " \"stage\": \"New Seedlings\"}'");
+        code(out, "Change a topic's description",
+                "curl -X PATCH \"" + hub + "/api/topics/site-directory\" \\\n"
+                        + "  -H \"Authorization: Bearer $INTEROPHUB_TOKEN\" \\\n"
+                        + "  -H \"Content-Type: application/json\" \\\n"
+                        + "  -d '{\"expectedUpdatedAt\": \"<updatedAt from the last read>\", \"description\": \"...\"}'");
+        out.println("<h3>Connect an MCP client</h3>");
+        out.println("<p>The MCP server is at <code>" + escape(hub) + "/mcp</code> (streamable HTTP). It takes the same"
+                + " personal access token. In Claude Code, with the token in <code>INTEROPHUB_TOKEN</code>:</p>");
+        code(out, "Add the InteropHub MCP server to Claude Code",
+                "claude mcp add --transport http interophub " + hub + "/mcp \\\n"
+                        + "  --header \"Authorization: Bearer $INTEROPHUB_TOKEN\"");
+        out.println("<p>The MCP server has the topic tools today. The guide and comment requests in"
+                + " <a href=\"#" + GuideHelp.WHAT_AN_AGENT_CAN_DO + "\">What an agent can do</a> are HTTP only for"
+                + " now.</p>");
+        out.println("</section>");
+    }
+
     private static void ifYouAreAnAgent(PrintWriter out, String hub) {
         String h = escape(hub);
         section(out, GuideHelp.IF_YOU_ARE_AN_AGENT, "If you are an agent");
@@ -241,8 +312,9 @@ public class TopicReferenceHelpServlet extends HttpServlet {
         code(out, "Check the token", "curl -s -H \"Authorization: Bearer $INTEROPHUB_TOKEN\" "
                 + hub + "/api/token");
         out.println("The answer names the user, the token's <code>kind</code>, <code>scopes</code>,"
-                + " <code>expiresAt</code>, <code>expiresInDays</code>, and <code>guides</code>: the active guides"
-                + " on topics this account edits, each with <code>canPublish</code>.</li>");
+                + " <code>expiresAt</code>, <code>expiresInDays</code>, <code>guides</code>: the active guides"
+                + " on topics this account edits, each with <code>canPublish</code>, and"
+                + " <code>canCreateTopicsIn</code>: the Topic Spaces where this account may create topics.</li>");
         out.println("<li><strong>If something is missing, stop and tell the author, in these words.</strong>");
         out.println("<ul>");
         out.println("<li>No <code>INTEROPHUB_TOKEN</code>, or <code>401 invalid_token</code> (missing, wrong,"
@@ -264,7 +336,8 @@ public class TopicReferenceHelpServlet extends HttpServlet {
                 + " InteropHub, select Send info / question, and ask the topic's champions to add you as an editor."
                 + " Tell me when that is done.");
         out.println("If the guide is simply not registered yet, an editor's token can register it with"
-                + " <code>POST /api/guides</code>.</li>");
+                + " <code>POST /api/guides</code>. If its topic does not exist yet, find or create it first (see"
+                + " <a href=\"#" + GuideHelp.TOPICS + "\">Topics</a>).</li>");
         out.println("<li><code>expiresInDays</code> is 7 or less:");
         relay(out, "Your InteropHub token expires in <n> days. When it does, create a new one on your InteropHub"
                 + " Account page and set it as INTEROPHUB_TOKEN.");

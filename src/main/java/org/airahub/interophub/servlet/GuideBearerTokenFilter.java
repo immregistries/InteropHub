@@ -25,7 +25,8 @@ import org.airahub.interophub.service.GuideRequestAuth;
 import org.airahub.interophub.service.GuideTokenLookup;
 
 /**
- * Authentication for {@code /api/guide/*}, {@code /api/guides}, and {@code /api/token}. Scope checks stay in each servlet.
+ * Authentication for {@code /api/guide/*}, {@code /api/guides}, {@code /api/token}, the topic API
+ * ({@code /api/topic-spaces}, {@code /api/topics/*}), and the MCP server ({@code /mcp}). Scope checks stay in each servlet.
  * {@code OPTIONS} and {@code POST /api/guide/token} do not require a bearer token.
  */
 public class GuideBearerTokenFilter implements Filter {

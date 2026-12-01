@@ -77,7 +77,7 @@ class TopicReferenceAuthorOnboardingTest {
         }
         assertTrue(ids.contains(TopicReferenceHelpServlet.HTML_ANCHOR));
         assertEquals(List.of("who-can-author", "create-a-token", "where-the-token-goes", "what-an-agent-can-do",
-                "if-you-are-an-agent", "troubleshooting"), GuideHelp.SECTIONS);
+                "topics", "if-you-are-an-agent", "troubleshooting"), GuideHelp.SECTIONS);
     }
 
     @Test
@@ -123,7 +123,8 @@ class TopicReferenceAuthorOnboardingTest {
         assertTrue(alpha.getBoolean("active"));
         assertTrue(alpha.getBoolean("canPublish"));
         assertEquals("EXTERNAL", guides.getJSONObject(1).getString("hosting"));
-        assertEquals(Set.of("user", "kind", "label", "scopes", "expiresAt", "expiresInDays", "guides", "help"),
+        assertEquals(Set.of("user", "kind", "label", "scopes", "expiresAt", "expiresInDays", "guides",
+                "canCreateTopicsIn", "help"),
                 json.keySet());
     }
 
