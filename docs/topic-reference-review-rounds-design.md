@@ -129,9 +129,8 @@ A document-root anchor is useful beyond review rounds: anyone may want to commen
 
 ### 6.1 In the guide
 
-Signed-in reviewers see a banner at the top of the guide. Everyone else sees nothing new.
+Signed-in reviewers see a banner at the top of the guide once the round opens. Everyone else sees nothing new, and nobody sees a Planned round (Section 3).
 
-- Before start: "You're a reviewer for Round 2 (v0.3.0). Review opens Monday, 1 December 2026, 9:00 AM EST."
 - Open: "You're a reviewer for Round 2 (v0.3.0). Please review by Friday, 5 December 2026, 5:00 PM EST. Your status: Started, 4 comments. **[Finish my review]**"
 - Past due: "The review period for Round 2 ended on Friday, 5 December 2026. Your review is still welcome. **[Finish my review]**"
 - Complete: "Thank you. Your review of Round 2 is complete. You can keep commenting or edit your overall comment."
@@ -233,7 +232,7 @@ The reviewer's side of a round lives in the web guide, so it needs a new templat
 All of it is in `templates/guide/guide.js` and `guide.css`, and active only when `guide.json` has `comments.mode` `"interophub"` and the reader is signed in. Local-comments mode and readers who are not signed in see no change.
 
 1. **Reading the reviewer's round.** After sign-in, `store.load` also calls `GET /api/guide/{documentKey}/review` (with `pageUrl`, like the other reads). A reader who is not a reviewer gets no round and sees nothing new. The poll that refreshes comments refreshes this too, so the status changes from Not started to Started as soon as the first comment is saved.
-2. **Review banner.** A slim banner at the top of the page, below the header and above the front section's status notice, in the states of Section 6.1: before start, open, past due, complete. It shows the round number, the round's label, the dates in the reader's time zone with the month spelled out, the reader's status and comment count, the round focus, and **Finish my review**. When the reader is on a different label than the round's, it adds "This round is reviewing v0.3.0. Open v0.3.0". The reader can collapse it, and the collapsed state is remembered per document and round in local storage, the same way the panel remembers its tab.
+2. **Review banner.** A slim banner at the top of the page, below the header and above the front section's status notice, in the states of Section 6.1: open, past due, complete. It shows the round number, the round's label, the dates in the reader's time zone with the month spelled out, the reader's status and comment count, the round focus, and **Finish my review**. When the reader is on a different label than the round's, it adds "This round is reviewing v0.3.0. Open v0.3.0". The reader can collapse it, and the collapsed state is remembered per document and round in local storage, the same way the panel remembers its tab.
 3. **"Your review" in the Review tab.** The top of the Review tab gets a "Your review" block above the review flags and feedback-wanted markers, with the same status, focus, and dates as the banner, the finish form, and the step-out links. The strip's Review count gets a marker while the reader's review is open. `?lens=review` links from the emails land here.
 4. **Finish my review form.** A text box for the overall comment, with the line "Your overall comment goes directly to *round author name*, the author for this round." It posts to `POST /api/guide/{documentKey}/review/{roundId}/summary`. After submitting, the block shows the comment with **Edit**, and the banner turns to the Complete state. A draft is kept in the browser while it is being written, as comment drafts are today.
 5. **Step-out links.** "Not able to review this time" and "Remove me from future review rounds", each with a short confirmation inside the page (not a browser dialog), posting to `.../review/{roundId}/response`. Afterward the banner reads "Thanks for letting us know." and offers to undo. An Invited reader also sees **I'll review**, although commenting is enough to accept.
@@ -259,12 +258,14 @@ The round's label has its own comment mode from the version-display design. Inte
 - `templates/guide/README.md`: a "Review rounds" section after "Versions and comment modes", and the Overall group under "Annotations panel".
 - `guidance/TopicReference.md` and the project agent instructions: when working through comments, take the overall reviews for the current round first. The MCP `list_comments` result marks them (Section 12).
 - `CHANGELOG.md` entry, and the release in `process-releases.json` with impact "rebuild".
-- Tests in `validate.ps1`, using the existing headless-browser checks against `tests/fixture-project/` with a stubbed hub: banner states (before start, open, past due, complete, other label), finish and edit, step-out and undo, the Overall group, the whole-document button, and behavior when the review endpoint returns `404`.
+- Tests in `validate.ps1`, using the existing headless-browser checks against `tests/fixture-project/` with a stubbed hub: banner states (open, past due, complete, other label), finish and edit, step-out and undo, the Overall group, the whole-document button, and behavior when the review endpoint returns `404`.
 - Nothing internal: the public repository describes the reviewer's mechanics only, with generic names and no InteropHub URLs beyond the configured hub.
 
 ### 13.6 API contract
 
 `docs/tasks/topic-reference-comments-api-contract.md` gets an amendment for the endpoints in Section 12, the `_document` anchor, the `reviewRoundId` and `isReviewSummary` fields on comments, and the `features` list. It is written and agreed before either side is built, and its change table records "Templates v0.24.0" as the consumer, as earlier amendments did.
+
+Done 2026-12-01: contract Section 11 and the amendments in 1.1, 3.2, 3.6, 5.1, 5.2, 5.4, 5.6, 6.2, and 8.2, agreed by the product owner. The contract also adds `reviewRoundNumber` on threads, a `lens` parameter on `/guide/open` for email links into the Review tab, and `dryRun` with `skipped` and `signals` on creating a round. Where this design and the contract differ in detail, the contract governs.
 
 ## 14. Suggested Workstreams
 
@@ -289,3 +290,5 @@ The universal person picker (`docs/tasks/universal-person-picker.md`, steps 1 to
 6. Reviewers outside a private topic space: non-admins are blocked; space and global admins can add them to the whole space after confirming (Section 4.0.2).
 7. Staff have the same rights as champions over rounds, including being round author (Section 2).
 8. People are added with the universal person picker, a separate task (`docs/tasks/universal-person-picker.md`).
+9. Reviewers are not told about a round before it opens. A Planned round is not secret, but there is nothing for a reviewer to do until it starts, so the guide has no "before start" banner (contract 11.2).
+10. "Staff" are the topic's Support subscribers, the people staffing the topic. Rights over rounds come from `canEditTopic` (champions, Support, space admins).

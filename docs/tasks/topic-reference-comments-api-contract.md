@@ -3,6 +3,7 @@
 **Status:** Approved by the product owner 2026-10-30 (Gate 0). Section 8 and the refinements in 3.1 and 3.3 were added by G the same day from the H0 result. 3.4 step 4 corrected the same day: a disallowed origin is refused with `403` before the code checks (found by T2).
 **Amended 2026-11-18** for version display and comment modes (`docs/tasks/topic-reference-version-display-and-comment-modes.md`, decisions V1 to V12): `pageUrl` and `madeOnLabel` (5.2, 5.4, 6), `comments_closed` (2), label-filtered reads with `labelPolicy` and `inScope` (5.3), and the label endpoints (7.5). A client that sends none of the new fields gets exactly the earlier behavior, apart from the added `madeOnLabel` field in responses.
 **Amended 2026-11-18** for author onboarding (`docs/tasks/topic-reference-author-onboarding.md`, decisions A1 to A7): the `help` field on every error (2), the public help page and its anchors (2.1), `GET /api/token` (3.7), and the account and guide settings page notes (3.8). All additive; existing fields are unchanged.
+**Amended 2026-12-01, agreed by the product owner the same day,** for review rounds (`docs/topic-reference-review-rounds-design.md`, Sections 12 and 13): the `_document` anchor (1.1, 5.2, 5.4, 5.6, 6.2), `reviewRoundId`, `reviewRoundNumber`, and `isReviewSummary` on threads (5.2), the `features` list (5.1), `lens` on `/guide/open` (3.6), the review-round endpoints (11) and their scopes (3.2), and the `list_review_rounds` MCP tool (8.2). Consumer: Templates v0.24.0. All additive. A client that never sends `_document` and never calls Section 11 sees only the added fields.
 **Implements:** `docs/topic-reference-comments-design.md`, Sections 4 and 9
 **Primary purpose:** The single agreement between the guide (`guide.js` in `content-publishing-templates`) and InteropHub. Both sides are built against this document and tested against it. A change here is recorded in the workstreams Decisions Log and announced to both streams.
 
@@ -23,7 +24,7 @@ Section numbers like "design 6.1" refer to the design document.
 | Identifier | Rule |
 |---|---|
 | `documentKey` | The `id` in the project's `guide.json`. `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 100 characters, unique in InteropHub. The words `comments`, `review-flags`, and `token` are reserved and refused. |
-| `anchor` | An explicit anchor name (`^[a-z0-9]+(-[a-z0-9]+)*$`) or a heading ID produced by `build_guide.py`. InteropHub accepts `^[A-Za-z0-9][A-Za-z0-9_-]*$`, at most 100 characters, so heading IDs always fit. InteropHub never checks that an anchor exists in the guide; it cannot see the content. |
+| `anchor` | An explicit anchor name (`^[a-z0-9]+(-[a-z0-9]+)*$`) or a heading ID produced by `build_guide.py`. InteropHub accepts `^[A-Za-z0-9][A-Za-z0-9_-]*$`, at most 100 characters, so heading IDs always fit. InteropHub never checks that an anchor exists in the guide; it cannot see the content. **`_document`** is also accepted: the reserved document-root anchor for a comment on the whole guide (5.4). It cannot collide with a content anchor, since content anchors and heading IDs never start with an underscore. No other name starting with an underscore is accepted. |
 | `blockIndex` | 0-based position of the commented block within its anchor area. The guide reads it from `data-block-index`. |
 | `snippet` | The block's text with whitespace collapsed to single spaces, trimmed, first 120 characters. Computed by one function in `guide.js`. InteropHub stores it as given and refuses more than 120 characters. |
 | `topicCode` | `es_topic.topic_code`. |
@@ -111,9 +112,9 @@ The page holds no token, no internal address beyond the public hub, and no perso
 
 | Scope | Allows |
 |---|---|
-| `comments` | Section 5 and Section 6 endpoints, `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, and `GET /api/guide/{documentKey}/labels` |
-| `topics:read` | `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, and the topic read endpoints in `docs/tasks/topic-mcp-tools.md` |
-| `topics:write` | Section 7 endpoints (including `PATCH /api/guide/{documentKey}/labels/{label}`) and the topic write endpoints. Implies `topics:read`. |
+| `comments` | Section 5 and Section 6 endpoints, `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, the reviewer's review-round endpoints (11.2 to 11.4), and `GET /api/guide/{documentKey}/review-rounds` (11.5) |
+| `topics:read` | `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, `GET /api/guide/{documentKey}/review-rounds` (11.5), and the topic read endpoints in `docs/tasks/topic-mcp-tools.md` |
+| `topics:write` | Section 7 endpoints (including `PATCH /api/guide/{documentKey}/labels/{label}`), creating and editing review rounds (11.6, 11.7), and the topic write endpoints. Implies `topics:read`. |
 
 A scope only narrows what the user may already do. Each endpoint below names its required scope; a token with any one of the listed scopes is accepted.
 
@@ -236,8 +237,10 @@ Authorization: Bearer ihg_…
 ### 3.6 Links from InteropHub: `/guide/open`
 
 ```text
-GET {hub}/guide/open?doc=<documentKey>[&anchor=<anchor> | &comment=<id>][&label=<url label>]
+GET {hub}/guide/open?doc=<documentKey>[&anchor=<anchor> | &comment=<id>][&label=<url label>][&lens=<lens>]
 ```
+
+- `lens` (added for review rounds): `comments`, `review`, or `changes`, the guide's panel tabs. When present, the redirect carries it into the guide's query, `<url>?interophub=signin&lens=review#…`, so a review-round email can open the guide on its Review tab. Any other value is dropped, not refused.
 
 - No sign-in needed to follow the link.
 - InteropHub picks the document's URL whose label matches `label`, or else its first URL in registration order, and redirects (`302`) to `<url>?interophub=signin#<anchor>` or `#comment-<id>`. For a hosted (`HUB`) document, `label` may also name any hosted label (for example a Current `v0.2.0`, which has no registered URL); the redirect then goes to that label's view URL (7.4), and the viewer applies the label's display state.
@@ -345,10 +348,12 @@ Returns the document, the caller's permissions, and the lookup values the guide 
     { "code": "QUESTION_ANSWERED", "label": "Considered – Question Answered" }
   ],
   "editWindowDays": 14,
+  "features": ["document-anchor", "review-rounds"],
   "serverTime": "2026-11-02T15:04:05.123Z"
 }
 ```
 
+- `features` (added for review rounds) lists the optional parts of this contract that this InteropHub supports, so a newer guide can tell what an older hub lacks. `document-anchor`: `_document` comments (5.4). `review-rounds`: Section 11. Values are lowercase and hyphenated, in no fixed order. A missing `features` key means none. Clients ignore values they do not know. The guide shows "Comment on the whole document" only when `document-anchor` is listed.
 - `hosting` is `EXTERNAL` (published at the guide URLs) or `HUB` (served by InteropHub). Existing documents are `EXTERNAL`. See Section 7.4.
 - `canView`: `TopicSpaceAccessService.canViewTopic`.
 - `canComment`: `canView` and `isActive`.
@@ -423,6 +428,9 @@ Rules:
 - Replies are ordered by `createdAt`. Threads are ordered by `createdAt` of the top-level comment.
 - `madeOnLabel` (threads and replies; string or `null`) is the label the item was written on, resolved from the `pageUrl` sent when it was created (5.4). `null` for items written before this field existed, by a guide that sent no `pageUrl`, or from an address InteropHub did not recognize. It is context only; it never splits the conversation (V6).
 - `inScope` (top-level threads only, boolean) appears only in a 5.3 listing that named a known label. See 5.3.
+- **Whole-document threads:** a thread with `anchor: "_document"` has `blockIndex: null` and `snippet: null`. The guide lists these in its Overall group, not in "Not placed".
+- `reviewRoundId` (top-level threads only; number or `null`) is the review round (Section 11) this thread is the overall review for. It is set only by 11.3, never by 5.4, and never changes. `reviewRoundNumber` is that round's number within the guide (1, 2, 3), for badges such as "Overall review, Round 2", or `null`. `isReviewSummary` is `true` exactly when `reviewRoundId` is not `null`. A review summary always has `anchor: "_document"`. Added for review rounds; on every thread, `false`/`null` for ordinary comments.
+- For a review summary, `editableUntil` is `null` while its round is not yet superseded or cancelled, and `canEdit` and `canWithdraw` stay true for the commenter during that time, instead of the 14-day window. Once the round is superseded or cancelled, the 14-day window from `createdAt` applies again (usually already past).
 
 ### 5.3 `GET /api/guide/{documentKey}/comments`
 
@@ -526,6 +534,7 @@ Both forms accept an optional `pageUrl`: the address of the guide page the reade
 If the resolved label's comment mode is `closed`, the write is refused with `403 comments_closed`. A reply is checked against its own `pageUrl`, not its thread's label. The resolved label is stored as `madeOnLabel`.
 
 - `anchor`, `blockIndex`, and `text` are required for a top-level comment; `snippet` is optional (agents may not have one); `sourceNote` is optional.
+- **Whole-document comment:** `anchor: "_document"` with no `blockIndex` and no `snippet` (absent or `null`; anything else is `400 invalid_field` naming the field). Open to anyone with `canComment`. A comment made this way is ordinary: it is never a review summary, and it never completes a review (only 11.3 does).
 - For a reply, only `parentCommentId`, `text`, and `pageUrl` are read; other fields are ignored.
 - Replying to a reply: `400 invalid_field`, `field: parentCommentId`.
 - Replying to a thread that is `CLOSED`, `WITHDRAWN`, or deleted: `409 invalid_state`.
@@ -546,7 +555,7 @@ Scope: `comments`. Each field in the body is checked separately; if any field is
 | `dispositionCode` | Authors, top-level only | A code from `dispositions`. Requires `changeNote` in the same request unless one is already set. Moves `OPEN` to `DISPOSED`; on `DISPOSED` it replaces the disposition. `null` clears the disposition and change note and returns the comment to `OPEN`. Refused on `CLOSED` and `WITHDRAWN` (`409 invalid_state`). |
 | `changeNote` | Authors, top-level only | Only with a disposition set or being set. |
 | `state` | Authors, top-level only | `CLOSED` closes an `OPEN` or `DISPOSED` comment, and with it the thread. `OPEN` reopens a `CLOSED` comment, which returns to `DISPOSED` if it has a disposition, else `OPEN`. Any other value: `400`. `DISPOSED` is reached only through `dispositionCode`; `WITHDRAWN` only through 5.7. |
-| `anchor`, `blockIndex`, `snippet` | Authors, top-level only | Re-attach. `anchor` is required if any of the three is sent. Allowed in any state except deleted. |
+| `anchor`, `blockIndex`, `snippet` | Authors, top-level only | Re-attach. `anchor` is required if any of the three is sent. Allowed in any state except deleted. Re-attaching to `_document` sets `blockIndex` and `snippet` to `null` (5.4). A review summary cannot be re-attached: `400 invalid_field`, `field: anchor`. |
 | `expectedUpdatedAt` | Anyone | Optional. If given and not equal to the thread's `updatedAt`, `409 conflict` with `current`. Agents should send it. |
 
 - Replies accept only `text` (and `expectedUpdatedAt`). Any other field: `400 invalid_field`.
@@ -591,7 +600,7 @@ Scope: `comments`. Authors only. Deleting a top-level comment deletes its replie
 | `POST /api/guide/{documentKey}/review-flags` with `{"anchor": …, "note": …, "pageUrl"?: …}` | `comments` | Authors | `201` with the flag. If the anchor already has an active flag, its note is replaced and `200` is returned with it, so the call is safe to repeat; that flag keeps the `madeOnLabel` it was created with. `pageUrl` resolves as in 5.4.1; on a Closed label: `403 comments_closed`. |
 | `DELETE /api/guide/{documentKey}/review-flags/{id}` | `comments` | Authors | Clears the flag (sets `clearedAt`, `clearedBy`). `204`. Already cleared: `204`. |
 
-At most one active flag per anchor per document.
+At most one active flag per anchor per document. A flag cannot be placed on `_document` (`400 invalid_field`, `field: anchor`); a review round (Section 11) asks for review of the whole guide.
 
 ## 7. Guide Registration
 
@@ -807,6 +816,8 @@ Sessions are held in memory; a restart drops them and clients re-initialize.
 
 Tools are those in design 9.3 and 9.4. Each tool is one class that calls the same service method as its HTTP endpoint above, needs the same scope (checked in the `tools/call` dispatcher), and returns the same JSON objects (threads, flags, documents) as text content in its result. Argument names are `snake_case` as in the design; result fields are `camelCase` as here. A tool error is returned as a tool result with `isError: true` and the Section 2 error object as text, never a stack trace. `close(ids)` closes each in turn and reports per-ID success or error.
 
+Added for review rounds: `list_review_rounds(document)` returns 11.5. `list_comments` returns threads with `reviewRoundId`, `reviewRoundNumber`, and `isReviewSummary` (5.2), so an author's agent can take a round's overall reviews first.
+
 ## 9. Data Model Additions to the Design
 
 The contract needs these on top of design Section 8. H1 to H3 own the schema.
@@ -831,5 +842,228 @@ The contract needs these on top of design Section 8. H1 to H3 own the schema.
 | 5.6 author fields, 5.8, 6 | H3 | T3 |
 | 8 | H4, E2 | none |
 | 2 `help`, 2.1, 3.7, 3.8 (author onboarding) | InteropHub, 2026-11-18 | Templates v0.22.0 (links to the anchors, calls `GET /api/token`) |
+| 11, `_document` (1.1, 5.2, 5.4, 5.6, 6.2), review fields (5.2), `features` (5.1), `lens` (3.6), `list_review_rounds` (8.2) (review rounds) | InteropHub, review rounds design workstreams 1 and 6 | Templates v0.24.0 (11.2 to 11.4, `_document`, `features`; not 11.5 to 11.7) |
 
 T2 builds against a mock server in the templates repository that follows this document. The mock is generic and contains no InteropHub URLs or names.
+
+## 11. Review Rounds
+
+Added 2026-12-01 for `docs/topic-reference-review-rounds-design.md` ("rounds design" below). A review round asks named reviewers to review one label of a guide by a stated time. Rounds are coordination only: nothing in this section ever blocks or allows a comment. Only the comment rules (5, 6) and label comment modes (7.5) do that.
+
+The **topic team** here is the `isAuthor` set (5.1, `canEditTopic`): champions, Support, and space admins. The rounds design's "staff" are covered as Support subscribers.
+
+### 11.1 Values
+
+**Round `state`:** `PLANNED` (start time in the future), `OPEN`, `PAST_DUE` (close time passed), `SUPERSEDED` (the guide's next round opened), `CANCELLED`. At most one round per guide is `OPEN` or `PAST_DUE`, and at most one is `PLANNED`. The **active round** is the `OPEN` or `PAST_DUE` one. A `PLANNED` round is visible only to the topic team (11.5); reviewers hear of a round when it opens and they can start.
+
+**Reviewer `status`**, checked in this order, first match wins:
+
+| `status` | When |
+|---|---|
+| `COMPLETE` | The reviewer has a review summary in the round (11.3) that is not withdrawn or deleted. |
+| `NOT_THIS_ROUND` | The reviewer chose `not_this_round` or `opt_out_future` (11.4) and has not accepted since. |
+| `INVITED` | The reviewer must confirm, has not accepted, and has no comment counting toward the round. |
+| `STARTED` | At least one comment or reply counts toward the round. |
+| `NOT_STARTED` | Anything else. |
+
+A comment or reply **counts toward a round** when its author is on the round's roster, it is not withdrawn or deleted, it is not a review summary, and it was created at or after the round's `openedAt` and before the next round's `openedAt` (rounds design 5.2). The label it was made on does not matter. Posting a comment while `INVITED` counts as accepting: InteropHub records the confirmation and makes the reviewer a follower of the topic, as 11.4 `accept` does.
+
+`completedAfterClose` is true when the summary was first created after `closesAt` ("Complete (after close)").
+
+Times are UTC instants as in Section 1. Clients show them in the reader's time zone with the month spelled out; the API does no formatting.
+
+### 11.2 `GET /api/guide/{documentKey}/review`
+
+Scope: `comments`. Requires `canView`. Query: optional `pageUrl` (resolved as in 5.4.1) or `label`.
+
+The caller's place in the guide's active round. Drives the guide's banner and "Your review" block.
+
+```json
+{
+  "serverTime": "2026-12-03T15:04:05.123Z",
+  "review": {
+    "roundId": 12,
+    "roundNumber": 2,
+    "label": "v0.3.0",
+    "labelUrl": "https://<host>/hub/guide/view/contextual-conditions/v0.3.0/",
+    "state": "OPEN",
+    "startsAt": "2026-12-01T14:00:00.000Z",
+    "remindAt": "2026-12-03T22:00:00.000Z",
+    "closesAt": "2026-12-05T22:00:00.000Z",
+    "focus": "Check the consent section. We expect one more round in January.",
+    "roundAuthor": { "userId": 9, "displayName": "Sam Author", "organization": "AIRA" },
+    "status": "STARTED",
+    "completedAfterClose": false,
+    "commentCount": 4,
+    "summaryCommentId": null,
+    "optedOutOfFuture": false,
+    "pageLabel": "latest",
+    "onRoundLabel": false
+  }
+}
+```
+
+- `review` is `null` when the caller is not on the active round's roster or the guide has no active round. A reader who is not a reviewer sees nothing new.
+- A `PLANNED` round is never returned, even to the people on its roster. `state` is therefore `OPEN` or `PAST_DUE`.
+- `labelUrl` opens the round's label: the hosted view URL (7.4), else the registered URL with that label, else `{hub}/guide/open?doc=<documentKey>&label=<label>`.
+- `commentCount` counts the caller's comments and replies that count toward the round (11.1). The summary is not counted.
+- `summaryCommentId` is the caller's live review summary, or `null`. The guide reads its text from the comment listing.
+- `pageLabel` is the label resolved from `pageUrl` or given as `label`, or `null`. `onRoundLabel` is true when `pageLabel` equals `label`, and `false` when `pageLabel` is `null`.
+- Unknown document key: `404 not_found`. **An InteropHub without review rounds also answers `404`**; the guide treats any `404` here as `review: null`.
+
+### 11.3 `POST /api/guide/{documentKey}/review/{roundId}/summary`
+
+Scope: `comments`. Requires `canComment`. Creates or replaces the caller's overall comment for the round.
+
+```json
+{
+  "text": "The consent section reads well now. Two small points are in comments on 4.2.",
+  "pageUrl": "https://<host>/hub/guide/view/contextual-conditions/v0.3.0/",
+  "expectedUpdatedAt": "2026-12-03T15:00:00.000Z"
+}
+```
+
+- The caller must be on the round's roster (`403 forbidden` otherwise), and the round must be `OPEN` or `PAST_DUE` (`409 invalid_state` otherwise). A round of another document: `404 not_found`.
+- `text` follows 1.2. `pageUrl` resolves as in 5.4.1 and sets `madeOnLabel` on create; on a Closed label: `403 comments_closed`. `expectedUpdatedAt` is optional and applies only when replacing (5.6).
+- **Create** (the caller has no live summary in the round): a top-level comment with `anchor: "_document"`, `blockIndex: null`, `snippet: null`, and `reviewRoundId` set. `201` with the thread, `Location` as in 5.4.
+- **Replace** (the caller has one): changes its `text` and sets `editedAt`, keeping its id, state, and disposition, as a 5.6 `text` change would. Allowed while the summary is `OPEN` or `DISPOSED`; a `CLOSED` summary: `409 invalid_state`. `200` with the thread. An audit row is written as in 5.6.
+- A withdrawn or deleted summary does not count; the next `POST` creates a new one.
+- Creating a summary accepts the round for an `INVITED` or `NOT_THIS_ROUND` reviewer (as 11.4 `accept`), and the status becomes `COMPLETE`. InteropHub then emails the round author (rounds design 8). Replacing it sends no email.
+- The ordinary comment endpoints still work on a summary: replies, disposition, close, withdraw, and author delete (5.4 to 5.8), with the edit window in 5.2.
+
+### 11.4 `POST /api/guide/{documentKey}/review/{roundId}/response`
+
+Scope: `comments`. Requires `canView`. The caller must be on the roster (`403 forbidden`); the round must be `OPEN` or `PAST_DUE` (`409 invalid_state`).
+
+```json
+{ "response": "not_this_round" }
+```
+
+| `response` | Effect |
+|---|---|
+| `accept` | Records the confirmation (leaves `INVITED`), clears a `not_this_round` choice for this round and any `opt_out_future` for the topic, and makes the caller a follower of the topic. This is also the undo for both step-outs. |
+| `not_this_round` | "Not able to review this time." Status `NOT_THIS_ROUND`. The reviewer stays on the roster, and is left unchecked when the next round carries the roster forward. |
+| `opt_out_future` | "Remove me from future review rounds." As `not_this_round`, and also keeps the caller off carried-forward rosters for this topic (`optedOutOfFuture: true`). |
+
+Any other value: `400 invalid_field`, `field: response`. A response that changes nothing returns `200` and records nothing. `200` with the 11.2 body.
+
+The step-out links in emails go to signed InteropHub pages, not to this endpoint, so they work from any mail client and carry no token (rounds design 12). Those pages are not part of this contract.
+
+### 11.5 `GET /api/guide/{documentKey}/review-rounds`
+
+Scope: `comments` or `topics:read`. Requires `isAuthor` (`403 forbidden` otherwise). Every round of the guide, newest first, with rosters. For the topic team and their agents; the guide does not call it.
+
+```json
+{
+  "serverTime": "2026-12-03T15:04:05.123Z",
+  "rounds": [
+    {
+      "roundId": 12,
+      "roundNumber": 2,
+      "label": "v0.3.0",
+      "state": "OPEN",
+      "startsAt": "2026-12-01T14:00:00.000Z",
+      "remindAt": "2026-12-03T22:00:00.000Z",
+      "closesAt": "2026-12-05T22:00:00.000Z",
+      "focus": "Check the consent section. We expect one more round in January.",
+      "confirmMode": "new_only",
+      "roundAuthor": { "userId": 9, "displayName": "Sam Author", "organization": "AIRA" },
+      "openedAt": "2026-12-01T14:00:12.000Z",
+      "supersededAt": null,
+      "cancelledAt": null,
+      "createdBy": { "userId": 9, "displayName": "Sam Author", "organization": "AIRA" },
+      "updatedAt": "2026-12-01T13:58:00.000Z",
+      "counts": { "reviewers": 6, "invited": 1, "notStarted": 1, "started": 2, "complete": 1,
+                  "notThisRound": 1, "comments": 14, "openSummaries": 1 },
+      "reviewers": [
+        {
+          "user": { "userId": 77, "displayName": "Lee Reader", "organization": "Example IIS" },
+          "status": "COMPLETE",
+          "completedAfterClose": false,
+          "commentCount": 5,
+          "lastActivityAt": "2026-12-03T10:00:00.000Z",
+          "summaryCommentId": 530,
+          "needsConfirmation": false,
+          "invitedAt": null,
+          "confirmedAt": null,
+          "declinedRoundAt": null,
+          "optedOutOfFuture": false,
+          "carriedForward": true,
+          "addedBy": { "userId": 9, "displayName": "Sam Author", "organization": "AIRA" }
+        }
+      ]
+    }
+  ]
+}
+```
+
+- `confirmMode` is `new_only` or `everyone`.
+- `counts.comments` counts the comments and replies of all reviewers toward the round. `counts.openSummaries` counts the round's review summaries still `OPEN` (not yet disposed or closed).
+- `lastActivityAt` is the reviewer's latest counted comment, reply, summary, or response, or `null`.
+- A pending account invited by email shows its email address as `displayName` until the person signs in. The response carries no other email addresses.
+- Superseded rounds are frozen: their rosters and counts no longer change.
+
+### 11.6 `POST /api/guide/{documentKey}/review-rounds?dryRun=false`
+
+Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 document_inactive`).
+
+```json
+{
+  "label": "v0.3.0",
+  "startsAt": "2026-12-01T14:00:00.000Z",
+  "remindAt": "2026-12-03T22:00:00.000Z",
+  "closesAt": "2026-12-05T22:00:00.000Z",
+  "focus": "Check the consent section.",
+  "roundAuthorUserId": 9,
+  "confirmMode": "new_only",
+  "reviewers": [ { "userId": 77 }, { "email": "new.reviewer@example.org" } ],
+  "grantSpaceAccess": false
+}
+```
+
+- `label` (required) must be a known label (7.5) with a hosted upload or a registered URL (`400 invalid_field`, `field: label`), and not in comment mode `closed` (`409 invalid_state`).
+- `closesAt` is required and must be in the future. `startsAt` defaults to now. `remindAt` defaults to 2 days before `closesAt`, or `startsAt` if that is later. They must satisfy `startsAt` ≤ `remindAt` ≤ `closesAt` and `startsAt` < `closesAt` (`400 invalid_field` naming the field).
+- `roundAuthorUserId` defaults to the caller and must pass `isAuthor` (`400 invalid_field`).
+- `focus` is optional, at most 1,000 characters.
+- `confirmMode` defaults to `new_only` when the guide's previous round closed less than 90 days ago, else `everyone`. Case is ignored.
+- `reviewers` is the whole roster. Each entry has `userId` or `email`; an email with no account gets a pending account through the existing invitation path. When `reviewers` is absent, the roster is **carried forward**: the previous round's reviewers, without anyone who chose `not_this_round` or `opt_out_future` there.
+- **Private spaces** (rounds design 4.0.2): a reviewer who is not a member of the topic's private space is added only when the caller is a space admin or global admin and sends `grantSpaceAccess: true`; they are then made an approved member of the space. Otherwise they are left out and listed in `skipped`. The rest of the roster is saved.
+- An existing `PLANNED` round: `409 invalid_state`. An `OPEN` or `PAST_DUE` round is allowed; it becomes `SUPERSEDED` when the new round opens.
+- When `startsAt` is now or earlier, the round opens in the same request; otherwise it is `PLANNED` and the scheduler opens it. Opening sends the invitations and round-open notices (rounds design 4.1).
+- `201` with the round object from 11.5, plus:
+
+```json
+{
+  "skipped": [ { "userId": 41, "displayName": "Pat Example", "reason": "not_space_member" } ],
+  "signals": [ { "userId": 63, "displayName": "Chris Example", "signal": "opted_out_future",
+                 "at": "2026-10-02T15:00:00.000Z" } ],
+  "dryRun": false
+}
+```
+
+- `skipped[].reason` is `not_space_member` or `unknown_user`. `signals` lists the negative signals of rounds design 4.0 for people on the roster: `opted_out_future` (with `at`), `not_this_round` (with `rounds`, a list of round numbers), or `did_not_start` (the last round). Information only.
+- With `dryRun=true` every check runs, nothing is saved or sent, and the response is `200` with the round as it would be saved, including a carried-forward roster. An agent uses this to show the champion the roster and signals before creating.
+
+### 11.7 `PATCH /api/guide/{documentKey}/review-rounds/{roundId}?dryRun=false`
+
+Scope: `topics:write`. Requires `isAuthor`. Any of:
+
+| Field | Rule |
+|---|---|
+| `label` | Only while `PLANNED`; as in 11.6. |
+| `startsAt` | Only while `PLANNED`. Moving it to now or earlier opens the round. |
+| `remindAt`, `closesAt` | While `PLANNED`, `OPEN`, or `PAST_DUE`, keeping the 11.6 order. A later `closesAt` returns a `PAST_DUE` round to `OPEN`. A `remindAt` moved into the future sends the reminder again then. |
+| `focus` | `null` clears it. |
+| `roundAuthorUserId` | Must pass `isAuthor`. |
+| `addReviewers` | Entries as in 11.6 `reviewers`, with `grantSpaceAccess` and `skipped` as there. Added to an open round, each gets the invitation or round-open notice at once (rounds design 15.1). |
+| `removeReviewers` | User IDs. Their comments and summaries are kept, and stop counting toward the round. |
+| `state` | Only `CANCELLED`, from `PLANNED`, `OPEN`, or `PAST_DUE`. Nothing further is sent. |
+| `expectedUpdatedAt` | As in 5.6. |
+
+- A `SUPERSEDED` or `CANCELLED` round cannot be changed: `409 invalid_state`.
+- `200` with the round object from 11.5, plus `skipped`, `signals`, and `dryRun` as in 11.6. A request that changes nothing returns `200` and records nothing.
+- Each create and change is recorded in `es_topic_change` (`change_type` `GUIDE`, `{"reviewRound": {"documentKey", "roundId", …changed fields with "from" and "to"}}`).
+
+### 11.8 Not in this contract
+
+The champion's Review rounds section and person picker, the reviewer's "My reviews" page, the signed step-out pages, the emails, and the action queue are InteropHub pages and services (rounds design 4, 6.2, 7, 8, 9). They follow the rules of this section.
