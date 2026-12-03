@@ -4,6 +4,7 @@
 **Amended 2026-11-18** for version display and comment modes (`docs/tasks/topic-reference-version-display-and-comment-modes.md`, decisions V1 to V12): `pageUrl` and `madeOnLabel` (5.2, 5.4, 6), `comments_closed` (2), label-filtered reads with `labelPolicy` and `inScope` (5.3), and the label endpoints (7.5). A client that sends none of the new fields gets exactly the earlier behavior, apart from the added `madeOnLabel` field in responses.
 **Amended 2026-11-18** for author onboarding (`docs/tasks/topic-reference-author-onboarding.md`, decisions A1 to A7): the `help` field on every error (2), the public help page and its anchors (2.1), `GET /api/token` (3.7), and the account and guide settings page notes (3.8). All additive; existing fields are unchanged.
 **Amended 2026-12-01, agreed by the product owner the same day,** for review rounds (`docs/topic-reference-review-rounds-design.md`, Sections 12 and 13): the `_document` anchor (1.1, 5.2, 5.4, 5.6, 6.2), `reviewRoundId`, `reviewRoundNumber`, and `isReviewSummary` on threads (5.2), the `features` list (5.1), `lens` on `/guide/open` (3.6), the review-round endpoints (11) and their scopes (3.2), and the `list_review_rounds` MCP tool (8.2). Consumer: Templates v0.24.0. All additive. A client that never sends `_document` and never calls Section 11 sees only the added fields.
+**Amended 2026-12-03, agreed by the product owner the same day,** for review questions (`docs/topic-reference-review-rounds-design.md`, Section 10): the question endpoints (12), their limits (1.2) and scopes (3.2), the `review-questions` feature (5.1), required questions in reviewer status and the review and round objects (11.1 to 11.6), and the MCP question tools (8.2). Consumer: Templates v0.24.0, shipping with the review rounds of the previous amendment in InteropHub 0.13.0. All additive. No new error codes.
 **Implements:** `docs/topic-reference-comments-design.md`, Sections 4 and 9
 **Primary purpose:** The single agreement between the guide (`guide.js` in `content-publishing-templates`) and InteropHub. Both sides are built against this document and tested against it. A change here is recorded in the workstreams Decisions Log and announced to both streams.
 
@@ -38,6 +39,13 @@ Section numbers like "design 6.1" refer to the design document.
 | `sourceNote` | at most 200 characters |
 | review flag `note` | 1 to 500 characters after trimming |
 | `title` (guide) | 1 to 200 characters |
+| review question `text` (12) | 1 to 300 characters after trimming, no line breaks |
+| review question `options` (12) | 2 to 12 options, each 1 to 200 characters after trimming, distinct ignoring case |
+| answer `text`, `short_text` (12) | 1 to 200 characters after trimming, no line breaks |
+| answer `text`, `long_text` (12) | 1 to 4,000 characters after trimming |
+| answer `otherText` (12) | 1 to 200 characters after trimming |
+| answer `note` (12) | at most 500 characters |
+| question `resolutionNote` (12) | 1 to 500 characters after trimming |
 
 ## 2. Errors
 
@@ -112,9 +120,9 @@ The page holds no token, no internal address beyond the public hub, and no perso
 
 | Scope | Allows |
 |---|---|
-| `comments` | Section 5 and Section 6 endpoints, `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, the reviewer's review-round endpoints (11.2 to 11.4), and `GET /api/guide/{documentKey}/review-rounds` (11.5) |
-| `topics:read` | `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, `GET /api/guide/{documentKey}/review-rounds` (11.5), and the topic read endpoints in `docs/tasks/topic-mcp-tools.md` |
-| `topics:write` | Section 7 endpoints (including `PATCH /api/guide/{documentKey}/labels/{label}`), creating and editing review rounds (11.6, 11.7), and the topic write endpoints. Implies `topics:read`. |
+| `comments` | Section 5 and Section 6 endpoints, `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, the reviewer's review-round endpoints (11.2 to 11.4), `GET /api/guide/{documentKey}/review-rounds` (11.5), listing review questions (12.3), and answering them (12.4) |
+| `topics:read` | `GET /api/guide/{documentKey}`, `GET /api/guide/{documentKey}/versions`, `GET /api/guide/{documentKey}/labels`, `GET /api/guide/{documentKey}/review-rounds` (11.5), listing review questions (12.3), and the topic read endpoints in `docs/tasks/topic-mcp-tools.md` |
+| `topics:write` | Section 7 endpoints (including `PATCH /api/guide/{documentKey}/labels/{label}`), creating and editing review rounds (11.6, 11.7), writing review questions (12.5, 12.6), and the topic write endpoints. Implies `topics:read`. |
 
 A scope only narrows what the user may already do. Each endpoint below names its required scope; a token with any one of the listed scopes is accepted.
 
@@ -348,12 +356,12 @@ Returns the document, the caller's permissions, and the lookup values the guide 
     { "code": "QUESTION_ANSWERED", "label": "Considered – Question Answered" }
   ],
   "editWindowDays": 14,
-  "features": ["document-anchor", "review-rounds"],
+  "features": ["document-anchor", "review-rounds", "review-questions"],
   "serverTime": "2026-11-02T15:04:05.123Z"
 }
 ```
 
-- `features` (added for review rounds) lists the optional parts of this contract that this InteropHub supports, so a newer guide can tell what an older hub lacks. `document-anchor`: `_document` comments (5.4). `review-rounds`: Section 11. Values are lowercase and hyphenated, in no fixed order. A missing `features` key means none. Clients ignore values they do not know. The guide shows "Comment on the whole document" only when `document-anchor` is listed.
+- `features` (added for review rounds) lists the optional parts of this contract that this InteropHub supports, so a newer guide can tell what an older hub lacks. `document-anchor`: `_document` comments (5.4). `review-rounds`: Section 11. `review-questions`: Section 12; the guide shows questions only when it is listed. Values are lowercase and hyphenated, in no fixed order. A missing `features` key means none. Clients ignore values they do not know. The guide shows "Comment on the whole document" only when `document-anchor` is listed.
 - `hosting` is `EXTERNAL` (published at the guide URLs) or `HUB` (served by InteropHub). Existing documents are `EXTERNAL`. See Section 7.4.
 - `canView`: `TopicSpaceAccessService.canViewTopic`.
 - `canComment`: `canView` and `isActive`.
@@ -818,6 +826,17 @@ Tools are those in design 9.3 and 9.4. Each tool is one class that calls the sam
 
 Added for review rounds: `list_review_rounds(document)` returns 11.5. `list_comments` returns threads with `reviewRoundId`, `reviewRoundNumber`, and `isReviewSummary` (5.2), so an author's agent can take a round's overall reviews first.
 
+Added for review questions (Section 12), so an author's agent can draft questions while writing and summarize the answers after:
+
+| Tool | Calls | Scope |
+|---|---|---|
+| `list_review_questions(document, round_id?)` | 12.3. Without `round_id`: the active round, else the newest round. | `comments` or `topics:read` |
+| `create_review_question(document, round_id, anchor, text, type, required, options?, allow_other?, block_index?, snippet?, dry_run?)` | 12.5 | `topics:write` |
+| `update_review_question(document, question_id, …fields of 12.6, dry_run?)` | 12.6. Also withdraws (`state: "WITHDRAWN"`) and reopens. | `topics:write` |
+| `resolve_review_question(document, question_id, resolution_note)` | 12.6 with `state: "RESOLVED"` | `topics:write` |
+
+Answering is not an MCP tool: answers are a reviewer's own act in the guide or on "My reviews".
+
 ## 9. Data Model Additions to the Design
 
 The contract needs these on top of design Section 8. H1 to H3 own the schema.
@@ -843,6 +862,7 @@ The contract needs these on top of design Section 8. H1 to H3 own the schema.
 | 8 | H4, E2 | none |
 | 2 `help`, 2.1, 3.7, 3.8 (author onboarding) | InteropHub, 2026-11-18 | Templates v0.22.0 (links to the anchors, calls `GET /api/token`) |
 | 11, `_document` (1.1, 5.2, 5.4, 5.6, 6.2), review fields (5.2), `features` (5.1), `lens` (3.6), `list_review_rounds` (8.2) (review rounds) | InteropHub, review rounds design workstreams 1 and 6 | Templates v0.24.0 (11.2 to 11.4, `_document`, `features`; not 11.5 to 11.7) |
+| 12, question fields in 11.1 to 11.6, `review-questions` (5.1), question tools (8.2) (review questions) | InteropHub 0.13.0, review rounds design workstreams 1 and 6 | Templates v0.24.0 (12.3, 12.4, and the question fields of 11.2; not 12.5, 12.6) |
 
 T2 builds against a mock server in the templates repository that follows this document. The mock is generic and contains no InteropHub URLs or names.
 
@@ -860,15 +880,15 @@ The **topic team** here is the `isAuthor` set (5.1, `canEditTopic`): champions, 
 
 | `status` | When |
 |---|---|
-| `COMPLETE` | The reviewer has a review summary in the round (11.3) that is not withdrawn or deleted. |
+| `COMPLETE` | The reviewer has a review summary in the round (11.3) that is not withdrawn or deleted, **and** has answered every review question of the round that is required and `OPEN` (12.1). |
 | `NOT_THIS_ROUND` | The reviewer chose `not_this_round` or `opt_out_future` (11.4) and has not accepted since. |
-| `INVITED` | The reviewer must confirm, has not accepted, and has no comment counting toward the round. |
-| `STARTED` | At least one comment or reply counts toward the round. |
+| `INVITED` | The reviewer must confirm, has not accepted, and has no comment counting toward the round and no answer in it. |
+| `STARTED` | At least one comment or reply counts toward the round, or the reviewer has a live review summary or an answer in the round. |
 | `NOT_STARTED` | Anything else. |
 
-A comment or reply **counts toward a round** when its author is on the round's roster, it is not withdrawn or deleted, it is not a review summary, and it was created at or after the round's `openedAt` and before the next round's `openedAt` (rounds design 5.2). The label it was made on does not matter. Posting a comment while `INVITED` counts as accepting: InteropHub records the confirmation and makes the reviewer a follower of the topic, as 11.4 `accept` does.
+A comment or reply **counts toward a round** when its author is on the round's roster, it is not withdrawn or deleted, it is not a review summary, and it was created at or after the round's `openedAt` and before the next round's `openedAt` (rounds design 5.2). The label it was made on does not matter. Posting a comment, or answering a question (12.4), while `INVITED` counts as accepting: InteropHub records the confirmation and makes the reviewer a follower of the topic, as 11.4 `accept` does.
 
-`completedAfterClose` is true when the summary was first created after `closesAt` ("Complete (after close)").
+`COMPLETE` is computed, so a new required question (12.5, or `required` set in 12.6) on an `OPEN` or `PAST_DUE` round returns Complete reviewers to `STARTED` at once. InteropHub stores the time a reviewer last became `COMPLETE`, and clears it when they stop being `COMPLETE`. `completedAfterClose` is true when that time is after `closesAt` ("Complete (after close)").
 
 Times are UTC instants as in Section 1. Clients show them in the reader's time zone with the month spelled out; the API does no formatting.
 
@@ -898,7 +918,9 @@ The caller's place in the guide's active round. Drives the guide's banner and "Y
     "summaryCommentId": null,
     "optedOutOfFuture": false,
     "pageLabel": "latest",
-    "onRoundLabel": false
+    "onRoundLabel": false,
+    "questions": { "total": 3, "required": 2, "answered": 2, "requiredAnswered": 1 },
+    "missingRequiredQuestionIds": [42]
   }
 }
 ```
@@ -909,6 +931,7 @@ The caller's place in the guide's active round. Drives the guide's banner and "Y
 - `commentCount` counts the caller's comments and replies that count toward the round (11.1). The summary is not counted.
 - `summaryCommentId` is the caller's live review summary, or `null`. The guide reads its text from the comment listing.
 - `pageLabel` is the label resolved from `pageUrl` or given as `label`, or `null`. `onRoundLabel` is true when `pageLabel` equals `label`, and `false` when `pageLabel` is `null`.
+- `questions` counts the round's `OPEN` questions (12.1) and the caller's answers to them; resolved and withdrawn questions are not counted. `missingRequiredQuestionIds` lists the required `OPEN` questions the caller has not answered, oldest first. The guide reads their text from 12.3. A round with no questions has all counts `0` and an empty list. Added for review questions; a hub without `review-questions` omits both keys.
 - Unknown document key: `404 not_found`. **An InteropHub without review rounds also answers `404`**; the guide treats any `404` here as `review: null`.
 
 ### 11.3 `POST /api/guide/{documentKey}/review/{roundId}/summary`
@@ -928,7 +951,7 @@ Scope: `comments`. Requires `canComment`. Creates or replaces the caller's overa
 - **Create** (the caller has no live summary in the round): a top-level comment with `anchor: "_document"`, `blockIndex: null`, `snippet: null`, and `reviewRoundId` set. `201` with the thread, `Location` as in 5.4.
 - **Replace** (the caller has one): changes its `text` and sets `editedAt`, keeping its id, state, and disposition, as a 5.6 `text` change would. Allowed while the summary is `OPEN` or `DISPOSED`; a `CLOSED` summary: `409 invalid_state`. `200` with the thread. An audit row is written as in 5.6.
 - A withdrawn or deleted summary does not count; the next `POST` creates a new one.
-- Creating a summary accepts the round for an `INVITED` or `NOT_THIS_ROUND` reviewer (as 11.4 `accept`), and the status becomes `COMPLETE`. InteropHub then emails the round author (rounds design 8). Replacing it sends no email.
+- Creating a summary accepts the round for an `INVITED` or `NOT_THIS_ROUND` reviewer (as 11.4 `accept`). The status becomes `COMPLETE` when the caller has also answered every required `OPEN` question (11.1); otherwise it is `STARTED`, the summary is still saved, and the guide names the questions still to answer from 11.2 `missingRequiredQuestionIds`. InteropHub emails the round author when the status becomes `COMPLETE`, whether through this summary or through the last required answer (12.4) (rounds design 8). Replacing a summary sends no email.
 - The ordinary comment endpoints still work on a summary: replies, disposition, close, withdraw, and author delete (5.4 to 5.8), with the edit window in 5.2.
 
 ### 11.4 `POST /api/guide/{documentKey}/review/{roundId}/response`
@@ -974,7 +997,8 @@ Scope: `comments` or `topics:read`. Requires `isAuthor` (`403 forbidden` otherwi
       "createdBy": { "userId": 9, "displayName": "Sam Author", "organization": "AIRA" },
       "updatedAt": "2026-12-01T13:58:00.000Z",
       "counts": { "reviewers": 6, "invited": 1, "notStarted": 1, "started": 2, "complete": 1,
-                  "notThisRound": 1, "comments": 14, "openSummaries": 1 },
+                  "notThisRound": 1, "comments": 14, "openSummaries": 1,
+                  "questions": 3, "requiredQuestions": 2, "resolvedQuestions": 1 },
       "reviewers": [
         {
           "user": { "userId": 77, "displayName": "Lee Reader", "organization": "Example IIS" },
@@ -983,6 +1007,9 @@ Scope: `comments` or `topics:read`. Requires `isAuthor` (`403 forbidden` otherwi
           "commentCount": 5,
           "lastActivityAt": "2026-12-03T10:00:00.000Z",
           "summaryCommentId": 530,
+          "answered": 2,
+          "requiredAnswered": 2,
+          "missingRequiredQuestionIds": [],
           "needsConfirmation": false,
           "invitedAt": null,
           "confirmedAt": null,
@@ -999,7 +1026,8 @@ Scope: `comments` or `topics:read`. Requires `isAuthor` (`403 forbidden` otherwi
 
 - `confirmMode` is `new_only` or `everyone`.
 - `counts.comments` counts the comments and replies of all reviewers toward the round. `counts.openSummaries` counts the round's review summaries still `OPEN` (not yet disposed or closed).
-- `lastActivityAt` is the reviewer's latest counted comment, reply, summary, or response, or `null`.
+- `lastActivityAt` is the reviewer's latest counted comment, reply, summary, answer, or response, or `null`.
+- `counts.questions` and `counts.requiredQuestions` count the round's `OPEN` questions; `counts.resolvedQuestions` counts `RESOLVED` ones. Withdrawn questions are not counted. A reviewer's `answered`, `requiredAnswered`, and `missingRequiredQuestionIds` are as in 11.2. The questions themselves, with answers and tallies, come from 12.3.
 - A pending account invited by email shows its email address as `displayName` until the person signs in. The response carries no other email addresses.
 - Superseded rounds are frozen: their rosters and counts no longer change.
 
@@ -1017,7 +1045,8 @@ Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 do
   "roundAuthorUserId": 9,
   "confirmMode": "new_only",
   "reviewers": [ { "userId": 77 }, { "email": "new.reviewer@example.org" } ],
-  "grantSpaceAccess": false
+  "grantSpaceAccess": false,
+  "copyQuestionIds": [41, 42]
 }
 ```
 
@@ -1028,6 +1057,7 @@ Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 do
 - `confirmMode` defaults to `new_only` when the guide's previous round closed less than 90 days ago, else `everyone`. Case is ignored.
 - `reviewers` is the whole roster. Each entry has `userId` or `email`; an email with no account gets a pending account through the existing invitation path. When `reviewers` is absent, the roster is **carried forward**: the previous round's reviewers, without anyone who chose `not_this_round` or `opt_out_future` there.
 - **Private spaces** (rounds design 4.0.2): a reviewer who is not a member of the topic's private space is added only when the caller is a space admin or global admin and sends `grantSpaceAccess: true`; they are then made an approved member of the space. Otherwise they are left out and listed in `skipped`. The rest of the roster is saved.
+- `copyQuestionIds` (optional) copies questions of the guide's previous round into the new one: same place, text, type, options, Other, and required flag, state `OPEN`, no answers, `copiedFromQuestionId` set. Each ID must be a question of the previous round that is not `WITHDRAWN` (`400 invalid_field`, `field: copyQuestionIds`). Absent or empty: no questions are copied. The champion UI pre-checks the previous round's `OPEN` questions; the API copies only what is named. The 11.5 round object in the response counts the copies; with `dryRun=true` nothing is copied, but the IDs are checked.
 - An existing `PLANNED` round: `409 invalid_state`. An `OPEN` or `PAST_DUE` round is allowed; it becomes `SUPERSEDED` when the new round opens.
 - When `startsAt` is now or earlier, the round opens in the same request; otherwise it is `PLANNED` and the scheduler opens it. Opening sends the invitations and round-open notices (rounds design 4.1).
 - `201` with the round object from 11.5, plus:
@@ -1066,4 +1096,178 @@ Scope: `topics:write`. Requires `isAuthor`. Any of:
 
 ### 11.8 Not in this contract
 
-The champion's Review rounds section and person picker, the reviewer's "My reviews" page, the signed step-out pages, the emails, and the action queue are InteropHub pages and services (rounds design 4, 6.2, 7, 8, 9). They follow the rules of this section.
+The champion's Review rounds section and person picker, the reviewer's "My reviews" page, the signed step-out pages, the emails, and the action queue are InteropHub pages and services (rounds design 4, 6.2, 7, 8, 9). They follow the rules of this section and of Section 12.
+
+## 12. Review Questions
+
+Added 2026-12-03 for rounds design Section 10, agreed by the product owner the same day. A review question is asked of a round's reviewers, anchored in the guide like a comment, and collects one structured answer from each reviewer. Like rounds, questions never block or allow a comment.
+
+### 12.1 Values
+
+**Question `type`:**
+
+| `type` | `options` | Answer |
+|---|---|---|
+| `yes_no` | Fixed by the hub: `yes` "Yes", `no` "No". `allowOther` is always `false`. | `choices`: exactly one key |
+| `choose_one` | 2 to 12, set by the author | `choices`: exactly one key, `other` allowed when `allowOther` |
+| `choose_any` | 2 to 12, set by the author | `choices`: zero or more distinct keys, `other` allowed when `allowOther`. An empty list ("none of these") is an answer. |
+| `short_text` | none (`[]`) | `text`, one line |
+| `long_text` | none (`[]`) | `text`, multi-line |
+
+Option **keys** are assigned by the hub in order, `a` to `l`, and never change while the question is locked. The key `other` stands for the Other option and requires `otherText`.
+
+**Question `state`:** `OPEN` (takes answers), `RESOLVED` (closed with a `resolutionNote`; keeps its answers; can be reopened), `WITHDRAWN` (final; hidden from reviewers; answers kept for the topic team). Only `OPEN` questions count toward completion (11.1).
+
+**Locked:** a question is `locked` once anyone has answered it, and stays locked even if every answer is later cleared. Once locked, its `text`, `type`, `options`, and `allowOther` cannot change (12.6).
+
+**Who may see answers** (rounds design 10.4):
+
+- The topic team (`isAuthor`) sees every answer with names, on every question, in every state.
+- A reviewer on the roster sees other reviewers' answers, with names, on a question only once they have answered it themselves (an answer, not a cleared one). Otherwise they see only their own.
+- Anyone else gets `403 forbidden` from 12.3.
+
+At most 20 questions that are not `WITHDRAWN` per round.
+
+### 12.2 The question object
+
+```json
+{
+  "questionId": 42,
+  "roundId": 12,
+  "roundNumber": 2,
+  "anchor": "consent-requirements",
+  "blockIndex": 2,
+  "snippet": "Consent is recorded once per visit and applies to every vaccine given",
+  "text": "Should consent be recorded per vaccine or per visit?",
+  "type": "choose_one",
+  "options": [ { "key": "a", "text": "Per vaccine" }, { "key": "b", "text": "Per visit" } ],
+  "allowOther": true,
+  "required": true,
+  "state": "OPEN",
+  "locked": true,
+  "resolutionNote": null,
+  "resolvedAt": null,
+  "resolvedBy": null,
+  "copiedFromQuestionId": null,
+  "createdBy": { "userId": 9, "displayName": "Sam Author", "organization": "AIRA" },
+  "createdAt": "2026-12-01T13:50:00.000Z",
+  "updatedAt": "2026-12-02T09:00:00.000Z",
+  "myAnswer": {
+    "choices": ["b"], "otherText": null, "text": null,
+    "note": "Per visit matches how clinics record it today.",
+    "answeredAt": "2026-12-02T09:00:00.000Z", "updatedAt": "2026-12-02T09:00:00.000Z"
+  },
+  "answersVisible": true,
+  "tally": {
+    "answered": 5,
+    "notAnswered": 1,
+    "choices": [ { "key": "a", "count": 1 }, { "key": "b", "count": 3 }, { "key": "other", "count": 1 } ]
+  },
+  "answers": [
+    {
+      "user": { "userId": 77, "displayName": "Lee Reader", "organization": "Example IIS" },
+      "choices": ["other"], "otherText": "Per dose, for multi-dose vials", "text": null, "note": null,
+      "answeredAt": "2026-12-02T11:30:00.000Z", "updatedAt": "2026-12-02T11:30:00.000Z"
+    }
+  ],
+  "notAnsweredBy": null
+}
+```
+
+- `anchor`, `blockIndex`, and `snippet` follow 1.1 and 5.2: `_document` is allowed, with `blockIndex` and `snippet` `null`. The guide places the question with the comment placement code; one whose anchor is not on the page is "Not placed".
+- `myAnswer` is the caller's answer, or `null`. In an answer, `choices` is used by the choice types (`[]` for text types), `otherText` only with the `other` key, `text` only by the text types.
+- `answersVisible` follows 12.1. When `false`, `tally`, `answers`, and `notAnsweredBy` are `null`.
+- `tally.answered` counts answers; `tally.notAnswered` counts roster reviewers whose status is not `NOT_THIS_ROUND` and who have not answered. `tally.choices` lists every option key (with `other` last when `allowOther`), in option order, including zero counts; `[]` for text types.
+- `answers` lists every answer, the caller's included, oldest first.
+- `notAnsweredBy` is for the topic team only (otherwise `null`): the reviewers counted in `notAnswered`, as user objects.
+- `resolvedBy` is a user object or `null`. `updatedAt` is the latest change to the question or any answer to it.
+
+### 12.3 `GET /api/guide/{documentKey}/review/{roundId}/questions`
+
+Scope: `comments` or `topics:read`. Requires `canView`, and the caller must be on the round's roster or pass `isAuthor` (`403 forbidden` otherwise). A round of another document: `404 not_found`.
+
+```json
+{
+  "serverTime": "2026-12-03T15:04:05.123Z",
+  "roundId": 12,
+  "roundNumber": 2,
+  "roundState": "OPEN",
+  "questions": [ { "…question…": "" } ]
+}
+```
+
+- Questions are ordered by `createdAt`. The hub cannot see the guide's content, so the guide orders them by their place in the page.
+- Reviewers get `OPEN` and `RESOLVED` questions; the topic team also gets `WITHDRAWN` ones.
+- A `PLANNED` round answers only the topic team; a reviewer gets `403 forbidden`, as 11.2 never shows them a Planned round.
+- No `since`: the list is small (at most 20) and is read whole on each poll.
+
+### 12.4 Answering
+
+`POST /api/guide/{documentKey}/review/{roundId}/questions/{questionId}/answer` creates or replaces the caller's answer.
+
+```json
+{ "choices": ["other"], "otherText": "Per dose, for multi-dose vials", "note": "See my comment on 4.2." }
+```
+
+```json
+{ "text": "Add the 2.5.1 profile in an appendix, not the main text." }
+```
+
+Scope: `comments`. Requires `canComment`.
+
+- The caller must be on the roster (`403 forbidden`). The round must be `OPEN` or `PAST_DUE` and the question `OPEN` (`409 invalid_state`). A question of another round: `404 not_found`. If the round's label has comment mode `closed` (7.5): `403 comments_closed`.
+- The body is checked against the question's `type` (12.1) and the limits in 1.2. A field the type does not use must be absent or `null`. Any failure: `400 invalid_field` naming `choices`, `otherText`, `text`, or `note`.
+- Answering accepts the round for an `INVITED` or `NOT_THIS_ROUND` reviewer (as 11.4 `accept`). If the answer completes the reviewer (11.1), the round author gets the "review complete" email.
+- `200` with the question object as the caller now sees it (12.2), so a first answer returns the others' answers and the tally at once.
+
+`DELETE` on the same path clears the caller's answer. Same rules for who and when. `204`, also when there was no answer. A cleared answer no longer counts, and the question stays `locked` (12.1).
+
+Answers are not recorded in `es_topic_change`: they are a reviewer's own act, not a change to the topic.
+
+### 12.5 `POST /api/guide/{documentKey}/review-rounds/{roundId}/questions?dryRun=false`
+
+Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 document_inactive`).
+
+```json
+{
+  "anchor": "consent-requirements",
+  "blockIndex": 2,
+  "snippet": "Consent is recorded once per visit and applies to every vaccine given",
+  "text": "Should consent be recorded per vaccine or per visit?",
+  "type": "choose_one",
+  "options": ["Per vaccine", "Per visit"],
+  "allowOther": true,
+  "required": true
+}
+```
+
+- `anchor`, `text`, `type`, and `required` are required. `blockIndex` and `snippet` are optional and follow 5.4, including `_document`. `options` is a list of option texts, required for `choose_one` and `choose_any` and refused for the other types. `allowOther` defaults to `false` and is refused for `yes_no` and the text types.
+- The round must be `PLANNED`, `OPEN`, or `PAST_DUE` (`409 invalid_state`), with fewer than 20 questions that are not `WITHDRAWN` (`409 invalid_state`).
+- `201` with the question object (topic team view), plus:
+
+```json
+{ "reopenedReviewers": [ { "userId": 77, "displayName": "Lee Reader", "organization": "Example IIS" } ], "dryRun": false }
+```
+
+- `reopenedReviewers`: when the question is required and the round is `OPEN` or `PAST_DUE`, the reviewers who were `COMPLETE` and now are not (11.1). Each gets the "new required question" notice (rounds design 8). Otherwise `[]`.
+- With `dryRun=true`, every check runs, nothing is saved or sent, and the response is `200` with the question as it would be saved (`questionId` `null`) and the `reopenedReviewers` it would cause.
+- Recorded in `es_topic_change` (`change_type` `GUIDE`, `{"reviewQuestion": {"documentKey", "roundId", "questionId", "action": "create", …}}`).
+
+### 12.6 `PATCH /api/guide/{documentKey}/review-rounds/{roundId}/questions/{questionId}?dryRun=false`
+
+Scope: `topics:write`. Requires `isAuthor`. Any of:
+
+| Field | Rule |
+|---|---|
+| `text`, `type`, `options`, `allowOther` | Only while not `locked` (12.1), otherwise `409 invalid_state` ("Withdraw this question and ask a new one."). As in 12.5. New `options` replace the list, and keys are assigned again. |
+| `anchor`, `blockIndex`, `snippet` | Re-place the question, at any time while not `WITHDRAWN`. As in 5.6. |
+| `required` | While `OPEN`. Setting `true` on an `OPEN` or `PAST_DUE` round has the effect of a new required question (12.5 `reopenedReviewers`). |
+| `state` | `RESOLVED` from `OPEN`, with `resolutionNote` in the same request. `OPEN` from `RESOLVED` (reopen; clears `resolutionNote`, `resolvedAt`, `resolvedBy`; if required, as `required` above). `WITHDRAWN` from `OPEN` or `RESOLVED`; final. Anything else: `400 invalid_field`. |
+| `resolutionNote` | With `state: "RESOLVED"`, or alone to edit the note of a `RESOLVED` question. |
+| `expectedUpdatedAt` | As in 5.6. |
+
+- On a `SUPERSEDED` or `CANCELLED` round only `state: "RESOLVED"` with `resolutionNote`, and `resolutionNote` alone, are allowed, so the outcome can be recorded late. Anything else: `409 invalid_state`.
+- `WITHDRAWN` questions cannot be changed: `409 invalid_state`.
+- `200` with the question object (topic team view), plus `reopenedReviewers` and `dryRun` as in 12.5. A request that changes nothing returns `200` and records nothing.
+- Each change is recorded in `es_topic_change` as in 12.5, with `"action": "update"` and the changed fields with `"from"` and `"to"`.
+
