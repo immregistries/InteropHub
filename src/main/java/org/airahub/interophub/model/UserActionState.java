@@ -2,8 +2,6 @@ package org.airahub.interophub.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -13,31 +11,30 @@ import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 
 /**
- * Personal read/snooze state for one user's view of one derived
- * {@link MeetingActionType} on one meeting. The action itself (whether it
- * applies, its due date, and its completion) is never stored here - it is
- * always derived fresh from authoritative meeting/agenda/communication state.
- * This row exists only to remember what a specific user has already seen or
- * chosen to snooze.
+ * Personal read/snooze state for one user's view of one {@link UserAction},
+ * identified by its source and source key (for meeting actions, source
+ * {@code MEETING} and key {@code <meetingId>:<actionType>}). The action
+ * itself is never stored: whether it applies, its due date and its
+ * completion are always derived by its source. This row only remembers what
+ * the user has seen or chosen to snooze.
  */
 @Entity
-@Table(name = "es_meeting_action_state")
-public class EsMeetingActionState {
+@Table(name = "es_user_action_state")
+public class UserActionState {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "es_meeting_action_state_id")
-    private Long esMeetingActionStateId;
+    @Column(name = "es_user_action_state_id")
+    private Long userActionStateId;
 
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    @Column(name = "es_meeting_id", nullable = false)
-    private Long esMeetingId;
+    @Column(name = "source", nullable = false, length = 32)
+    private String source;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "action_type", nullable = false, length = 32)
-    private MeetingActionType actionType;
+    @Column(name = "source_key", nullable = false, length = 191)
+    private String sourceKey;
 
     @Column(name = "read_at")
     private LocalDateTime readAt;
@@ -65,12 +62,12 @@ public class EsMeetingActionState {
         updatedAt = LocalDateTime.now();
     }
 
-    public Long getEsMeetingActionStateId() {
-        return esMeetingActionStateId;
+    public Long getUserActionStateId() {
+        return userActionStateId;
     }
 
-    public void setEsMeetingActionStateId(Long esMeetingActionStateId) {
-        this.esMeetingActionStateId = esMeetingActionStateId;
+    public void setUserActionStateId(Long userActionStateId) {
+        this.userActionStateId = userActionStateId;
     }
 
     public Long getUserId() {
@@ -81,20 +78,20 @@ public class EsMeetingActionState {
         this.userId = userId;
     }
 
-    public Long getEsMeetingId() {
-        return esMeetingId;
+    public String getSource() {
+        return source;
     }
 
-    public void setEsMeetingId(Long esMeetingId) {
-        this.esMeetingId = esMeetingId;
+    public void setSource(String source) {
+        this.source = source;
     }
 
-    public MeetingActionType getActionType() {
-        return actionType;
+    public String getSourceKey() {
+        return sourceKey;
     }
 
-    public void setActionType(MeetingActionType actionType) {
-        this.actionType = actionType;
+    public void setSourceKey(String sourceKey) {
+        this.sourceKey = sourceKey;
     }
 
     public LocalDateTime getReadAt() {

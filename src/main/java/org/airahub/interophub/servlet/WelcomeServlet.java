@@ -13,11 +13,11 @@ import org.airahub.interophub.dao.AppRegistryDao;
 import org.airahub.interophub.dao.EsTopicSpaceDao;
 import org.airahub.interophub.model.AppRegistry;
 import org.airahub.interophub.model.EsTopicSpace;
-import org.airahub.interophub.model.MeetingAction;
+import org.airahub.interophub.model.UserAction;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.EsInterestService;
-import org.airahub.interophub.service.MeetingActionQueueService;
+import org.airahub.interophub.service.UserActionQueueService;
 import org.airahub.interophub.service.TopicSpaceAccessService;
 import org.immregistries.aira.web.AiraPage;
 
@@ -27,7 +27,7 @@ public class WelcomeServlet extends HttpServlet {
     private final EsTopicSpaceDao topicSpaceDao;
     private final EsInterestService esInterestService;
     private final TopicSpaceAccessService topicSpaceAccessService;
-    private final MeetingActionQueueService meetingActionQueueService;
+    private final UserActionQueueService userActionQueueService;
 
     public WelcomeServlet() {
         this.authFlowService = new AuthFlowService();
@@ -35,7 +35,7 @@ public class WelcomeServlet extends HttpServlet {
         this.topicSpaceDao = new EsTopicSpaceDao();
         this.esInterestService = new EsInterestService();
         this.topicSpaceAccessService = new TopicSpaceAccessService();
-        this.meetingActionQueueService = new MeetingActionQueueService();
+        this.userActionQueueService = new UserActionQueueService();
     }
 
     @Override
@@ -87,7 +87,7 @@ public class WelcomeServlet extends HttpServlet {
                 .filter(app -> app.getDefaultRedirectUrl() != null && !app.getDefaultRedirectUrl().isBlank())
                 .toList();
 
-        List<MeetingAction> meetingActions = meetingActionQueueService.getVisibleMeetingActions(user.getUserId());
+        List<UserAction> userActions = userActionQueueService.getVisibleActions(user.getUserId());
 
         response.setContentType("text/html;charset=UTF-8");
         AiraPage page = InteropAiraPageFactory.base(request, "Welcome - InteropHub")
@@ -98,7 +98,7 @@ public class WelcomeServlet extends HttpServlet {
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
             renderAuthenticatedContent(out, contextPath, name, availableApps, publicSpaces, privateSpaces,
-                    adminUser, meetingActions);
+                    adminUser, userActions);
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
@@ -138,7 +138,7 @@ public class WelcomeServlet extends HttpServlet {
 
     private void renderAuthenticatedContent(PrintWriter out, String contextPath, String name,
             List<AppRegistry> availableApps, List<EsTopicSpace> publicSpaces, List<EsTopicSpace> privateSpaces,
-            boolean adminUser, List<MeetingAction> meetingActions) {
+            boolean adminUser, List<UserAction> userActions) {
         out.println("      <div class=\"aira-container--standard\">");
         out.println("        <div class=\"aira-page-header\">");
         out.println("          <div>");
@@ -164,7 +164,7 @@ public class WelcomeServlet extends HttpServlet {
         // Topic Spaces come first: the header menu shows only a few of them, so this
         // list is the one place every reachable space is shown.
         renderTopicSpacesSection(out, contextPath, publicSpaces, privateSpaces);
-        MeetingActionQueueRenderer.render(out, contextPath, meetingActions, LocalDateTime.now(ZoneOffset.UTC));
+        UserActionQueueRenderer.render(out, contextPath, userActions, LocalDateTime.now(ZoneOffset.UTC));
         renderApplicationsSection(out, contextPath, availableApps);
         renderHowInteropHubSupportsSection(out, contextPath);
 

@@ -1130,13 +1130,13 @@
   </servlet-mapping>
 
   <servlet>
-    <servlet-name>EsMeetingActionServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.EsMeetingActionServlet</servlet-class>
+    <servlet-name>UserActionStateServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.UserActionStateServlet</servlet-class>
   </servlet>
 
   <servlet-mapping>
-    <servlet-name>EsMeetingActionServlet</servlet-name>
-    <url-pattern>/es/meeting-action</url-pattern>
+    <servlet-name>UserActionStateServlet</servlet-name>
+    <url-pattern>/action-queue/state</url-pattern>
   </servlet-mapping>
 
   <servlet>

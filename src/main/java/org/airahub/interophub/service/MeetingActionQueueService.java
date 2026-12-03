@@ -1,6 +1,5 @@
 package org.airahub.interophub.service;
 
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -8,16 +7,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
-import org.airahub.interophub.dao.EsMeetingActionStateDao;
 import org.airahub.interophub.dao.EsMeetingCommunicationDao;
 import org.airahub.interophub.dao.EsMeetingDao;
 import org.airahub.interophub.model.EsMeeting;
 import org.airahub.interophub.model.EsMeeting.MeetingStatus;
-import org.airahub.interophub.model.EsMeetingActionState;
 import org.airahub.interophub.model.EsMeetingCommunication;
 import org.airahub.interophub.model.EsMeetingCommunication.CommunicationStatus;
 import org.airahub.interophub.model.EsMeetingCommunication.CommunicationType;
@@ -34,8 +29,9 @@ import org.airahub.interophub.model.MeetingActionType;
  * {@link EsMeetingCommunication} rows) rather than stored separately, so the
  * queue can never disagree with what actually happened. The dashboard and
  * daily digest should both call this class rather than deriving their own
- * copy of this logic. Only personal read/snooze state is persisted
- * ({@link EsMeetingActionState}).
+ * copy of this logic. They reach it through {@link MeetingUserActionSource},
+ * which adapts these actions to the combined {@link UserActionQueueService};
+ * personal read/snooze state lives there.
  *
  * <p>{@code scheduledStart}/{@code scheduledEnd} are naive wall-clock values
  * in the meeting's own {@code timezoneId} (same convention as
@@ -73,28 +69,20 @@ public class MeetingActionQueueService {
 
     private final EsMeetingDao meetingDao;
     private final EsMeetingCommunicationDao communicationDao;
-    private final EsMeetingActionStateDao actionStateDao;
     private final MeetingAuthorizationService authorizationService;
-    private final Clock clock;
 
     public MeetingActionQueueService() {
-        this(Clock.systemUTC(), new MeetingAuthorizationService());
+        this(new MeetingAuthorizationService());
     }
 
-    MeetingActionQueueService(Clock clock, MeetingAuthorizationService authorizationService) {
+    MeetingActionQueueService(MeetingAuthorizationService authorizationService) {
         this.meetingDao = new EsMeetingDao();
         this.communicationDao = new EsMeetingCommunicationDao();
-        this.actionStateDao = new EsMeetingActionStateDao();
         this.authorizationService = authorizationService;
-        this.clock = clock;
     }
 
     /** Pairs a derived action with its source meeting, for callers (the digest) that need to resolve recipients per-meeting. */
     public record MeetingWithAction(EsMeeting meeting, MeetingAction action) {
-    }
-
-    public List<MeetingAction> getVisibleMeetingActions(Long userId) {
-        return getVisibleMeetingActions(userId, clock.instant());
     }
 
     /**
@@ -139,42 +127,7 @@ public class MeetingActionQueueService {
                 deriveAction(meeting, type, communications, nowInstant).ifPresent(visible::add);
             }
         }
-        return attachPersonalState(userId, visible);
-    }
-
-    private List<MeetingAction> attachPersonalState(Long userId, List<MeetingAction> actions) {
-        if (actions.isEmpty()) {
-            return actions;
-        }
-        List<Long> meetingIds = actions.stream()
-                .map(MeetingAction::getEsMeetingId)
-                .distinct()
-                .collect(Collectors.toList());
-        Map<String, EsMeetingActionState> stateByKey = actionStateDao.findByUserIdAndMeetingIds(userId, meetingIds)
-                .stream()
-                .collect(Collectors.toMap(
-                        s -> s.getEsMeetingId() + ":" + s.getActionType(),
-                        s -> s,
-                        (first, second) -> first));
-        List<MeetingAction> merged = new ArrayList<>(actions.size());
-        for (MeetingAction action : actions) {
-            EsMeetingActionState state = stateByKey.get(action.getEsMeetingId() + ":" + action.getActionType());
-            if (state == null) {
-                merged.add(action);
-                continue;
-            }
-            merged.add(new MeetingAction(
-                    action.getEsMeetingId(),
-                    action.getMeetingName(),
-                    action.getActionType(),
-                    action.getInstruction(),
-                    action.getHref(),
-                    action.getDueAt(),
-                    action.isOverdue(),
-                    state.getReadAt(),
-                    state.getSnoozedUntil()));
-        }
-        return merged;
+        return visible;
     }
 
     /**
@@ -227,7 +180,7 @@ public class MeetingActionQueueService {
                         : "Publish the proposed agenda and send the proposed-agenda notice.",
                 onlyNoticeLeft ? communicationHref(meeting.getEsMeetingId(), CommunicationType.PROPOSED_AGENDA)
                         : agendaHref(meeting),
-                dueAt, isAtOrPast(dueAt, meetingZone, nowInstant), null, null));
+                dueAt, isAtOrPast(dueAt, meetingZone, nowInstant)));
     }
 
     private static Optional<MeetingAction> deriveFinalizeAgenda(EsMeeting meeting,
@@ -255,7 +208,7 @@ public class MeetingActionQueueService {
                         : "Finalize the agenda and send the final-agenda notice.",
                 onlyNoticeLeft ? communicationHref(meeting.getEsMeetingId(), CommunicationType.FINAL_AGENDA)
                         : agendaHref(meeting),
-                dueAt, isAtOrPast(dueAt, meetingZone, nowInstant), null, null));
+                dueAt, isAtOrPast(dueAt, meetingZone, nowInstant)));
     }
 
     /**
@@ -305,7 +258,7 @@ public class MeetingActionQueueService {
                 meeting.getEsMeetingId(), meeting.getMeetingName(), MeetingActionType.CLOSE_MEETING,
                 "The meeting's scheduled time has passed without it being started, ended, or cancelled."
                         + " Close the meeting or mark it cancelled.",
-                workspaceHref(meeting), anchor, true, null, null));
+                workspaceHref(meeting), anchor, true));
     }
 
     private static Optional<MeetingAction> derivePublishNotes(EsMeeting meeting,
@@ -338,7 +291,7 @@ public class MeetingActionQueueService {
         String href = notesPublished ? notesAvailableCommunicationHref(meeting.getEsMeetingId()) : workspaceHref(meeting);
         return Optional.of(new MeetingAction(
                 meeting.getEsMeetingId(), meeting.getMeetingName(), MeetingActionType.PUBLISH_NOTES,
-                instruction, href, dueAt, isAtOrPast(dueAt, meetingZone, nowInstant), null, null));
+                instruction, href, dueAt, isAtOrPast(dueAt, meetingZone, nowInstant)));
     }
 
     /**

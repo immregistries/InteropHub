@@ -168,6 +168,8 @@ To do this cleanly, the queue should be generalized rather than special-cased:
 
 The existing daily staff digest (one email per user per day when they have due actions) can then include review actions too. Until the queue is generalized, review reminders are sent only by the round's own reminder email.
 
+**Done (2026-12-03, workstream 4 groundwork):** the queue is generalized. `UserAction` (with `needsAttention()` = overdue or `actionableBeforeDue`) comes from `UserActionSource` producers; `MeetingUserActionSource` is the first, with key `<meetingId>:<actionType>` and `actionableBeforeDue` false so meeting actions behave as before. `UserActionQueueService` combines sources and attaches state from `es_user_action_state` (source, source_key), which replaces `es_meeting_action_state` (rows migrated in `db/unapplied_updates.sql`). The badge, the `/welcome` queue (`UserActionQueueRenderer`), read/snooze (`POST /action-queue/state` with `source`, `key`, `op`) and the staff digest (`StaffActionDigestSource`, every source's `actionsForDigest`) all read it. A review-rounds source only needs to implement `UserActionSource` and be added to `UserActionQueueService.defaultSources()`.
+
 ## 8. Emails
 
 All emails show times in the recipient's time zone with the month spelled out, and every reviewer email carries the step-out links.

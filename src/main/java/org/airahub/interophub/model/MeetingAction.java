@@ -6,8 +6,9 @@ import java.time.LocalDateTime;
  * A single derived, shared meeting-cadence action visible to one user for one
  * meeting. This is an in-memory (non-persistent) value object - the
  * applicability, due date, and completion of an action are always recomputed
- * from authoritative meeting/agenda/communication state; only readAt and
- * snoozedUntil come from stored personal state (see EsMeetingActionState).
+ * from authoritative meeting/agenda/communication state. Personal read and
+ * snooze state is attached later, on the {@link UserAction} this becomes
+ * (see MeetingUserActionSource and UserActionQueueService).
  */
 public class MeetingAction {
 
@@ -18,8 +19,6 @@ public class MeetingAction {
     private final String href;
     private final LocalDateTime dueAt;
     private final boolean overdue;
-    private final LocalDateTime readAt;
-    private final LocalDateTime snoozedUntil;
 
     public MeetingAction(
             Long esMeetingId,
@@ -28,9 +27,7 @@ public class MeetingAction {
             String instruction,
             String href,
             LocalDateTime dueAt,
-            boolean overdue,
-            LocalDateTime readAt,
-            LocalDateTime snoozedUntil) {
+            boolean overdue) {
         this.esMeetingId = esMeetingId;
         this.meetingName = meetingName;
         this.actionType = actionType;
@@ -38,8 +35,6 @@ public class MeetingAction {
         this.href = href;
         this.dueAt = dueAt;
         this.overdue = overdue;
-        this.readAt = readAt;
-        this.snoozedUntil = snoozedUntil;
     }
 
     public Long getEsMeetingId() {
@@ -69,21 +64,5 @@ public class MeetingAction {
     /** True once {@code dueAt} has arrived - "needs attention" rather than "upcoming". */
     public boolean isOverdue() {
         return overdue;
-    }
-
-    public LocalDateTime getReadAt() {
-        return readAt;
-    }
-
-    public LocalDateTime getSnoozedUntil() {
-        return snoozedUntil;
-    }
-
-    public boolean isSnoozed(LocalDateTime now) {
-        return snoozedUntil != null && now != null && snoozedUntil.isAfter(now);
-    }
-
-    public boolean isUnread() {
-        return readAt == null;
     }
 }
