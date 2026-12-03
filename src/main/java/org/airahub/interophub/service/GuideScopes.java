@@ -55,8 +55,21 @@ public final class GuideScopes {
         return String.join(",", ordered);
     }
 
+    /**
+     * True when {@code have} grants {@code required}. A requirement may list
+     * alternatives separated by {@code |} (for example {@code comments|topics:read}),
+     * any one of which is enough.
+     */
     public static boolean satisfied(Set<String> have, String required) {
         if (required == null || required.isBlank()) {
+            return false;
+        }
+        if (required.contains("|")) {
+            for (String alternative : required.split(java.util.regex.Pattern.quote("|"))) {
+                if (!alternative.isBlank() && satisfied(have, alternative.trim())) {
+                    return true;
+                }
+            }
             return false;
         }
         if (have != null && have.contains(required)) {

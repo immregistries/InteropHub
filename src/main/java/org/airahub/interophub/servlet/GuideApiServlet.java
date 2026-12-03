@@ -22,6 +22,7 @@ import org.airahub.interophub.service.GuideLabelService;
 import org.airahub.interophub.service.GuideRegistrationService;
 import org.airahub.interophub.service.GuideRegistrationService.UrlInput;
 import org.airahub.interophub.service.GuideRequestAuth;
+import org.airahub.interophub.service.GuideReviewService;
 import org.airahub.interophub.service.GuideScopes;
 import org.airahub.interophub.service.PublicUrlService;
 import org.json.JSONArray;
@@ -33,6 +34,8 @@ import org.json.JSONObject;
  */
 public class GuideApiServlet extends HttpServlet {
     private static final Logger LOGGER = Logger.getLogger(GuideApiServlet.class.getName());
+    private static final String ROUND_NOT_FOUND = "That review round was not found.";
+    private static final String QUESTION_NOT_FOUND = "That question was not found.";
     private static final Set<String> REGISTRATION_FIELDS = Set.of("title", "repositoryUrl", "urls", "isActive", "hosting");
 
     private final GuideCommentService comments;
@@ -41,10 +44,11 @@ public class GuideApiServlet extends HttpServlet {
     private final GuideHostingService hosting;
     private final GuideBuildService builds;
     private final GuideLabelService labels;
+    private final GuideReviewService reviews;
 
     public GuideApiServlet() {
         this(new GuideCommentService(), new GuideRegistrationService(), new PublicUrlService(), new GuideHostingService(),
-                new GuideBuildService(), new GuideLabelService());
+                new GuideBuildService(), new GuideLabelService(), new GuideReviewService());
     }
 
     public GuideApiServlet(GuideCommentService comments, GuideRegistrationService registration, PublicUrlService publicUrls) {
@@ -64,6 +68,13 @@ public class GuideApiServlet extends HttpServlet {
     public GuideApiServlet(GuideCommentService comments, GuideRegistrationService registration,
             PublicUrlService publicUrls, GuideHostingService hosting, GuideBuildService builds,
             GuideLabelService labels) {
+        this(comments, registration, publicUrls, hosting, builds, labels, null);
+    }
+
+    public GuideApiServlet(GuideCommentService comments, GuideRegistrationService registration,
+            PublicUrlService publicUrls, GuideHostingService hosting, GuideBuildService builds,
+            GuideLabelService labels, GuideReviewService reviews) {
+        this.reviews = reviews;
         this.labels = labels;
         this.comments = comments;
         this.registration = registration;
@@ -169,6 +180,29 @@ public class GuideApiServlet extends HttpServlet {
             write(response, HttpServletResponse.SC_OK, builds.history(user(request), parts[3]));
             return;
         }
+        if (reviews != null && parts.length == 5 && "review".equals(parts[4])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.review(user(request), parts[3],
+                    request.getParameter("pageUrl"), request.getParameter("label")));
+            return;
+        }
+        if (reviews != null && parts.length == 5 && "review-rounds".equals(parts[4])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS, GuideScopes.TOPICS_READ)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.rounds(user(request), parts[3]));
+            return;
+        }
+        if (reviews != null && parts.length == 7 && "review".equals(parts[4]) && "questions".equals(parts[6])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS, GuideScopes.TOPICS_READ)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.questions(user(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND)));
+            return;
+        }
         GuideApiErrors.write(response, GuideApiException.notFound("That guide was not found."));
     }
 
@@ -235,6 +269,55 @@ public class GuideApiServlet extends HttpServlet {
             write(response, HttpServletResponse.SC_CREATED, builds.report(user(request), parts[3], jsonBody(request)));
             return;
         }
+        if (reviews != null && parts.length == 7 && "review".equals(parts[4]) && "summary".equals(parts[6])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS)) {
+                return;
+            }
+            GuideReviewService.SummaryResult summary = reviews.summary(user(request), tokenId(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND), jsonBody(request));
+            if (summary.created()) {
+                response.setHeader("Location", publicUrls.resolveExternalUrl("/api/guide/comments/" + summary.commentId()));
+            }
+            write(response, summary.created() ? HttpServletResponse.SC_CREATED : HttpServletResponse.SC_OK,
+                    summary.thread());
+            return;
+        }
+        if (reviews != null && parts.length == 7 && "review".equals(parts[4]) && "response".equals(parts[6])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.respond(user(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND), jsonBody(request)));
+            return;
+        }
+        if (reviews != null && parts.length == 5 && "review-rounds".equals(parts[4])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.TOPICS_WRITE)) {
+                return;
+            }
+            GuideReviewService.RoundResult created = reviews.createRound(user(request), tokenId(request), parts[3],
+                    jsonBody(request), dryRun(request));
+            write(response, created.status(), created.body());
+            return;
+        }
+        if (reviews != null && parts.length == 9 && "review".equals(parts[4]) && "questions".equals(parts[6])
+                && "answer".equals(parts[8])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.answer(user(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND), positiveId(parts[7], QUESTION_NOT_FOUND),
+                    jsonBody(request)));
+            return;
+        }
+        if (reviews != null && parts.length == 7 && "review-rounds".equals(parts[4]) && "questions".equals(parts[6])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.TOPICS_WRITE)) {
+                return;
+            }
+            GuideReviewService.RoundResult created = reviews.createQuestion(user(request), tokenId(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND), jsonBody(request), dryRun(request));
+            write(response, created.status(), created.body());
+            return;
+        }
         GuideApiErrors.write(response, GuideApiException.notFound("That guide was not found."));
     }
 
@@ -253,6 +336,16 @@ public class GuideApiServlet extends HttpServlet {
                 return;
             }
             comments.clearFlag(user(request), parts[3], positiveId(parts[5], "That flag was not found."));
+            response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            return;
+        }
+        if (reviews != null && parts.length == 9 && "review".equals(parts[4]) && "questions".equals(parts[6])
+                && "answer".equals(parts[8])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.COMMENTS)) {
+                return;
+            }
+            reviews.clearAnswer(user(request), parts[3], positiveId(parts[5], ROUND_NOT_FOUND),
+                    positiveId(parts[7], QUESTION_NOT_FOUND));
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             return;
         }
@@ -296,6 +389,23 @@ public class GuideApiServlet extends HttpServlet {
             write(response, HttpServletResponse.SC_OK,
                     comments.patch(user(request), tokenId(request), positiveId(parts[4], "That comment was not found."),
                             jsonBody(request)));
+            return;
+        }
+        if (reviews != null && parts.length == 6 && "review-rounds".equals(parts[4])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.TOPICS_WRITE)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.patchRound(user(request), tokenId(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND), jsonBody(request), dryRun(request)));
+            return;
+        }
+        if (reviews != null && parts.length == 8 && "review-rounds".equals(parts[4]) && "questions".equals(parts[6])) {
+            if (!GuideRequestAuth.requireScope(request, response, GuideScopes.TOPICS_WRITE)) {
+                return;
+            }
+            write(response, HttpServletResponse.SC_OK, reviews.patchQuestion(user(request), tokenId(request), parts[3],
+                    positiveId(parts[5], ROUND_NOT_FOUND), positiveId(parts[7], QUESTION_NOT_FOUND), jsonBody(request),
+                    dryRun(request)));
             return;
         }
         GuideApiErrors.write(response, GuideApiException.notFound("That guide was not found."));

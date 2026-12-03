@@ -11,6 +11,9 @@ import org.json.JSONObject;
 
 /** Contract 5.1 document JSON, plus the registration extras from Section 7. */
 final class GuideResponses {
+    /** Contract 5.1: the optional parts of the contract this hub supports. */
+    static final List<String> FEATURES = List.of("document-anchor", "review-rounds", "review-questions");
+
     private GuideResponses() {
     }
 
@@ -56,6 +59,7 @@ final class GuideResponses {
         }
         json.put("dispositions", dispositionJson);
         json.put("editWindowDays", GuideCommentService.EDIT_WINDOW_DAYS);
+        json.put("features", new JSONArray(FEATURES));
         json.put("serverTime", serverTime);
         if (added != null) {
             JSONObject changes = new JSONObject();

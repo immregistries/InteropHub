@@ -84,6 +84,10 @@ public class EsGuideComment {
     @Column(name = "made_on_label", length = 64)
     private String madeOnLabel;
 
+    /** Set only on a review summary: the round it is the reviewer's overall comment for. */
+    @Column(name = "review_round_id")
+    private Long reviewRoundId;
+
     public Long getGuideCommentId() {
         return guideCommentId;
     }
@@ -266,5 +270,13 @@ public class EsGuideComment {
 
     public void setMadeOnLabel(String madeOnLabel) {
         this.madeOnLabel = madeOnLabel;
+    }
+
+    public Long getReviewRoundId() {
+        return reviewRoundId;
+    }
+
+    public void setReviewRoundId(Long reviewRoundId) {
+        this.reviewRoundId = reviewRoundId;
     }
 }

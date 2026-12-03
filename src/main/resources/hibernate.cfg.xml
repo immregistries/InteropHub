@@ -128,5 +128,10 @@
     <mapping class="org.airahub.interophub.model.EsGuideCommentAudit"/>
     <mapping class="org.airahub.interophub.model.EsGuideReviewFlag"/>
     <mapping class="org.airahub.interophub.model.EsGuideLabel"/>
+    <mapping class="org.airahub.interophub.model.EsGuideReviewRound"/>
+    <mapping class="org.airahub.interophub.model.EsGuideReviewMember"/>
+    <mapping class="org.airahub.interophub.model.EsGuideReviewerOptOut"/>
+    <mapping class="org.airahub.interophub.model.EsGuideReviewQuestion"/>
+    <mapping class="org.airahub.interophub.model.EsGuideReviewAnswer"/>
   </session-factory>
 </hibernate-configuration>

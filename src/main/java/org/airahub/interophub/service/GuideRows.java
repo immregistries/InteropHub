@@ -103,13 +103,26 @@ public final class GuideRows {
         Long closedByUserId;
         /** The label it was written on, or null when the guide did not say or the address was not recognized. */
         String madeOnLabel;
+        /** Set only on a review summary (contract 11.3); never changes. */
+        Long reviewRoundId;
 
         boolean deleted() {
             return deletedAt != null;
         }
 
+        boolean reviewSummary() {
+            return reviewRoundId != null;
+        }
+
         boolean withdrawn() {
             return withdrawnAt != null || "WITHDRAWN".equals(state);
+        }
+    }
+
+    /** A review round as a comment thread needs it: its number and whether it is finished. */
+    public record RoundRef(long id, int number, String state) {
+        boolean finished() {
+            return "SUPERSEDED".equals(state) || "CANCELLED".equals(state);
         }
     }
 

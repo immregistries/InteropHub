@@ -18,6 +18,7 @@ import org.airahub.interophub.service.GuideRows.Disposition;
 import org.airahub.interophub.service.GuideRows.DocumentRow;
 import org.airahub.interophub.service.GuideRows.FlagRow;
 import org.airahub.interophub.service.GuideRows.Person;
+import org.airahub.interophub.service.GuideRows.RoundRef;
 import org.airahub.interophub.service.GuideRows.TopicRow;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -38,13 +39,24 @@ public class GuideCommentService {
             "dispositionCode", "changeNote", "state", "anchor", "blockIndex", "snippet");
 
     private final Store store;
+    private ReviewHook reviews;
 
     public GuideCommentService() {
-        this(new HibernateGuideCommentStore());
+        this(new HibernateGuideCommentStore(), new GuideReviewService());
     }
 
     GuideCommentService(Store store) {
+        this(store, ReviewHook.NONE);
+    }
+
+    GuideCommentService(Store store, ReviewHook reviews) {
         this.store = store;
+        this.reviews = reviews == null ? ReviewHook.NONE : reviews;
+    }
+
+    /** Tests: wire a review service built on the same store after both exist. */
+    void attachReviews(ReviewHook reviews) {
+        this.reviews = reviews == null ? ReviewHook.NONE : reviews;
     }
 
     public JSONObject document(User user, String documentKey) {
@@ -89,6 +101,7 @@ public class GuideCommentService {
         List<CommentRow> rows = store.comments(loaded.document.id);
         List<FlagRow> activeFlags = store.activeFlags(loaded.document.id);
         Map<Long, Person> people = store.people(userIds(rows, activeFlags));
+        Map<Long, RoundRef> rounds = store.reviewRounds(loaded.document.id);
         JSONArray comments = new JSONArray();
         for (CommentRow parent : parents(rows)) {
             if (anchorFilter != null && !anchorFilter.equals(parent.anchor)) {
@@ -103,9 +116,9 @@ public class GuideCommentService {
                 }
                 comments.put(parent.deleted()
                         ? tombstone(parent)
-                        : thread(parent, replies(rows, parent.id), user, loaded, people, true, policy));
+                        : thread(parent, replies(rows, parent.id), user, loaded, people, true, policy, rounds));
             } else if (!parent.deleted() && states.contains(parent.state)) {
-                comments.put(thread(parent, replies(rows, parent.id), user, loaded, people, false, policy));
+                comments.put(thread(parent, replies(rows, parent.id), user, loaded, people, false, policy, rounds));
             }
         }
         List<FlagRow> shownFlags = new ArrayList<>();
@@ -130,10 +143,14 @@ public class GuideCommentService {
         if (body.has("parentCommentId") && !body.isNull("parentCommentId")) {
             return reply(user, tokenId, loaded, body, now);
         }
-        String anchor = requiredAnchor(body);
-        int blockIndex = requiredBlockIndex(body);
+        String anchor = GuideReviewService.anchor(body);
+        boolean wholeDocument = ReviewRows.DOCUMENT_ANCHOR.equals(anchor);
+        if (wholeDocument) {
+            GuideReviewService.refuseDocumentBlock(body);
+        }
+        Integer blockIndex = wholeDocument ? null : requiredBlockIndex(body);
         String text = requiredText(body);
-        String snippet = optionalSnippet(body);
+        String snippet = wholeDocument ? null : optionalSnippet(body);
         String sourceNote = optionalSourceNote(body);
         String madeOnLabel = writeLabel(loaded, body);
         CommentRow row = new CommentRow();
@@ -150,7 +167,9 @@ public class GuideCommentService {
         row.updatedAt = now;
         List<AuditRow> audits = new ArrayList<>();
         audits.add(audit(user, tokenId, now, "anchor", null, anchor));
-        audits.add(audit(user, tokenId, now, "blockIndex", null, Integer.toString(blockIndex)));
+        if (blockIndex != null) {
+            audits.add(audit(user, tokenId, now, "blockIndex", null, Integer.toString(blockIndex)));
+        }
         if (snippet != null) {
             audits.add(audit(user, tokenId, now, "snippet", null, snippet));
         }
@@ -159,6 +178,7 @@ public class GuideCommentService {
             audits.add(audit(user, tokenId, now, "sourceNote", null, sourceNote));
         }
         store.insertComment(row, null, audits);
+        reviews.commentPosted(user, loaded.document.id);
         return new Posted(row.id, threadJson(loaded, row.id, user));
     }
 
@@ -185,7 +205,14 @@ public class GuideCommentService {
             throw GuideApiException.notEditor("Only an author can change that.", topicName(loaded));
         }
         PatchPlan plan = readPatch(body, parent == null);
-        validatePatch(plan, row, parent, user);
+        if (plan.anchorSet && row.reviewSummary()) {
+            throw GuideApiException.invalidField("anchor", "An overall review stays on the whole document.");
+        }
+        if (plan.anchorSet && !ReviewRows.DOCUMENT_ANCHOR.equals(plan.anchor) && !plan.blockIndexSet
+                && row.blockIndex == null) {
+            throw GuideApiException.invalidField("blockIndex", "A block index is required to move a comment to a section.");
+        }
+        validatePatch(plan, row, parent, user, summaryEditable(row));
         checkExpected(body, thread, loaded, user);
         List<AuditRow> audits = applyPatch(plan, row, user, tokenId);
         if (audits.isEmpty()) {
@@ -228,6 +255,7 @@ public class GuideCommentService {
             targets.add(parent);
         }
         store.updateComments(targets, audits);
+        reviews.commentsChanged(thread.documentId);
     }
 
     public JSONObject reviewFlags(User user, String documentKey, String includeCleared) {
@@ -246,6 +274,10 @@ public class GuideCommentService {
         Loaded loaded = requireComment(user, documentKey);
         if (!loaded.canEdit) {
             throw GuideApiException.notEditor("Only an author can flag an area for review.", topicName(loaded));
+        }
+        if (body.opt("anchor") instanceof String raw && ReviewRows.DOCUMENT_ANCHOR.equals(raw.trim())) {
+            throw GuideApiException.invalidField("anchor",
+                    "A review flag goes on a section. A review round asks for review of the whole guide.");
         }
         String anchor = requiredAnchor(body);
         String note = requiredNote(body);
@@ -303,7 +335,7 @@ public class GuideCommentService {
             throw GuideApiException.forbidden("You cannot withdraw another person's comment.");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (!withinWindow(row.createdAt, now)) {
+        if (!summaryEditable(row) && !withinWindow(row.createdAt, now)) {
             throw GuideApiException.editWindowClosed();
         }
         List<AuditRow> audits = new ArrayList<>();
@@ -319,6 +351,9 @@ public class GuideCommentService {
             parent.updatedAt = now;
         }
         store.updateComment(row, parent, audits);
+        if (row.reviewSummary()) {
+            reviews.commentsChanged(thread.documentId);
+        }
         return threadJson(loaded, thread.id, user);
     }
 
@@ -347,6 +382,7 @@ public class GuideCommentService {
         row.updatedAt = now;
         parent.updatedAt = now;
         store.insertComment(row, parent, List.of(audit(user, tokenId, now, "text", null, text)));
+        reviews.commentPosted(user, loaded.document.id);
         return new Posted(row.id, threadJson(loaded, parent.id, user));
     }
 
@@ -363,11 +399,14 @@ public class GuideCommentService {
             throw GuideApiException.notFound("That comment was not found.");
         }
         Map<Long, Person> people = store.people(userIds(rows, List.of()));
-        return thread(parent, replies(rows, parent.id), user, loaded, people, false, null);
+        return thread(parent, replies(rows, parent.id), user, loaded, people, false, null,
+                store.reviewRounds(loaded.document.id));
     }
 
     private JSONObject thread(CommentRow parent, List<CommentRow> replies, User user, Loaded loaded,
-            Map<Long, Person> people, boolean sinceMode, GuideLabels.Policy policy) {
+            Map<Long, Person> people, boolean sinceMode, GuideLabels.Policy policy, Map<Long, RoundRef> rounds) {
+        RoundRef round = parent.reviewRoundId == null ? null : rounds.get(parent.reviewRoundId);
+        boolean summaryOpen = parent.reviewSummary() && (round == null || !round.finished());
         JSONObject json = new JSONObject();
         json.put("id", parent.id);
         json.put("documentKey", loaded.document.documentKey);
@@ -393,7 +432,7 @@ public class GuideCommentService {
         json.put("mine", sameUser(parent.userId, user));
         json.put("createdAt", ApiTime.format(parent.createdAt));
         json.put("editedAt", time(parent.editedAt));
-        json.put("editableUntil", time(parent.createdAt.plusDays(EDIT_WINDOW_DAYS)));
+        json.put("editableUntil", summaryOpen ? JSONObject.NULL : time(parent.createdAt.plusDays(EDIT_WINDOW_DAYS)));
         json.put("updatedAt", time(parent.updatedAt));
         json.put("disposedAt", time(parent.disposedAt));
         json.put("disposedBy", parent.disposedByUserId == null
@@ -406,7 +445,10 @@ public class GuideCommentService {
         if (policy != null) {
             json.put("inScope", policy.reportedInScope(parent.madeOnLabel, parent.createdAt));
         }
-        json.put("permissions", threadPermissions(parent, user, loaded));
+        json.put("reviewRoundId", parent.reviewRoundId == null ? JSONObject.NULL : parent.reviewRoundId);
+        json.put("reviewRoundNumber", round == null ? JSONObject.NULL : round.number());
+        json.put("isReviewSummary", parent.reviewSummary());
+        json.put("permissions", threadPermissions(parent, user, loaded, summaryOpen));
         JSONArray replyJson = new JSONArray();
         for (CommentRow reply : replies) {
             if (reply.deleted()) {
@@ -445,9 +487,9 @@ public class GuideCommentService {
         return json;
     }
 
-    private JSONObject threadPermissions(CommentRow parent, User user, Loaded loaded) {
+    private JSONObject threadPermissions(CommentRow parent, User user, Loaded loaded, boolean summaryOpen) {
         boolean ownWindow = sameUser(parent.userId, user)
-                && withinWindow(parent.createdAt, LocalDateTime.now())
+                && (summaryOpen || withinWindow(parent.createdAt, LocalDateTime.now()))
                 && !parent.withdrawn();
         boolean openForReply = "OPEN".equals(parent.state) || "DISPOSED".equals(parent.state);
         JSONObject permissions = new JSONObject();
@@ -457,7 +499,7 @@ public class GuideCommentService {
         permissions.put("canDispose", loaded.canEdit && openForReply);
         permissions.put("canClose", loaded.canEdit && !"WITHDRAWN".equals(parent.state));
         permissions.put("canDelete", loaded.canEdit);
-        permissions.put("canReattach", loaded.canEdit);
+        permissions.put("canReattach", loaded.canEdit && !parent.reviewSummary());
         return permissions;
     }
 
@@ -540,8 +582,16 @@ public class GuideCommentService {
             if (!body.has("anchor") || body.isNull("anchor")) {
                 throw GuideApiException.invalidField("anchor", "An anchor is required to re-attach a comment.");
             }
-            plan.anchor = requiredAnchor(body);
+            plan.anchor = GuideReviewService.anchor(body);
             plan.anchorSet = true;
+            if (ReviewRows.DOCUMENT_ANCHOR.equals(plan.anchor)) {
+                GuideReviewService.refuseDocumentBlock(body);
+                plan.blockIndex = null;
+                plan.blockIndexSet = true;
+                plan.snippet = null;
+                plan.snippetSet = true;
+                return plan;
+            }
             if (body.has("blockIndex")) {
                 plan.blockIndex = requiredBlockIndex(body);
                 plan.blockIndexSet = true;
@@ -554,7 +604,7 @@ public class GuideCommentService {
         return plan;
     }
 
-    private void validatePatch(PatchPlan plan, CommentRow row, CommentRow parent, User user) {
+    private void validatePatch(PatchPlan plan, CommentRow row, CommentRow parent, User user, boolean summaryOpen) {
         if (plan.textSet) {
             if (!sameUser(row.userId, user)) {
                 throw GuideApiException.forbidden("You cannot change another person's comment.");
@@ -565,7 +615,7 @@ public class GuideCommentService {
             if (parent != null && row.withdrawn()) {
                 throw GuideApiException.invalidState("This reply cannot be edited after it is withdrawn.");
             }
-            if (!withinWindow(row.createdAt, LocalDateTime.now())) {
+            if (!summaryOpen && !withinWindow(row.createdAt, LocalDateTime.now())) {
                 throw GuideApiException.editWindowClosed();
             }
         }
@@ -890,7 +940,7 @@ public class GuideCommentService {
         return store.labelFacts(documentId);
     }
 
-    private static String optionalPageUrl(JSONObject body) {
+    static String optionalPageUrl(JSONObject body) {
         if (!body.has("pageUrl") || body.isNull("pageUrl")) {
             return null;
         }
@@ -1054,7 +1104,7 @@ public class GuideCommentService {
         return parsed;
     }
 
-    private static void parseTime(String value, String field) {
+    static void parseTime(String value, String field) {
         try {
             ApiTime.parseInstant(value);
         } catch (DateTimeParseException ex) {
@@ -1062,7 +1112,7 @@ public class GuideCommentService {
         }
     }
 
-    private static String requiredAnchor(JSONObject body) {
+    static String requiredAnchor(JSONObject body) {
         if (!body.has("anchor") || body.isNull("anchor") || !(body.get("anchor") instanceof String raw)) {
             throw GuideApiException.invalidField("anchor", "An anchor is required.");
         }
@@ -1073,7 +1123,7 @@ public class GuideCommentService {
         return anchor;
     }
 
-    private static int requiredBlockIndex(JSONObject body) {
+    static int requiredBlockIndex(JSONObject body) {
         if (!body.has("blockIndex") || body.isNull("blockIndex")) {
             throw GuideApiException.invalidField("blockIndex", "A block index is required.");
         }
@@ -1088,7 +1138,7 @@ public class GuideCommentService {
         return value;
     }
 
-    private static String requiredText(JSONObject body) {
+    static String requiredText(JSONObject body) {
         if (!body.has("text") || body.isNull("text") || !(body.get("text") instanceof String raw)) {
             throw GuideApiException.invalidField("text", "Text must be 1 to 4,000 characters.");
         }
@@ -1099,7 +1149,7 @@ public class GuideCommentService {
         return text;
     }
 
-    private static String optionalSnippet(JSONObject body) {
+    static String optionalSnippet(JSONObject body) {
         if (!body.has("snippet") || body.isNull("snippet")) {
             return null;
         }
@@ -1140,13 +1190,25 @@ public class GuideCommentService {
         return number.longValue();
     }
 
-    private static boolean sameUser(long rowUserId, User user) {
+    static boolean sameUser(long rowUserId, User user) {
         return user.getUserId() != null && user.getUserId().longValue() == rowUserId;
     }
 
-    private static Object time(LocalDateTime value) {
+    static Object time(LocalDateTime value) {
         String formatted = ApiTime.format(value);
         return formatted == null ? JSONObject.NULL : formatted;
+    }
+
+    /**
+     * Contract 5.2: a review summary stays editable by its writer, without the
+     * 14-day window, until its round is superseded or cancelled.
+     */
+    private boolean summaryEditable(CommentRow row) {
+        if (!row.reviewSummary()) {
+            return false;
+        }
+        RoundRef round = store.reviewRounds(row.documentId).get(row.reviewRoundId);
+        return round == null || !round.finished();
     }
 
     static boolean withinWindow(LocalDateTime createdAt, LocalDateTime now) {
@@ -1195,6 +1257,28 @@ public class GuideCommentService {
     }
 
     private record Loaded(DocumentRow document, TopicRow topic, boolean canView, boolean canEdit) {
+    }
+
+    /**
+     * What review rounds need to hear about comments (contract 11.1). Implementations
+     * must never let a failure block the comment.
+     */
+    public interface ReviewHook {
+        ReviewHook NONE = new ReviewHook() {
+            @Override
+            public void commentPosted(User user, long documentId) {
+            }
+
+            @Override
+            public void commentsChanged(long documentId) {
+            }
+        };
+
+        /** A comment or reply was posted: an Invited reviewer has accepted. */
+        void commentPosted(User user, long documentId);
+
+        /** A comment was withdrawn, deleted, or edited: a review may have stopped being complete. */
+        void commentsChanged(long documentId);
     }
 
     interface Store {
@@ -1248,6 +1332,11 @@ public class GuideCommentService {
         /** InteropHub's external base URL with its context path and no trailing slash. */
         default String publicBaseUrl() {
             return null;
+        }
+
+        /** The guide's review rounds by id, for the review fields on threads. */
+        default Map<Long, RoundRef> reviewRounds(long documentId) {
+            return Map.of();
         }
     }
 }

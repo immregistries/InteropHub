@@ -16,6 +16,8 @@ import org.immregistries.aira.web.AiraPage;
 /** Contract 3.6. No sign-in is required to follow the link. */
 public class GuideOpenServlet extends HttpServlet {
     private static final Pattern ANCHOR = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]*$");
+    /** The guide's panel tabs (contract 3.6); any other {@code lens} is dropped. */
+    private static final java.util.Set<String> LENSES = java.util.Set.of("comments", "review", "changes");
     private final GuideRegistrationService registration;
 
     public GuideOpenServlet() {
@@ -56,6 +58,10 @@ public class GuideOpenServlet extends HttpServlet {
         String comment = trim(request.getParameter("comment"));
         String anchor = trim(request.getParameter("anchor"));
         String target = chosenUrl + "?interophub=signin";
+        String lens = trim(request.getParameter("lens"));
+        if (lens != null && LENSES.contains(lens)) {
+            target += "&lens=" + lens;
+        }
         if (comment != null) {
             if (!comment.matches("[1-9][0-9]*")) {
                 notFound(request, response);

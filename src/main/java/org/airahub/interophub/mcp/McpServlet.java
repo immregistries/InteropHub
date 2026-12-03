@@ -12,6 +12,7 @@ import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.GuideApiErrors;
 import org.airahub.interophub.service.GuideHelp;
 import org.airahub.interophub.service.GuideRequestAuth;
+import org.airahub.interophub.service.GuideReviewService;
 import org.airahub.interophub.service.TopicApiService;
 
 /**
@@ -30,7 +31,9 @@ public class McpServlet extends HttpServlet {
             + " guides. Use these tools to find, read, create, and update topics. Before creating or editing a"
             + " topic, read its space with get_topic_space and use only the names it returns. Search with"
             + " list_topics before creating, so you do not create a duplicate. Run writes with dry_run first,"
-            + " show the user the result, and save only after they agree. Help for agents: ";
+            + " show the user the result, and save only after they agree. For a Topic Reference guide's review"
+            + " rounds, list_review_rounds shows each reviewer's status, and the review question tools ask"
+            + " reviewers questions and summarize their answers. Help for agents: ";
 
     private McpProtocolHandler protocol;
 
@@ -38,6 +41,7 @@ public class McpServlet extends HttpServlet {
     public void init() {
         GuideHelp.useHubSettings();
         List<McpProtocolHandler.McpTool> tools = new ArrayList<>(TopicTools.all(new TopicApiService()));
+        tools.addAll(ReviewTools.all(new GuideReviewService()));
         protocol = new McpProtocolHandler(tools, serverVersion(),
                 INSTRUCTIONS + GuideHelp.url(GuideHelp.IF_YOU_ARE_AN_AGENT));
     }

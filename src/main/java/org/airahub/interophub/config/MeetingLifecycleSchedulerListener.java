@@ -8,6 +8,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.airahub.interophub.service.GuideReviewService;
 import org.airahub.interophub.service.MeetingMaintenanceService;
 
 @WebListener
@@ -27,11 +28,18 @@ public class MeetingLifecycleSchedulerListener implements ServletContextListener
         });
 
         MeetingMaintenanceService maintenanceService = new MeetingMaintenanceService();
+        GuideReviewService reviewService = new GuideReviewService();
         scheduler.scheduleWithFixedDelay(() -> {
             try {
                 maintenanceService.runDueMaintenance();
             } catch (Exception ex) {
                 LOGGER.log(Level.SEVERE, "Unexpected error in meeting lifecycle scheduler", ex);
+            }
+            // Topic Reference review rounds: open, remind, past due (rounds design Section 3).
+            try {
+                reviewService.runDue();
+            } catch (Exception ex) {
+                LOGGER.log(Level.SEVERE, "Unexpected error moving review rounds", ex);
             }
         }, POLL_INTERVAL_SECONDS, POLL_INTERVAL_SECONDS, TimeUnit.SECONDS);
 

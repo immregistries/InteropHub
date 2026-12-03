@@ -233,6 +233,7 @@ final class HibernateGuideCommentStore implements GuideCommentService.Store {
             entity.setParentCommentId(row.parentId);
             entity.setUserId(row.userId);
             entity.setCreatedAt(row.createdAt);
+            entity.setReviewRoundId(row.reviewRoundId);
             apply(entity, row);
             session.persist(entity);
             session.flush();
@@ -296,6 +297,21 @@ final class HibernateGuideCommentStore implements GuideCommentService.Store {
     public String publicBaseUrl() {
         String base = publicUrlService.resolveExternalUrl("/");
         return base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
+    }
+
+    @Override
+    public Map<Long, GuideRows.RoundRef> reviewRounds(long documentId) {
+        try (Session session = open()) {
+            Map<Long, GuideRows.RoundRef> rounds = new LinkedHashMap<>();
+            for (org.airahub.interophub.model.EsGuideReviewRound round : session.createQuery(
+                    "from EsGuideReviewRound r where r.guideDocumentId = :id",
+                    org.airahub.interophub.model.EsGuideReviewRound.class)
+                    .setParameter("id", documentId).getResultList()) {
+                rounds.put(round.getReviewRoundId(), new GuideRows.RoundRef(round.getReviewRoundId(),
+                        round.getRoundNumber(), round.getState()));
+            }
+            return rounds;
+        }
     }
 
     @Override
@@ -408,6 +424,7 @@ final class HibernateGuideCommentStore implements GuideCommentService.Store {
         row.closedAt = entity.getClosedAt();
         row.closedByUserId = entity.getClosedByUserId();
         row.madeOnLabel = entity.getMadeOnLabel();
+        row.reviewRoundId = entity.getReviewRoundId();
         return row;
     }
 

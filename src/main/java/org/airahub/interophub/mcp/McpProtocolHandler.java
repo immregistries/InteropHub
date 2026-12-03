@@ -200,12 +200,14 @@ public final class McpProtocolHandler {
             arguments = object;
         }
         if (!GuideScopes.satisfied(caller.scopes(), tool.requiredScope())) {
+            String scope = tool.requiredScope().split(java.util.regex.Pattern.quote("|"))[0];
+            String scopes = tool.requiredScope().replace("|", " or ");
             JSONObject body = new JSONObject();
             body.put("error", "insufficient_scope");
-            body.put("requiredScope", tool.requiredScope());
-            body.put("message", "The access token does not include the " + tool.requiredScope()
+            body.put("requiredScope", scope);
+            body.put("message", "The access token does not include the " + scopes
                     + " scope, which " + tool.name() + " needs. Create a personal access token with "
-                    + tool.requiredScope() + " on your InteropHub account page.");
+                    + scopes + " on your InteropHub account page.");
             return result(id, toolResult(body, true), sessionId);
         }
         try {
