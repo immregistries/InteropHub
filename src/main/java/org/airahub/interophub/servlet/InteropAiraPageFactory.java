@@ -6,8 +6,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.airahub.interophub.dao.EsTopicSpaceDao;
 import org.airahub.interophub.model.EsTopicSpace;
 import org.airahub.interophub.model.MeetingAction;
@@ -15,6 +19,7 @@ import org.airahub.interophub.model.User;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.EsTopicViewHistoryService;
 import org.airahub.interophub.service.InitiativeService;
 import org.airahub.interophub.service.MeetingActionQueueService;
 import org.airahub.interophub.service.PublicUrlService;
@@ -46,15 +51,22 @@ final class InteropAiraPageFactory {
     private static final String WELCOME_CONTEXT_TITLE = "Interoperability Hub";
     private static final int MAX_WELCOME_SPACE_ITEMS = 5;
     private static final String EMERGING_STANDARDS_SPACE_CODE = "emerging-standards";
+    private static final int RECENT_TOPIC_VIEWS_SCANNED = 50;
+    private static final String ALL_TOPIC_SPACES_LABEL = "All Topic Spaces";
+    /** The full list on the home page; {@code WelcomeServlet} gives that section this id. */
+    static final String TOPIC_SPACES_SECTION_ID = "topic-spaces";
+    private static final String ALL_TOPIC_SPACES_HREF = "/welcome#" + TOPIC_SPACES_SECTION_ID;
 
     private static final Logger LOGGER = Logger.getLogger(InteropAiraPageFactory.class.getName());
     private static final String INITIATIVES_NAV_ACTIVE = "initiativesNavActive";
+    private static final String LAST_TOPIC_SPACE_CODE_SESSION_KEY = "interophub.lastTopicSpaceCode";
     private static final ThreadLocal<HttpServletRequest> PAGE_REQUEST = new ThreadLocal<>();
     private static final AuthFlowService AUTH_FLOW_SERVICE = new AuthFlowService();
     private static final PublicUrlService PUBLIC_URL_SERVICE = new PublicUrlService();
     private static final EsTopicSpaceDao TOPIC_SPACE_DAO = new EsTopicSpaceDao();
     private static final TopicSpaceAccessService TOPIC_SPACE_ACCESS_SERVICE = new TopicSpaceAccessService();
     private static final MeetingActionQueueService MEETING_ACTION_QUEUE_SERVICE = new MeetingActionQueueService();
+    private static final EsTopicViewHistoryService TOPIC_VIEW_HISTORY_SERVICE = new EsTopicViewHistoryService();
 
     private InteropAiraPageFactory() {
     }
@@ -132,18 +144,27 @@ final class InteropAiraPageFactory {
 
     static AiraContextConfig topicsMeetingsContext(String contextLabel, String spaceCode, boolean topicsActive,
             boolean meetingsActive, boolean supportersActive) {
+        return buildTopicsMeetingsContext(contextLabel, spaceCode, topicsActive, meetingsActive, supportersActive,
+                true);
+    }
+
+    private static AiraContextConfig buildTopicsMeetingsContext(String contextLabel, String spaceCode,
+            boolean topicsActive, boolean meetingsActive, boolean supportersActive, boolean rememberSpace) {
         String label = trimToNull(contextLabel);
         if (label == null) {
             label = "InteropHub";
         }
         String topicsHref = "/es/topics";
         String meetingsHref = "/es/meetings";
+        String titleHref = null;
         String normalizedSpaceCode = trimToNull(spaceCode);
         if (normalizedSpaceCode != null) {
-            String spaceQuery = "?space="
-                    + URLEncoder.encode(normalizedSpaceCode, StandardCharsets.UTF_8).replace("+", "%20");
-            topicsHref += spaceQuery;
-            meetingsHref += spaceQuery;
+            String encodedSpaceCode = URLEncoder.encode(normalizedSpaceCode, StandardCharsets.UTF_8)
+                    .replace("+", "%20");
+            topicsHref += "?space=" + encodedSpaceCode;
+            meetingsHref += "?space=" + encodedSpaceCode;
+            // The Topic Space name in the context header leads back to that space's home.
+            titleHref = "/spaces/" + encodedSpaceCode + "/topics";
         }
         List<AiraNavigationItem> items = new ArrayList<>();
         items.add(new AiraNavigationItem("Topics", topicsHref, topicsActive));
@@ -158,17 +179,59 @@ final class InteropAiraPageFactory {
         if (request != null && showInitiativesNav(request)) {
             boolean initiativesActive = Boolean.TRUE.equals(request.getAttribute(INITIATIVES_NAV_ACTIVE));
             items.add(new AiraNavigationItem("Initiatives", "/es/initiatives", initiativesActive));
+            if (rememberSpace && normalizedSpaceCode != null) {
+                rememberTopicSpace(request, normalizedSpaceCode);
+            }
         }
-        return new AiraContextConfig(label, items);
+        return new AiraContextConfig(label, titleHref, items);
     }
 
     /**
-     * Initiatives sit in the same header as Topics. That header is the Emerging
-     * Standards one, which is also where Supporters appears, so the items do not
-     * change when someone moves between Topics and Initiatives.
+     * Initiatives do not belong to a Topic Space, so their pages draw the blue
+     * bar of the space the person was last in. Topics and Meetings then take
+     * them back where they came from instead of to Emerging Standards. With no
+     * remembered space (or one they can no longer see), the Emerging Standards
+     * bar is used, titled "InteropHub" and not linked to a space.
      */
     static AiraContextConfig initiativesContext() {
-        return topicsMeetingsContext("InteropHub", EMERGING_STANDARDS_SPACE_CODE, false, false);
+        EsTopicSpace lastSpace = rememberedTopicSpace(PAGE_REQUEST.get());
+        if (lastSpace != null) {
+            return buildTopicsMeetingsContext(lastSpace.getSpaceName(), lastSpace.getSpaceCode(), false, false,
+                    false, false);
+        }
+        AiraContextConfig emergingStandards = buildTopicsMeetingsContext("InteropHub",
+                EMERGING_STANDARDS_SPACE_CODE, false, false, false, false);
+        return new AiraContextConfig(emergingStandards.title(), emergingStandards.navigationItems());
+    }
+
+    /** Only stored for people who see the Initiatives link: they are the only ones who read it back. */
+    private static void rememberTopicSpace(HttpServletRequest request, String spaceCode) {
+        try {
+            request.getSession(true).setAttribute(LAST_TOPIC_SPACE_CODE_SESSION_KEY, spaceCode);
+        } catch (IllegalStateException ex) {
+            // The response is already committed; the next page will remember it.
+        }
+    }
+
+    private static EsTopicSpace rememberedTopicSpace(HttpServletRequest request) {
+        if (request == null) {
+            return null;
+        }
+        try {
+            jakarta.servlet.http.HttpSession session = request.getSession(false);
+            Object code = session == null ? null : session.getAttribute(LAST_TOPIC_SPACE_CODE_SESSION_KEY);
+            if (!(code instanceof String spaceCode)) {
+                return null;
+            }
+            EsTopicSpace space = TOPIC_SPACE_DAO.findBySpaceCode(spaceCode)
+                    .filter(candidate -> Boolean.TRUE.equals(candidate.getIsActive()))
+                    .orElse(null);
+            User user = AUTH_FLOW_SERVICE.findAuthenticatedUser(request).orElse(null);
+            return space != null && TOPIC_SPACE_ACCESS_SERVICE.canViewSpace(user, space) ? space : null;
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Could not read the remembered Topic Space; using Emerging Standards", ex);
+            return null;
+        }
     }
 
     static void markInitiativesNavActive(HttpServletRequest request) {
@@ -197,15 +260,81 @@ final class InteropAiraPageFactory {
         return topicSpacePickerContext(publicSpaces);
     }
 
+    /**
+     * Context navigation for a signed-in person: the Topic Spaces they used most
+     * recently come first (from their topic view history), and the remaining
+     * visible spaces fill the menu in their usual order. With many Topic Spaces
+     * a fixed first-five list hid the ones people actually work in.
+     *
+     * @param visibleTopicSpaces spaces this person may see, in default order
+     */
+    static AiraContextConfig topicSpacePickerContextForUser(Long userId, List<EsTopicSpace> visibleTopicSpaces) {
+        return topicSpacePickerContext(orderByRecentUse(visibleTopicSpaces, recentTopicSpaceIds(userId)));
+    }
+
+    /**
+     * Puts the spaces named in {@code recentSpaceIds} first, in that order, then
+     * the rest of {@code visibleTopicSpaces} in their given order. Ids of spaces
+     * not in the visible list are ignored, so history never reveals a space the
+     * person can no longer see.
+     */
+    static List<EsTopicSpace> orderByRecentUse(List<EsTopicSpace> visibleTopicSpaces, List<Long> recentSpaceIds) {
+        Map<Long, EsTopicSpace> visibleById = new LinkedHashMap<>();
+        List<EsTopicSpace> withoutId = new ArrayList<>();
+        for (EsTopicSpace space : visibleTopicSpaces) {
+            if (space.getEsTopicSpaceId() == null) {
+                withoutId.add(space);
+            } else {
+                visibleById.putIfAbsent(space.getEsTopicSpaceId(), space);
+            }
+        }
+        List<EsTopicSpace> ordered = new ArrayList<>();
+        for (Long spaceId : recentSpaceIds) {
+            EsTopicSpace space = visibleById.remove(spaceId);
+            if (space != null) {
+                ordered.add(space);
+            }
+        }
+        for (EsTopicSpace space : visibleTopicSpaces) {
+            if (space.getEsTopicSpaceId() != null && visibleById.remove(space.getEsTopicSpaceId()) != null) {
+                ordered.add(space);
+            }
+        }
+        ordered.addAll(withoutId);
+        return ordered;
+    }
+
+    /** Topic Space ids from the person's recent topic views, most recent first, without repeats. */
+    private static List<Long> recentTopicSpaceIds(Long userId) {
+        if (userId == null) {
+            return List.of();
+        }
+        try {
+            Set<Long> spaceIds = new LinkedHashSet<>();
+            for (EsTopicViewHistoryService.RecentlyViewedTopic view : TOPIC_VIEW_HISTORY_SERVICE
+                    .findRecentAuthenticatedTopicViews(userId, RECENT_TOPIC_VIEWS_SCANNED)) {
+                if (view.topicSpaceId() != null) {
+                    spaceIds.add(view.topicSpaceId());
+                }
+            }
+            return new ArrayList<>(spaceIds);
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Could not read recent Topic Spaces; using the default menu order", ex);
+            return List.of();
+        }
+    }
+
     static AiraContextConfig topicSpacePickerContext(List<EsTopicSpace> orderedTopicSpaces) {
         List<AiraNavigationItem> items = new ArrayList<>();
+        boolean moreSpaces = false;
         for (EsTopicSpace topicSpace : orderedTopicSpaces) {
-            if (items.size() >= MAX_WELCOME_SPACE_ITEMS) {
-                break;
-            }
             String spaceCode = trimToNull(topicSpace.getSpaceCode());
             if (spaceCode == null) {
                 continue;
+            }
+            if (items.size() >= MAX_WELCOME_SPACE_ITEMS) {
+                moreSpaces = true;
+                break;
             }
             String spaceName = trimToNull(topicSpace.getSpaceName());
             items.add(new AiraNavigationItem(
@@ -213,6 +342,9 @@ final class InteropAiraPageFactory {
                     "/spaces/" + URLEncoder.encode(spaceCode, StandardCharsets.UTF_8).replace("+", "%20")
                             + "/topics",
                     false));
+        }
+        if (moreSpaces) {
+            items.add(new AiraNavigationItem(ALL_TOPIC_SPACES_LABEL, ALL_TOPIC_SPACES_HREF, false));
         }
         return new AiraContextConfig(WELCOME_CONTEXT_TITLE, items);
     }

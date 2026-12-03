@@ -14,7 +14,7 @@ It does not provide a base servlet and does not render page-specific business co
 - `AiraSearchConfig` - optional global search form.
 - `AiraAccountConfig` - optional account/sign-in area.
 - `AiraEnvironmentConfig` - optional non-production badge.
-- `AiraContextConfig` - optional contextual title and navigation.
+- `AiraContextConfig` - optional contextual title (optionally linked to the context's home) and navigation.
 - `AiraNavigationItem` - contextual navigation link with active/current state.
 - `AiraFooterConfig` - optional footer URL/year overrides.
 
@@ -53,6 +53,18 @@ page.writeStart(writer);
 renderApplicationContent(writer);
 page.writeEnd(writer);
 ```
+
+### Linking the Context Title
+
+The context title can link to the context's home page (for example a project, jurisdiction, or space home). Pass a title link as the second argument:
+
+```java
+.context("Emerging Standards", "/spaces/es/topics", List.of(
+    new AiraNavigationItem("Topics", "/spaces/es/topics", true),
+    new AiraNavigationItem("Meetings", "/spaces/es/meetings", false)))
+```
+
+`new AiraContextConfig(title, titleHref, navigationItems)` does the same. The link is resolved against the context path like other application-relative paths and renders as `<a class="aira-context-title__link">` inside `aira-context-title`. It looks the same as the plain title; hover and keyboard focus underline it, and the global focus ring applies. A null or blank link renders the plain-text title, which is what the two-argument forms do.
 
 ## Logo Behavior
 

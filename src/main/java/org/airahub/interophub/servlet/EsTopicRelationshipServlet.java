@@ -42,7 +42,7 @@ public class EsTopicRelationshipServlet extends HttpServlet {
 
         Optional<User> userOpt = authFlowService.findAuthenticatedUser(request);
         if (userOpt.isEmpty()) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
         User user = userOpt.get();
@@ -56,12 +56,12 @@ public class EsTopicRelationshipServlet extends HttpServlet {
             String typeStr = trimToNull(request.getParameter("relationshipType"));
 
             if (fromTopicId == null || toTopicId == null) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             if (!topicSpaceAccessService.canViewTopicId(user, fromTopicId)
                     || !topicSpaceAccessService.canViewTopicId(user, toTopicId)) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             // Prevent self-links
@@ -93,7 +93,7 @@ public class EsTopicRelationshipServlet extends HttpServlet {
             Long fromTopicId = parseLong(request.getParameter("fromTopicId"));
 
             if (relationshipId == null) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             Optional<EsTopicRelationship> relOpt = relationshipDao.findById(relationshipId);
@@ -107,7 +107,7 @@ public class EsTopicRelationshipServlet extends HttpServlet {
             EsTopicRelationship rel = relOpt.get();
             if (!topicSpaceAccessService.canViewTopicId(user, rel.getFromTopicId())
                     || !topicSpaceAccessService.canViewTopicId(user, rel.getToTopicId())) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             if (!isAdmin && !isChampionOf(user, rel.getFromTopicId())) {
@@ -119,7 +119,7 @@ public class EsTopicRelationshipServlet extends HttpServlet {
             response.sendRedirect(topicReturnUrl(contextPath, rel.getFromTopicId(), returnToManage));
 
         } else {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
         }
     }
 

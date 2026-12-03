@@ -22,6 +22,56 @@ Entries below the revision history are the **active queue** — proposals not ye
 | 0.1.16 | 2026-11-12 | [`aira-css-changes-revision-16.md`](aira-css-changes-revision-16.md) | `AiraPage` versions stylesheet URLs (`aira.css?v={AIRA Web version}`, local stylesheets `?v={applicationVersion}`) so browsers don't keep a stale cached copy after an upgrade |
 | 0.1.17 | 2026-11-17 | [`aira-css-changes-revision-17.md`](aira-css-changes-revision-17.md) | Preformatted code / JSON block (`aira-code-block`, `aira-code-block--wrap`) |
 | 0.1.18 | 2026-12-01 | [`aira-css-changes-revision-18.md`](aira-css-changes-revision-18.md) | Disabled state for `aira-search-option` (`aria-disabled="true"`); linked stat figure (`aira-stat`) |
+| 0.1.19 | 2026-12-03 | [`aira-css-changes-revision-19.md`](aira-css-changes-revision-19.md) | Optional link on the context header title (`AiraContextConfig.titleHref`, `aira-context-title__link`) |
+
+---
+
+## Proposal: Optional link on the context header title
+
+**Status:** Available in this project
+**Found during:** Topic Space navigation improvements (Dandelion action 798733).
+**Date:** 2026-12-03
+
+### Problem
+
+On every Topic Space page, the context header's dark-blue title (`aira-context-title`) shows the Topic Space name, but it is plain text. Users expect a click on it to take them back to that space's home, the way a page's site or section name usually does. `AiraContextConfig` takes only `title` and `navigationItems`, and `AiraPage.writeContextHeader` always renders the title as `<p class="aira-context-title">`, so an application cannot make it a link.
+
+### Current local workaround
+
+None. InteropHub waits for this. Once it ships, `InteropAiraPageFactory.topicsMeetingsContext` passes `/spaces/{space-code}/topics` as the title link, and all 21 Topic Space pages pick it up.
+
+### Proposed shared interface
+
+- `AiraContextConfig(String title, String titleHref, List<AiraNavigationItem> navigationItems)`, keeping the existing two-argument constructor (`titleHref` null).
+- A matching `AiraPage.Builder.context(String title, String titleHref, List<AiraNavigationItem>)` overload.
+- When `titleHref` is non-null, render `<p class="aira-context-title"><a class="aira-context-title__link" href="{resolvePath(titleHref)}">{title}</a></p>`; otherwise render as today.
+
+### Proposed `aira.css` changes
+
+```css
+.aira-context-title__link {
+  color: inherit;
+  text-decoration: none;
+}
+.aira-context-title__link:hover,
+.aira-context-title__link:focus-visible {
+  text-decoration: underline;
+}
+```
+
+The title must look the same as now, with the link shown only by hover and focus underline, and it must keep the existing focus ring.
+
+### Why this belongs in `aira.css`
+
+The context header belongs to the shared shell. Any AIRA application with a contextual area (a project, a jurisdiction, a space) wants its title to lead back to that area's home.
+
+### Compatibility and migration impact
+
+Additive only. Existing callers keep the two-argument form and render exactly as before.
+
+### Resolution
+
+Shipped in aira-web 0.1.19 ([`aira-css-changes-revision-19.md`](aira-css-changes-revision-19.md)) as proposed; a blank `titleHref` also falls back to plain text. `InteropAiraPageFactory.topicsMeetingsContext` now links the title to `/spaces/{space-code}/topics` whenever a space code is known.
 
 ---
 

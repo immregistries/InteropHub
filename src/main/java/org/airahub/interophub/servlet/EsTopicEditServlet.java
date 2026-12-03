@@ -78,7 +78,7 @@ public class EsTopicEditServlet extends HttpServlet {
         String contextPath = request.getContextPath();
         Long topicId = parseTopicId(request.getPathInfo());
         if (topicId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
 
@@ -110,7 +110,7 @@ public class EsTopicEditServlet extends HttpServlet {
         String topicIdRaw = trimToNull(request.getParameter("esTopicId"));
         Long topicId = parseId(topicIdRaw);
         if (topicId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
 
@@ -278,8 +278,8 @@ public class EsTopicEditServlet extends HttpServlet {
             out.println("      </div>");
             out.println(
                     "      <div class=\"aira-alert aira-alert--danger\"><p>This topic could not be found.</p></div>");
-            out.println("      <p><a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
-                    + "/es/topics\">Back to Topics</a></p>");
+            out.println("      <p><a class=\"aira-button aira-button--secondary\" href=\"" + TopicSpaceLinks.topicsHref(request)
+                    + "\">Back to Topics</a></p>");
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);

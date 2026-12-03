@@ -362,7 +362,7 @@ public class AccountServlet extends HttpServlet {
         if (subs.isEmpty()) {
             out.println("            <p>You have no active email subscriptions.</p>");
             out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                    + "/es/topics\">Browse Emerging Standards Topics</a></p>");
+                    + "/es/topics?space=emerging-standards\">Browse Emerging Standards Topics</a></p>");
         } else {
             String allIds = buildAllIds(subs);
 

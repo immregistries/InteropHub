@@ -42,7 +42,7 @@ public class EsTopicSupporterServlet extends HttpServlet {
         String action = trimToNull(request.getParameter("action"));
 
         if (topicId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
 
@@ -103,7 +103,7 @@ public class EsTopicSupporterServlet extends HttpServlet {
             response.sendRedirect(manageUrl(contextPath, topicId));
 
         } else {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
         }
     }
 

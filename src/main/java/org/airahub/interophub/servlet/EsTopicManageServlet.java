@@ -100,7 +100,7 @@ public class EsTopicManageServlet extends HttpServlet {
 
         ParsedPath parsed = parseTopicIdAndView(request.getPathInfo());
         if (parsed == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
         Long topicId = parsed.topicId();
@@ -999,8 +999,8 @@ public class EsTopicManageServlet extends HttpServlet {
             out.println("      </div>");
             out.println(
                     "      <div class=\"aira-alert aira-alert--danger\"><p>This topic could not be found.</p></div>");
-            out.println("      <p><a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
-                    + "/es/topics\">Back to Topics</a></p>");
+            out.println("      <p><a class=\"aira-button aira-button--secondary\" href=\"" + TopicSpaceLinks.topicsHref(request)
+                    + "\">Back to Topics</a></p>");
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);

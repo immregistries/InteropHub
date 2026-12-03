@@ -42,7 +42,7 @@ public class EsTopicCurationServlet extends HttpServlet {
 
         Optional<User> userOpt = authFlowService.findAuthenticatedUser(request);
         if (userOpt.isEmpty()) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
         User user = userOpt.get();
@@ -55,12 +55,12 @@ public class EsTopicCurationServlet extends HttpServlet {
             Long curatedTopicId = parseLong(request.getParameter("curatedTopicId"));
 
             if (curatorTopicId == null || curatedTopicId == null) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             if (!topicSpaceAccessService.canViewTopicId(user, curatorTopicId)
                     || !topicSpaceAccessService.canViewTopicId(user, curatedTopicId)) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             if (curatorTopicId.equals(curatedTopicId)) {
@@ -95,7 +95,7 @@ public class EsTopicCurationServlet extends HttpServlet {
             Long curatorTopicId = parseLong(request.getParameter("curatorTopicId"));
 
             if (curationId == null || curatorTopicId == null) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             Optional<EsTopicCuration> entryOpt = curationDao.findById(curationId);
@@ -106,7 +106,7 @@ public class EsTopicCurationServlet extends HttpServlet {
             EsTopicCuration entry = entryOpt.get();
             if (!topicSpaceAccessService.canViewTopicId(user, entry.getCuratorTopicId())
                     || !topicSpaceAccessService.canViewTopicId(user, entry.getCuratedTopicId())) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             if (!isAdmin && !isChampionOf(user, entry.getCuratorTopicId())) {
@@ -129,7 +129,7 @@ public class EsTopicCurationServlet extends HttpServlet {
             Long curatorTopicId = parseLong(request.getParameter("curatorTopicId"));
 
             if (curationId == null) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             Optional<EsTopicCuration> entryOpt = curationDao.findById(curationId);
@@ -143,7 +143,7 @@ public class EsTopicCurationServlet extends HttpServlet {
             EsTopicCuration entry = entryOpt.get();
             if (!topicSpaceAccessService.canViewTopicId(user, entry.getCuratorTopicId())
                     || !topicSpaceAccessService.canViewTopicId(user, entry.getCuratedTopicId())) {
-                response.sendRedirect(contextPath + "/es/topics");
+                response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                 return;
             }
             if (!isAdmin && !isChampionOf(user, entry.getCuratorTopicId())) {
@@ -155,7 +155,7 @@ public class EsTopicCurationServlet extends HttpServlet {
             response.sendRedirect(topicReturnUrl(contextPath, entry.getCuratorTopicId(), returnToManage));
 
         } else {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
         }
     }
 

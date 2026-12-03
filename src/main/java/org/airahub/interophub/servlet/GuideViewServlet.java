@@ -171,8 +171,8 @@ public class GuideViewServlet extends HttpServlet {
             out.println("      <section class=\"aira-alert aira-alert--warning\" role=\"status\" aria-live=\"polite\">");
             out.println("        <p class=\"aira-alert__title\">Topic not found</p>");
             out.println("        <p>The requested topic could not be found.</p>");
-            out.println("        <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                    + "/es/topics\">Back to Topics</a></p>");
+            out.println("        <p><a class=\"aira-inline-link\" href=\"" + TopicSpaceLinks.topicsHref(request)
+                    + "\">Back to Topics</a></p>");
             out.println("      </section>");
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));

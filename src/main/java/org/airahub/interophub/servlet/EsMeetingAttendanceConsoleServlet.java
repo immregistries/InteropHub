@@ -134,12 +134,12 @@ public class EsMeetingAttendanceConsoleServlet extends HttpServlet {
 
         Long meetingId = parseId(request.getParameter("meetingId"));
         if (meetingId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
         EsMeeting meeting = meetingDao.findById(meetingId).orElse(null);
         if (meeting == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
         Optional<User> userOpt = authFlowService.findAuthenticatedUser(request);

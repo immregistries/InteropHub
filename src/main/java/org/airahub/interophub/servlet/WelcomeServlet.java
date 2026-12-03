@@ -93,7 +93,7 @@ public class WelcomeServlet extends HttpServlet {
         AiraPage page = InteropAiraPageFactory.base(request, "Welcome - InteropHub")
                 .applicationSubtitle("Welcome")
                 .mainClass("aira-main")
-                .context(InteropAiraPageFactory.topicSpacePickerContext(spacePickerOrder))
+                .context(InteropAiraPageFactory.topicSpacePickerContextForUser(user.getUserId(), spacePickerOrder))
                 .build();
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
@@ -119,7 +119,8 @@ public class WelcomeServlet extends HttpServlet {
 
         out.println("        <div class=\"aira-stack\">");
 
-        out.println("          <section class=\"aira-panel\">");
+        out.println("          <section class=\"aira-panel\" id=\"" + InteropAiraPageFactory.TOPIC_SPACES_SECTION_ID
+                + "\">");
         out.println("            <h2 class=\"aira-section-title\">Public Topic Spaces</h2>");
         renderTopicSpaceGrid(out, contextPath, publicSpaces);
         out.println("          </section>");
@@ -160,8 +161,10 @@ public class WelcomeServlet extends HttpServlet {
 
         out.println("        <div class=\"aira-stack\">");
 
-        MeetingActionQueueRenderer.render(out, contextPath, meetingActions, LocalDateTime.now(ZoneOffset.UTC));
+        // Topic Spaces come first: the header menu shows only a few of them, so this
+        // list is the one place every reachable space is shown.
         renderTopicSpacesSection(out, contextPath, publicSpaces, privateSpaces);
+        MeetingActionQueueRenderer.render(out, contextPath, meetingActions, LocalDateTime.now(ZoneOffset.UTC));
         renderApplicationsSection(out, contextPath, availableApps);
         renderHowInteropHubSupportsSection(out, contextPath);
 
@@ -175,11 +178,11 @@ public class WelcomeServlet extends HttpServlet {
 
     private void renderTopicSpacesSection(PrintWriter out, String contextPath, List<EsTopicSpace> publicSpaces,
             List<EsTopicSpace> privateSpaces) {
-        out.println("          <section class=\"aira-panel\">");
+        out.println("          <section class=\"aira-panel\" id=\"" + InteropAiraPageFactory.TOPIC_SPACES_SECTION_ID
+                + "\">");
         out.println("            <h2 class=\"aira-section-title\">Explore work through Topic Spaces</h2>");
         out.println("            <p class=\"aira-meta\">Topic Spaces organize related topics, meetings, resources, "
-                + "participants, and outcomes. Select a Topic Space from the navigation above to explore the work "
-                + "available to you.</p>");
+                + "participants, and outcomes. Choose one below to explore the work available to you.</p>");
         List<EsTopicSpace> allSpaces = new ArrayList<>(publicSpaces);
         allSpaces.addAll(privateSpaces);
         if (allSpaces.isEmpty()) {

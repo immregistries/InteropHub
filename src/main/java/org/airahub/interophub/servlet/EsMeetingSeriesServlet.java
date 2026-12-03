@@ -73,7 +73,7 @@ public class EsMeetingSeriesServlet extends HttpServlet {
 
         Long seriesId = parseId(trimToNull(request.getParameter("seriesId")));
         if (seriesId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
 
@@ -96,7 +96,7 @@ public class EsMeetingSeriesServlet extends HttpServlet {
             return;
         }
         EsTopicSpace topicSpace = topicSpaceDao.findById(topic.getEsTopicSpaceId()).orElse(null);
-        String spaceCode = topicSpace == null ? "emerging-standards" : topicSpace.getSpaceCode();
+        String spaceCode = topicSpace == null ? null : topicSpace.getSpaceCode();
         String spaceName = topicSpace == null ? "InteropHub" : topicSpace.getSpaceName();
         meetings = topicSpaceAccessService.filterVisibleMeetings(viewer, meetings);
 
@@ -293,8 +293,8 @@ public class EsMeetingSeriesServlet extends HttpServlet {
             out.println("      <section class=\"aira-alert aira-alert--warning\" role=\"status\" aria-live=\"polite\">");
             out.println("        <p class=\"aira-alert__title\">Meeting series not found</p>");
             out.println("        <p>The requested meeting series does not exist.</p>");
-            out.println("        <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                    + "/es/topics\">Return to Topics</a></p>");
+            out.println("        <p><a class=\"aira-inline-link\" href=\"" + TopicSpaceLinks.topicsHref(request)
+                    + "\">Return to Topics</a></p>");
             out.println("      </section>");
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));

@@ -90,6 +90,11 @@ public class EsTopicsServlet extends HttpServlet {
         List<EsTopicSpace> visibleSpaces = topicSpaceAccessService
                 .filterVisibleSpaces(viewer, topicSpaceDao.findAllActiveOrdered());
         EsTopicSpace selectedSpace = findSelectedSpace(visibleSpaces, requestedSpaceCode);
+        if (selectedSpace == null && requestedSpaceCode != null) {
+            TopicSpaceNotVisible.respond(request, response, viewer, requestedSpaceCode, authFlowService,
+                    topicSpaceDao);
+            return;
+        }
         if (selectedSpace == null) {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             response.setContentType("text/html;charset=UTF-8");
@@ -753,6 +758,8 @@ public class EsTopicsServlet extends HttpServlet {
                     return topicSpace;
                 }
             }
+            // Never swap in another space: the caller sends the viewer to sign in or "not found".
+            return null;
         }
         for (EsTopicSpace topicSpace : visibleSpaces) {
             if (equalsIgnoreCaseTrimmed(DEFAULT_SPACE_CODE, topicSpace.getSpaceCode())) {

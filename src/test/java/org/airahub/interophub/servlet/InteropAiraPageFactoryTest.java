@@ -137,6 +137,40 @@ class InteropAiraPageFactoryTest {
     }
 
     @Test
+    void topicSpacePickerContextAddsAllTopicSpacesOnlyWhenSomeAreHidden() {
+        List<EsTopicSpace> six = new ArrayList<>();
+        for (int i = 1; i <= 6; i++) {
+            six.add(topicSpace("space-" + i, "Space " + i));
+        }
+
+        AiraContextConfig crowded = InteropAiraPageFactory.topicSpacePickerContext(six);
+        AiraContextConfig roomy = InteropAiraPageFactory.topicSpacePickerContext(six.subList(0, 5));
+
+        assertEquals(6, crowded.navigationItems().size());
+        assertEquals("/welcome#topic-spaces", navItem(crowded, "All Topic Spaces").href());
+        assertFalse(navLabels(roomy).contains("All Topic Spaces"));
+    }
+
+    @Test
+    void orderByRecentUsePutsRecentSpacesFirstAndKeepsTheRestInOrder() {
+        List<EsTopicSpace> visible = List.of(
+                topicSpace(1L, "a", "A"), topicSpace(2L, "b", "B"), topicSpace(3L, "c", "C"),
+                topicSpace(4L, "d", "D"));
+
+        // 99 is a space the person can no longer see: it must not appear.
+        List<EsTopicSpace> ordered = InteropAiraPageFactory.orderByRecentUse(visible, List.of(3L, 99L, 1L));
+
+        assertEquals(List.of("c", "a", "b", "d"), ordered.stream().map(EsTopicSpace::getSpaceCode).toList());
+    }
+
+    @Test
+    void orderByRecentUseWithNoHistoryKeepsDefaultOrder() {
+        List<EsTopicSpace> visible = List.of(topicSpace(1L, "a", "A"), topicSpace(2L, "b", "B"));
+
+        assertEquals(visible, InteropAiraPageFactory.orderByRecentUse(visible, List.of()));
+    }
+
+    @Test
     void supportersNavItemOnlyAppearsForEmergingStandardsSpace() {
         AiraContextConfig emergingStandards = InteropAiraPageFactory.topicsMeetingsContext(
                 "Emerging Standards", "emerging-standards", true, false);
@@ -174,6 +208,26 @@ class InteropAiraPageFactoryTest {
     }
 
     @Test
+    void topicSpaceContextTitleLinksBackToTheSpace() {
+        HttpServletRequest request = requestWithContextPath("/hub");
+        AiraContextConfig conformance = InteropAiraPageFactory.topicsMeetingsContext(
+                "HL7 Conformance", "hl7 conformance", true, false);
+
+        assertEquals("/spaces/hl7%20conformance/topics", conformance.titleHref());
+        String html = render(InteropAiraPageFactory.base(request, "Header Test", Optional.empty(), false)
+                .context(conformance)
+                .build());
+        assertTrue(html.contains("<a class=\"aira-context-title__link\" href=\"/hub/spaces/hl7%20conformance/topics\">"
+                + "HL7 Conformance</a>"));
+    }
+
+    @Test
+    void contextTitleIsPlainWithoutASpaceAndOnInitiatives() {
+        assertEquals(null, InteropAiraPageFactory.topicsMeetingsContext("InteropHub", null, true, false).titleHref());
+        assertEquals(null, InteropAiraPageFactory.initiativesContext().titleHref());
+    }
+
+    @Test
     void topicsAndMeetingsNavItemsCarryTopicSpace() {
         AiraContextConfig conformance = InteropAiraPageFactory.topicsMeetingsContext(
                 "HL7 Conformance", "hl7-conformance", true, false);
@@ -201,6 +255,12 @@ class InteropAiraPageFactoryTest {
         EsTopicSpace space = new EsTopicSpace();
         space.setSpaceCode(code);
         space.setSpaceName(name);
+        return space;
+    }
+
+    private EsTopicSpace topicSpace(Long id, String code, String name) {
+        EsTopicSpace space = topicSpace(code, name);
+        space.setEsTopicSpaceId(id);
         return space;
     }
 

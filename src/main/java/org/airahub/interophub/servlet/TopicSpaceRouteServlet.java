@@ -70,7 +70,7 @@ public class TopicSpaceRouteServlet extends HttpServlet {
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                 .orElse(null);
         if (requestedSpace == null || !topicSpaceAccessService.canViewSpace(viewer, requestedSpace)) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            TopicSpaceNotVisible.respond(request, response, viewer, spaceCode, authFlowService, topicSpaceDao);
             return;
         }
 

@@ -47,14 +47,14 @@ public class EsTopicSubscriptionRoleServlet extends HttpServlet {
         EsSubscription.SubscriptionStatus targetStatus = parseStatus(request.getParameter("status"));
 
         if (subscriptionId == null || topicId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
 
         Optional<User> userOpt = authFlowService.findAuthenticatedUser(request);
         EsTopic topic = esTopicDao.findById(topicId).orElse(null);
         if (userOpt.isEmpty() || topic == null || !followerService.canManageFollowers(userOpt.get(), topic)) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return;
         }
 

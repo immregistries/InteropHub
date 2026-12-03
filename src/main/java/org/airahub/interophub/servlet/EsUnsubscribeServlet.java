@@ -202,7 +202,7 @@ public class EsUnsubscribeServlet extends HttpServlet {
             if (subs.isEmpty()) {
                 out.println("      <p class=\"es-unsubscribe-none\">You have no active email subscriptions.</p>");
                 out.println("      <p class=\"es-unsubscribe-none\">You can subscribe to specific topics at: "
-                        + "<a href=\"" + contextPath + "/es/topics\">Emerging Standards Topics</a></p>");
+                        + "<a href=\"" + contextPath + "/es/topics?space=emerging-standards\">Emerging Standards Topics</a></p>");
             } else {
                 String allIds = buildAllIds(subs);
 
@@ -293,7 +293,7 @@ public class EsUnsubscribeServlet extends HttpServlet {
             out.println("      </form>");
 
             out.println("      <p class=\"es-unsubscribe-topics-link\">Browse and subscribe to specific topics: "
-                    + "<a href=\"" + contextPath + "/es/topics\">Emerging Standards Topics</a></p>");
+                    + "<a href=\"" + contextPath + "/es/topics?space=emerging-standards\">Emerging Standards Topics</a></p>");
             out.println("    </section>");
             out.println("  </main>");
             writePageFooter(out);

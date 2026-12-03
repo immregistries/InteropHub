@@ -125,7 +125,7 @@ public class EsTopicDetailServlet extends HttpServlet {
                 // Parse topic ID from path info (e.g. /123)
                 Long topicId = parseTopicId(request.getPathInfo());
                 if (topicId == null) {
-                        response.sendRedirect(contextPath + "/es/topics");
+                        response.sendRedirect(TopicSpaceLinks.topicsHref(request));
                         return;
                 }
 
@@ -1222,8 +1222,8 @@ public class EsTopicDetailServlet extends HttpServlet {
                         if (topicId != null) {
                                 out.println("        <p>Topic ID: " + topicId + "</p>");
                         }
-                        out.println("        <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                                        + "/es/topics\">Back to Topics</a></p>");
+                        out.println("        <p><a class=\"aira-inline-link\" href=\"" + TopicSpaceLinks.topicsHref(request)
+                                        + "\">Back to Topics</a></p>");
                         out.println("      </section>");
                         out.println("    </div>");
                         out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));

@@ -419,6 +419,17 @@ button, input, select, textarea {
   line-height: 1.25;
 }
 
+.aira-context-title__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.aira-context-title__link:hover,
+.aira-context-title__link:focus-visible {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .aira-context-nav {
   display: flex;
   align-items: center;

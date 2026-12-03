@@ -470,7 +470,7 @@ public class GuideRegistrationPageServlet extends HttpServlet {
         String contextPath = request.getContextPath();
         Long topicId = topicId(request.getPathInfo());
         if (topicId == null) {
-            response.sendRedirect(contextPath + "/es/topics");
+            response.sendRedirect(TopicSpaceLinks.topicsHref(request));
             return null;
         }
         Optional<User> authenticated = authFlowService.findAuthenticatedUser(request);
