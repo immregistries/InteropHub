@@ -380,6 +380,71 @@ class GuideReviewRoundsTest {
         assertFalse(GuideScopes.satisfied(Set.of(), "comments|topics:read"));
     }
 
+    @Test
+    void signalNotesTellTheChampionWhoSteppedOutOrDidNotStart() {
+        long first = createRound(new JSONObject().put("reviewers", reviewers(lee, pat, sam))).getLong("roundId");
+        world.reviews.respond(pat, KEY, first, new JSONObject().put("response", "not_this_round"));
+        world.reviews.respond(sam, KEY, first, new JSONObject().put("response", "opt_out_future"));
+
+        Map<Long, List<String>> notes = world.reviews.signalNotes(70L);
+        assertEquals(List.of("Stepped out of Round 1"), notes.get(3L), "stepping out is not \"did not start\"");
+        assertTrue(notes.get(4L).get(0).startsWith("Asked not to be included in future review rounds for this topic ("),
+                notes.get(4L).toString());
+        assertEquals(List.of("Did not start Round 1"), notes.get(2L), "lee has not commented yet");
+
+        world.comments.post(lee, 9L, KEY, comment("A comment."));
+        assertFalse(world.reviews.signalNotes(70L).containsKey(2L), "lee started");
+        assertEquals(List.of(2L, 3L, 4L), world.reviews.currentRoster(70L));
+        assertTrue(world.reviews.canManage(author, 70L));
+        assertFalse(world.reviews.canManage(lee, 70L));
+    }
+
+    @Test
+    void myReviewsListsActiveRoundsFirstWithTheReviewersOwnCounts() {
+        long first = createRound(new JSONObject().put("reviewers", reviewers(lee))).getLong("roundId");
+        world.reviews.summary(lee, 9L, KEY, first, new JSONObject().put("text", "Round one is fine."));
+        world.clock.advance(Duration.ofMinutes(1));
+        long second = createRound(new JSONObject().put("reviewers", reviewers(lee))).getLong("roundId");
+        world.reviews.createQuestion(author, 5L, KEY, second, new JSONObject().put("anchor", "_document")
+                .put("text", "Ready?").put("type", "yes_no").put("required", true), false);
+
+        List<GuideReviewService.MyReview> mine = world.reviews.myReviews(lee, 10);
+        assertEquals(2, mine.size());
+        assertEquals(second, mine.get(0).round().id, "the active round comes first");
+        assertEquals("NOT_STARTED", mine.get(0).status());
+        assertEquals(1, mine.get(0).requiredQuestions());
+        assertEquals(first, mine.get(1).round().id);
+        assertEquals("COMPLETE", mine.get(1).status());
+        assertEquals("Round one is fine.", mine.get(1).summaryText());
+        assertTrue(world.reviews.myReviews(sam, 10).isEmpty());
+        assertEquals(1, world.reviews.myReviews(lee, 1).size());
+    }
+
+    @Test
+    void activitySinceListsNewCommentsAndAnswersByPlace() {
+        long roundId = createRound(new JSONObject().put("reviewers", reviewers(lee, pat))).getLong("roundId");
+        long questionId = world.reviews.createQuestion(author, 5L, KEY, roundId, new JSONObject()
+                .put("anchor", "_document").put("text", "Ready?").put("type", "yes_no").put("required", false), false)
+                .body().getLong("questionId");
+        world.comments.post(pat, 9L, KEY, comment("Second place."));
+        world.reviews.answer(lee, KEY, roundId, questionId, new JSONObject().put("choices", new JSONArray().put("yes"))
+                .put("note", "Mostly."));
+
+        RoundRow round = world.reviews.roundFor(author, KEY, roundId);
+        GuideReviewService.Activity activity = world.reviews.activitySince(round, LocalDateTime.now().minusDays(1));
+        assertEquals(1, activity.comments().size());
+        assertEquals("secure-transport", activity.comments().get(0).anchor());
+        assertEquals("Person 3", activity.comments().get(0).author());
+        assertEquals(1, activity.answers().size());
+        assertEquals("Yes", activity.answers().get(0).answer());
+        assertEquals("Mostly.", activity.answers().get(0).note());
+        assertTrue(world.reviews.activitySince(round, LocalDateTime.now().plusDays(1)).isEmpty());
+
+        List<GuideReviewService.AuthorChoice> authors = world.reviews.authorChoices(author, KEY, null);
+        assertEquals(1, authors.size());
+        assertEquals(1L, authors.get(0).userId());
+    }
+
     // ------------------------------------------------------------------
 
     private JSONObject createRound(JSONObject extra) {
@@ -765,6 +830,16 @@ class GuideReviewRoundsTest {
                 }
             }
             return ids;
+        }
+
+        @Override
+        public List<Long> roundIdsForMember(long userId) {
+            return members.stream().filter(m -> m.userId == userId).map(m -> m.roundId).distinct().toList();
+        }
+
+        @Override
+        public List<Long> championIds(long topicId) {
+            return new ArrayList<>(editors);
         }
 
         @Override

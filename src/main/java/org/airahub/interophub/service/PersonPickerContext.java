@@ -32,4 +32,25 @@ public interface PersonPickerContext {
      * public or is the space itself (adding a space member is the grant).
      */
     EsTopicSpace privateSpace(Long targetId);
+
+    /**
+     * People to offer first after the roster, such as the topic's followers when
+     * picking reviewers (rounds design 4.0.1), as candidates with source PREFERRED.
+     */
+    default List<PeopleSearch.Candidate> preferred(Long targetId) {
+        return List.of();
+    }
+
+    /** Label for {@link #preferred} people, e.g. "Follows this topic". */
+    default String preferredLabel() {
+        return PeopleSearch.Source.PREFERRED.label();
+    }
+
+    /**
+     * Notes the context attaches to matches, by user id, such as a reviewer's
+     * negative signals (rounds design 4.0). Shown only to people who may use the context.
+     */
+    default java.util.Map<Long, List<String>> notes(Long targetId) {
+        return java.util.Map.of();
+    }
 }

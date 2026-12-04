@@ -57,6 +57,17 @@ public class PersonDirectory {
             }
         }
 
+        int preferred = 0;
+        for (PeopleSearch.Candidate candidate : context.preferred(targetId)) {
+            if (preferred < SOURCE_LIMIT && PersonPicker.matchesAll(words, candidate.email(),
+                    candidate.accountDisplay(), candidate.accountFirst(), candidate.accountLast(),
+                    candidate.firstName(), candidate.lastName(), candidate.organization())) {
+                candidates.add(candidate);
+                preferred++;
+            }
+        }
+        Map<Long, List<String>> notes = context.notes(targetId);
+
         Map<Long, User> users = new HashMap<>();
         int accounts = 0;
         for (User user : userDao.searchUsers(dbWord)) {
@@ -125,7 +136,12 @@ public class PersonDirectory {
             } else if (!inRoster && access == PersonPicker.SpaceAccess.CONFIRM) {
                 signals.add("Not yet in the " + gate.space().getSpaceName() + " topic space");
             }
-            results.add(new Result(hit, inRoster ? context.rosterLabel() : hit.sourceLabel(),
+            if (hit.userId() != null && notes.containsKey(hit.userId())) {
+                signals.addAll(notes.get(hit.userId()));
+            }
+            String sourceLabel = hit.source() == PeopleSearch.Source.PREFERRED ? context.preferredLabel()
+                    : hit.sourceLabel();
+            results.add(new Result(hit, inRoster ? context.rosterLabel() : sourceLabel,
                     inRoster ? context.rosterLabel() : null, signals, access));
             if (results.size() >= RESULT_LIMIT) {
                 break;

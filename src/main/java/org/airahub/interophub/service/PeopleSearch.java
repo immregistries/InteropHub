@@ -17,6 +17,8 @@ public final class PeopleSearch {
 
     public enum Source {
         ROSTER("On this initiative"),
+        /** A picker context's people to offer first, such as a topic's followers. */
+        PREFERRED("Suggested"),
         ACCOUNT("InteropHub account"),
         KNOWN("Known by email");
 

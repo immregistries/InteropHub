@@ -70,6 +70,11 @@ public final class GuideRows {
         LocalDateTime createdAt;
         LocalDateTime updatedAt;
         public List<UrlBinding> urls = new ArrayList<>();
+
+        /** The registration's id, for pages outside this package (null before it is saved). */
+        public Long id() {
+            return id;
+        }
     }
 
     public static final class AllowRow {

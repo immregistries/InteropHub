@@ -13,6 +13,7 @@ public final class PersonPickerContexts {
         return switch (key) {
             case TopicFollowerPickerContext.KEY -> new TopicFollowerPickerContext();
             case TopicSpaceMemberPickerContext.KEY -> new TopicSpaceMemberPickerContext();
+            case ReviewRoundPickerContext.KEY -> new ReviewRoundPickerContext();
             default -> null;
         };
     }

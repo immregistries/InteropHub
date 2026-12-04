@@ -212,6 +212,20 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
     }
 
     @Override
+    public List<Long> roundIdsForMember(long userId) {
+        try (Session session = open()) {
+            return session.createQuery("select m.reviewRoundId from EsGuideReviewMember m where m.userId = :user",
+                    Long.class).setParameter("user", userId).getResultList();
+        }
+    }
+
+    @Override
+    public List<Long> championIds(long topicId) {
+        return subscriptionDao.findChampionsByTopicId(topicId).stream().map(EsSubscription::getUserId)
+                .filter(id -> id != null).distinct().toList();
+    }
+
+    @Override
     public List<MemberRow> members(long roundId) {
         try (Session session = open()) {
             return session.createQuery("from EsGuideReviewMember m where m.reviewRoundId = :id"

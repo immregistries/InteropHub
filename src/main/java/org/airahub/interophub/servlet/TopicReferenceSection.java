@@ -22,7 +22,12 @@ final class TopicReferenceSection {
     }
 
     static void render(PrintWriter out, String contextPath, User viewer, EsTopic topic, EsTopicSpace space) {
-        render(out, contextPath, viewer, topic, space, TopicReferenceSectionData::load);
+        View[] loaded = new View[1];
+        render(out, contextPath, viewer, topic, space,
+                (v, t, s, c) -> loaded[0] = TopicReferenceSectionData.load(v, t, s, c));
+        if (loaded[0] != null && loaded[0].editor() && !loaded[0].guides().isEmpty()) {
+            ReviewRoundsSummarySection.render(out, contextPath, viewer, topic.getEsTopicId());
+        }
     }
 
     static void render(PrintWriter out, String contextPath, User viewer, EsTopic topic, EsTopicSpace space, Loader loader) {
@@ -57,6 +62,9 @@ final class TopicReferenceSection {
             out.println("              <div class=\"aira-cluster\">");
             out.println("                <a class=\"aira-section-card__action\" href=\"" + escape(view.commentsHref())
                     + "\">Manage comments</a>");
+            out.println("                <a class=\"aira-section-card__action\" href=\""
+                    + escape(view.settingsHref().replace("/es/topic-guide/", GuideReviewRoundsPageServlet.PATH))
+                    + "\">Review rounds</a>");
             out.println("                <a class=\"aira-section-card__action\" href=\"" + escape(view.settingsHref())
                     + "\">Guide settings</a>");
             out.println("              </div>");

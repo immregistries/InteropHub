@@ -514,6 +514,270 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
     }
 
     // ------------------------------------------------------------------
+    // For InteropHub pages: the champion view (rounds design 9) and the
+    // reviewer picker (4.0, 4.0.1)
+    // ------------------------------------------------------------------
+
+    /** True when the user may run review rounds on the guide: a champion, Support, or space admin. */
+    public boolean canManage(User user, long documentId) {
+        if (user == null) {
+            return false;
+        }
+        DocumentRow document = store.documentById(documentId);
+        TopicRow topic = document == null ? null : store.topic(document.topicId);
+        return topic != null && store.canEdit(user, topic);
+    }
+
+    /** The topic a guide belongs to, or null. */
+    public Long topicIdOf(long documentId) {
+        DocumentRow document = store.documentById(documentId);
+        return document == null ? null : document.topicId;
+    }
+
+    /**
+     * The people already on the guide's planned round, or else its active round:
+     * "already on this round" in the reviewer picker.
+     */
+    public List<Long> currentRoster(long documentId) {
+        RoundRow planned = null;
+        RoundRow active = null;
+        for (RoundRow round : store.rounds(documentId)) {
+            if (ReviewRows.PLANNED.equals(round.state)) {
+                planned = round;
+            } else if (round.active()) {
+                active = round;
+            }
+        }
+        RoundRow chosen = planned != null ? planned : active;
+        if (chosen == null) {
+            return List.of();
+        }
+        return store.members(chosen.id).stream().map(m -> m.userId).toList();
+    }
+
+    /**
+     * The negative signals of rounds design 4.0 as short notes, by user id, for the
+     * reviewer picker and the start form: asked not to be included (with the date),
+     * stepped out of earlier rounds, did not start the last round. Only the topic
+     * team sees these; callers check {@link #canManage}.
+     */
+    public Map<Long, List<String>> signalNotes(long documentId) {
+        Map<Long, List<String>> notes = new LinkedHashMap<>();
+        DocumentRow document = store.documentById(documentId);
+        if (document == null) {
+            return notes;
+        }
+        List<RoundRow> rounds = new ArrayList<>(store.rounds(documentId));
+        rounds.sort(Comparator.comparingInt((RoundRow r) -> r.number));
+        for (Map.Entry<Long, LocalDateTime> optOut : store.optOuts(document.topicId).entrySet()) {
+            notes.computeIfAbsent(optOut.getKey(), key -> new ArrayList<>())
+                    .add("Asked not to be included in future review rounds for this topic ("
+                            + ReviewTimes.date(optOut.getValue()) + ")");
+        }
+        Map<Long, List<Integer>> declined = new LinkedHashMap<>();
+        for (RoundRow round : rounds) {
+            if (ReviewRows.CANCELLED.equals(round.state) || ReviewRows.PLANNED.equals(round.state)) {
+                continue;
+            }
+            for (MemberRow member : store.members(round.id)) {
+                if (member.declinedRoundAt != null) {
+                    declined.computeIfAbsent(member.userId, key -> new ArrayList<>()).add(round.number);
+                }
+            }
+        }
+        for (Map.Entry<Long, List<Integer>> entry : declined.entrySet()) {
+            notes.computeIfAbsent(entry.getKey(), key -> new ArrayList<>())
+                    .add("Stepped out of " + ReviewTimes.roundList(entry.getValue()));
+        }
+        RoundRow last = previousRound(rounds, null);
+        if (last != null && last.openedAt != null) {
+            for (ReviewStatus.Reviewer reviewer : ReviewStatus.compute(data(last, rounds),
+                    store.comments(documentId)).values()) {
+                if (ReviewStatus.NOT_STARTED.equals(reviewer.status) || ReviewStatus.INVITED.equals(reviewer.status)) {
+                    notes.computeIfAbsent(reviewer.member.userId, key -> new ArrayList<>())
+                            .add("Did not start Round " + last.number);
+                }
+            }
+        }
+        return notes;
+    }
+
+    /** A person who may be the round author (rounds design 4, step 3). */
+    public record AuthorChoice(long userId, String displayName) {
+    }
+
+    /**
+     * The topic's champions, plus the caller and the given current author, for the
+     * round author choice. The service still checks the one chosen.
+     */
+    public List<AuthorChoice> authorChoices(User user, String documentKey, Long currentAuthorId) {
+        Loaded loaded = requireAuthor(user, documentKey);
+        Set<Long> ids = new LinkedHashSet<>();
+        ids.add(user.getUserId());
+        if (currentAuthorId != null) {
+            ids.add(currentAuthorId);
+        }
+        ids.addAll(store.championIds(loaded.topic.id));
+        Map<Long, Person> people = store.people(ids);
+        List<AuthorChoice> choices = new ArrayList<>();
+        for (Long id : ids) {
+            Person person = people.get(id);
+            if (person != null) {
+                choices.add(new AuthorChoice(id, person.displayName == null ? "" : person.displayName));
+            }
+        }
+        return choices;
+    }
+
+    /** One round on a reviewer's "My reviews" list (rounds design 6.2). */
+    public record MyReview(RoundRow round, DocumentRow document, TopicRow topic, String status,
+            boolean completedAfterClose, int commentCount, Long summaryCommentId, String summaryText,
+            String summaryUpdatedAt, boolean summaryClosed, int questions, int requiredQuestions, int answered,
+            int requiredAnswered, String labelUrl) {
+    }
+
+    /**
+     * The user's review rounds: active rounds first, then the most recent finished
+     * ones (at most {@code limit} in all). Planned rounds are not shown to reviewers.
+     */
+    public List<MyReview> myReviews(User user, int limit) {
+        List<RoundRow> rounds = new ArrayList<>();
+        for (Long roundId : store.roundIdsForMember(user.getUserId())) {
+            RoundRow round = store.round(roundId);
+            if (round != null && round.openedAt != null && !ReviewRows.CANCELLED.equals(round.state)) {
+                rounds.add(round);
+            }
+        }
+        rounds.sort(Comparator.comparing((RoundRow r) -> !r.active())
+                .thenComparing(r -> r.openedAt, Comparator.reverseOrder()));
+        List<MyReview> reviews = new ArrayList<>();
+        for (RoundRow round : rounds) {
+            if (reviews.size() >= limit) {
+                break;
+            }
+            DocumentRow document = store.documentById(round.documentId);
+            TopicRow topic = document == null ? null : store.topic(document.topicId);
+            if (document == null || topic == null || !store.canView(user, topic)) {
+                continue;
+            }
+            RoundData data = data(round, store.rounds(round.documentId));
+            ReviewStatus.Reviewer me = ReviewStatus.compute(data, store.comments(round.documentId))
+                    .get(user.getUserId());
+            if (me == null) {
+                continue;
+            }
+            ReviewStatus.QuestionCounts counts = ReviewStatus.questionCounts(data.questions());
+            CommentRow summary = me.summary;
+            reviews.add(new MyReview(round, document, topic, me.status, me.completedAfterClose(round),
+                    me.commentCount, summary == null ? null : summary.id, summary == null ? null : summary.text,
+                    summary == null ? null : ApiTime.format(summary.updatedAt),
+                    summary != null && "CLOSED".equals(summary.state), counts.total(), counts.required(),
+                    me.answered, me.requiredAnswered, labelUrl(document, round.label)));
+        }
+        return reviews;
+    }
+
+    /**
+     * Comments, replies, and answers on the round in the last day ("New comments
+     * since yesterday", rounds design 9, and the daily digest of Section 8).
+     */
+    /** One new comment or reply: where it is (anchor, or null for a reply), who wrote it, and its text. */
+    public record CommentLine(long commentId, String anchor, boolean reply, String author, String text,
+            LocalDateTime at) {
+    }
+
+    /** One new or changed answer. */
+    public record AnswerLine(long questionId, String questionText, String author, String answer, String note,
+            LocalDateTime at) {
+    }
+
+    public record Activity(List<CommentLine> comments, List<AnswerLine> answers) {
+
+        public boolean isEmpty() {
+            return comments.isEmpty() && answers.isEmpty();
+        }
+    }
+
+    public Activity activitySince(RoundRow round, LocalDateTime since) {
+        List<CommentRow> rows = new ArrayList<>();
+        Map<Long, CommentRow> byId = new HashMap<>();
+        for (CommentRow row : store.comments(round.documentId)) {
+            byId.put(row.id, row);
+            if (!row.deleted() && !row.withdrawn() && row.createdAt != null && !row.createdAt.isBefore(since)) {
+                rows.add(row);
+            }
+        }
+        List<QuestionRow> questions = store.questions(round.id);
+        Map<Long, QuestionRow> questionById = new HashMap<>();
+        for (QuestionRow question : questions) {
+            questionById.put(question.id, question);
+        }
+        List<AnswerRow> answers = new ArrayList<>();
+        for (AnswerRow answer : store.answers(round.id)) {
+            QuestionRow question = questionById.get(answer.questionId);
+            if (question != null && !ReviewRows.Q_WITHDRAWN.equals(question.state) && answer.updatedAt != null
+                    && !answer.updatedAt.isBefore(since)) {
+                answers.add(answer);
+            }
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        rows.forEach(c -> ids.add(c.userId));
+        answers.forEach(a -> ids.add(a.userId));
+        Map<Long, Person> people = store.people(ids);
+        List<CommentLine> comments = new ArrayList<>();
+        for (CommentRow row : rows) {
+            CommentRow top = row;
+            while (top.parentId != null && byId.containsKey(top.parentId)) {
+                top = byId.get(top.parentId);
+            }
+            comments.add(new CommentLine(row.id, top.anchor, row.parentId != null, name(people, row.userId), row.text,
+                    row.createdAt));
+        }
+        comments.sort(Comparator.comparing((CommentLine c) -> c.anchor() == null ? "" : c.anchor())
+                .thenComparing(CommentLine::at));
+        List<AnswerLine> answerLines = new ArrayList<>();
+        answers.sort(Comparator.comparing((AnswerRow a) -> questionById.get(a.questionId).createdAt)
+                .thenComparing(a -> a.updatedAt));
+        for (AnswerRow answer : answers) {
+            QuestionRow question = questionById.get(answer.questionId);
+            answerLines.add(new AnswerLine(question.id, question.text, name(people, answer.userId),
+                    answerSummary(question, answer), answer.note, answer.updatedAt));
+        }
+        return new Activity(comments, answerLines);
+    }
+
+    private static String name(Map<Long, Person> people, long userId) {
+        Person person = people.get(userId);
+        return person == null || person.displayName == null ? "" : person.displayName;
+    }
+
+    /** An answer in words: "Yes", "Option A; Other: both", or the text. */
+    static String answerSummary(QuestionRow question, AnswerRow answer) {
+        if (answer.text != null) {
+            return answer.text;
+        }
+        Map<String, String> names = new HashMap<>();
+        for (Option option : displayOptions(question)) {
+            names.put(option.key(), option.text());
+        }
+        List<String> parts = new ArrayList<>();
+        for (String key : answer.choices) {
+            if (OTHER.equals(key)) {
+                parts.add("Other: " + (answer.otherText == null ? "" : answer.otherText));
+            } else {
+                parts.add(names.getOrDefault(key, key));
+            }
+        }
+        return parts.isEmpty() ? "(no options chosen)" : String.join("; ", parts);
+    }
+
+    /** The round, for pages that have its id from a form. Topic team only. */
+    public RoundRow roundFor(User user, String documentKey, long roundId) {
+        Loaded loaded = requireAuthor(user, documentKey);
+        return roundOf(loaded, roundId);
+    }
+
+    // ------------------------------------------------------------------
     // Section 12: review questions
     // ------------------------------------------------------------------
 
@@ -2297,6 +2561,16 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         List<Long> activeRoundIdsForMember(long userId);
 
         List<Long> activeRoundIdsForAuthor(long userId);
+
+        /** Every round the user is on the roster of, whatever its state. */
+        default List<Long> roundIdsForMember(long userId) {
+            return List.of();
+        }
+
+        /** The topic's champions' user ids, for the round author choice. */
+        default List<Long> championIds(long topicId) {
+            return List.of();
+        }
 
         List<MemberRow> members(long roundId);
 

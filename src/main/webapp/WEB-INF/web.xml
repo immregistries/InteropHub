@@ -384,6 +384,14 @@
     <servlet-name>GuideCommentsPageServlet</servlet-name>
     <url-pattern>/es/topic-guide-comments/*</url-pattern>
   </servlet-mapping>
+  <servlet>
+    <servlet-name>GuideReviewRoundsPageServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.GuideReviewRoundsPageServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>GuideReviewRoundsPageServlet</servlet-name>
+    <url-pattern>/es/topic-guide-reviews/*</url-pattern>
+  </servlet-mapping>
 
   <servlet>
     <servlet-name>AdminGuideServlet</servlet-name>
