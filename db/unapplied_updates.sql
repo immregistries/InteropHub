@@ -60,6 +60,8 @@ CREATE TABLE es_guide_review_round (
   opened_at DATETIME(6) DEFAULT NULL,
   reminder_sent_at DATETIME(6) DEFAULT NULL,
   summary_sent_at DATETIME(6) DEFAULT NULL,
+  -- The last daily comment digest check (rounds design 8): new activity is counted from here.
+  digest_sent_at DATETIME(6) DEFAULT NULL,
   superseded_at DATETIME(6) DEFAULT NULL,
   cancelled_at DATETIME(6) DEFAULT NULL,
   cancelled_by_user_id BIGINT DEFAULT NULL,
@@ -95,6 +97,9 @@ CREATE TABLE es_guide_review_member (
   declined_round_at DATETIME(6) DEFAULT NULL,
   responded_at DATETIME(6) DEFAULT NULL,
   completed_at DATETIME(6) DEFAULT NULL,
+  -- The "new required question" notice: at most one an hour, later ones batched (rounds design 8).
+  required_notice_sent_at DATETIME(6) DEFAULT NULL,
+  required_notice_pending TINYINT(1) NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL,
   updated_at DATETIME(6) NOT NULL,
   PRIMARY KEY (review_member_id),

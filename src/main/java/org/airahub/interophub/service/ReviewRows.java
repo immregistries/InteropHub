@@ -50,6 +50,8 @@ public final class ReviewRows {
         public LocalDateTime openedAt;
         public LocalDateTime reminderSentAt;
         public LocalDateTime summarySentAt;
+        /** The last daily digest check (rounds design 8). */
+        public LocalDateTime digestSentAt;
         public LocalDateTime supersededAt;
         public LocalDateTime cancelledAt;
         public Long cancelledByUserId;
@@ -84,6 +86,7 @@ public final class ReviewRows {
             row.openedAt = openedAt;
             row.reminderSentAt = reminderSentAt;
             row.summarySentAt = summarySentAt;
+            row.digestSentAt = digestSentAt;
             row.supersededAt = supersededAt;
             row.cancelledAt = cancelledAt;
             row.cancelledByUserId = cancelledByUserId;
@@ -107,6 +110,9 @@ public final class ReviewRows {
         public LocalDateTime declinedRoundAt;
         public LocalDateTime respondedAt;
         public LocalDateTime completedAt;
+        /** The last "new required question" notice, and whether another waits for the hour to pass. */
+        public LocalDateTime requiredNoticeSentAt;
+        public boolean requiredNoticePending;
         public LocalDateTime createdAt;
         public LocalDateTime updatedAt;
     }

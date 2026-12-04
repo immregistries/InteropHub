@@ -57,6 +57,9 @@ public class EsGuideReviewRound {
     @Column(name = "summary_sent_at")
     private LocalDateTime summarySentAt;
 
+    @Column(name = "digest_sent_at")
+    private LocalDateTime digestSentAt;
+
     @Column(name = "superseded_at")
     private LocalDateTime supersededAt;
 
@@ -188,6 +191,14 @@ public class EsGuideReviewRound {
 
     public void setSummarySentAt(LocalDateTime summarySentAt) {
         this.summarySentAt = summarySentAt;
+    }
+
+    public LocalDateTime getDigestSentAt() {
+        return digestSentAt;
+    }
+
+    public void setDigestSentAt(LocalDateTime digestSentAt) {
+        this.digestSentAt = digestSentAt;
     }
 
     public LocalDateTime getSupersededAt() {

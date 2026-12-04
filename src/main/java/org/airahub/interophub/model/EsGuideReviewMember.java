@@ -48,6 +48,12 @@ public class EsGuideReviewMember {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Column(name = "required_notice_sent_at")
+    private LocalDateTime requiredNoticeSentAt;
+
+    @Column(name = "required_notice_pending", nullable = false)
+    private Boolean requiredNoticePending = Boolean.FALSE;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -140,6 +146,22 @@ public class EsGuideReviewMember {
 
     public void setCompletedAt(LocalDateTime completedAt) {
         this.completedAt = completedAt;
+    }
+
+    public LocalDateTime getRequiredNoticeSentAt() {
+        return requiredNoticeSentAt;
+    }
+
+    public void setRequiredNoticeSentAt(LocalDateTime requiredNoticeSentAt) {
+        this.requiredNoticeSentAt = requiredNoticeSentAt;
+    }
+
+    public Boolean getRequiredNoticePending() {
+        return requiredNoticePending;
+    }
+
+    public void setRequiredNoticePending(Boolean requiredNoticePending) {
+        this.requiredNoticePending = requiredNoticePending;
     }
 
     public LocalDateTime getCreatedAt() {

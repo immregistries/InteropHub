@@ -32,6 +32,13 @@ public interface ReviewNotifier {
     /** A required question was added, or made required, and these reviewers are no longer Complete. */
     void requiredQuestionAdded(RoundRow round, QuestionRow question, List<MemberRow> reopened);
 
+    /**
+     * Each scheduler pass: batched "new required question" notices whose hour has
+     * passed, and the round author's daily digest. Idempotent.
+     */
+    default void sweep() {
+    }
+
     static ReviewNotifier logging() {
         return new ReviewNotifier() {
             private final Logger logger = Logger.getLogger(ReviewNotifier.class.getName());

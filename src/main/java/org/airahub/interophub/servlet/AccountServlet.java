@@ -23,6 +23,8 @@ import org.airahub.interophub.model.LegalTermAcceptance;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.GuideHelp;
+import org.airahub.interophub.service.GuideReviewService;
+import org.airahub.interophub.service.ReviewTimes;
 import org.airahub.interophub.service.GuideScopes;
 import org.airahub.interophub.service.GuideTokenInfoService;
 import org.airahub.interophub.service.GuideTokenService;
@@ -60,6 +62,7 @@ public class AccountServlet extends HttpServlet {
     private final LegalTermAcceptanceDao legalTermAcceptanceDao;
     private final LegalTermDao legalTermDao;
     private final GuideTokenService guideTokenService;
+    private final GuideReviewService guideReviewService = new GuideReviewService();
 
     public AccountServlet() {
         this.authFlowService = new AuthFlowService();
@@ -228,6 +231,7 @@ public class AccountServlet extends HttpServlet {
 
             out.println("        <div class=\"aira-stack\">");
             renderProfileSection(out, contextPath, user, fieldErrors, firstName, lastName, organization, roleTitle);
+            renderReviewsSection(out, contextPath, user);
             renderTokensSection(out, request, contextPath, user);
             renderSubscriptionsSection(out, contextPath, user);
             renderLegalTermsSection(out, user);
@@ -238,6 +242,26 @@ public class AccountServlet extends HttpServlet {
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
+    }
+
+    /** "My reviews" (review rounds design 6.2): shown once the person has been on a review round. */
+    private void renderReviewsSection(PrintWriter out, String contextPath, User user) {
+        List<GuideReviewService.MyReview> reviews;
+        try {
+            reviews = guideReviewService.myReviews(user, 5);
+        } catch (RuntimeException ex) {
+            return;
+        }
+        if (reviews.isEmpty()) {
+            return;
+        }
+        out.println("          <section class=\"aira-panel\" id=\"my-reviews\">");
+        out.println("            <h2 class=\"aira-section-title\">My reviews</h2>");
+        out.println("            <p>Topic Reference review rounds you have been asked to review.</p>");
+        MyReviewsPageServlet.listTable(out, reviews, ReviewTimes.zone(user));
+        out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath + MyReviewsPageServlet.PATH
+                + "\">Leave your overall comment, answer questions, or step out</a></p>");
+        out.println("          </section>");
     }
 
     private void renderProfileSection(PrintWriter out, String contextPath, User user,

@@ -393,6 +393,7 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
         entity.setOpenedAt(row.openedAt);
         entity.setReminderSentAt(row.reminderSentAt);
         entity.setSummarySentAt(row.summarySentAt);
+        entity.setDigestSentAt(row.digestSentAt);
         entity.setSupersededAt(row.supersededAt);
         entity.setCancelledAt(row.cancelledAt);
         entity.setCancelledByUserId(row.cancelledByUserId);
@@ -423,6 +424,8 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
         entity.setDeclinedRoundAt(row.declinedRoundAt);
         entity.setRespondedAt(row.respondedAt);
         entity.setCompletedAt(row.completedAt);
+        entity.setRequiredNoticeSentAt(row.requiredNoticeSentAt);
+        entity.setRequiredNoticePending(row.requiredNoticePending);
         entity.setCreatedAt(row.createdAt);
         entity.setUpdatedAt(row.updatedAt);
         if (row.id == null) {
@@ -497,6 +500,7 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
         row.openedAt = entity.getOpenedAt();
         row.reminderSentAt = entity.getReminderSentAt();
         row.summarySentAt = entity.getSummarySentAt();
+        row.digestSentAt = entity.getDigestSentAt();
         row.supersededAt = entity.getSupersededAt();
         row.cancelledAt = entity.getCancelledAt();
         row.cancelledByUserId = entity.getCancelledByUserId();
@@ -520,6 +524,8 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
         row.declinedRoundAt = entity.getDeclinedRoundAt();
         row.respondedAt = entity.getRespondedAt();
         row.completedAt = entity.getCompletedAt();
+        row.requiredNoticeSentAt = entity.getRequiredNoticeSentAt();
+        row.requiredNoticePending = Boolean.TRUE.equals(entity.getRequiredNoticePending());
         row.createdAt = entity.getCreatedAt();
         row.updatedAt = entity.getUpdatedAt();
         return row;

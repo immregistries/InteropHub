@@ -394,6 +394,15 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>MyReviewsPageServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.MyReviewsPageServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>MyReviewsPageServlet</servlet-name>
+    <url-pattern>/reviews</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>AdminGuideServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminGuideServlet</servlet-class>
   </servlet>

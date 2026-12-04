@@ -79,7 +79,11 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
     private final ThreadRenderer threads;
 
     public GuideReviewService() {
-        this(new HibernateGuideReviewStore(), ReviewNotifier.logging(), Clock.systemDefaultZone(), null);
+        this(new HibernateGuideReviewStore(), Clock.systemDefaultZone());
+    }
+
+    private GuideReviewService(Store store, Clock clock) {
+        this(store, new EmailReviewNotifier(store, clock), clock, null);
     }
 
     GuideReviewService(Store store, ReviewNotifier notifier, Clock clock, ThreadRenderer threads) {
@@ -633,7 +637,7 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
     public record MyReview(RoundRow round, DocumentRow document, TopicRow topic, String status,
             boolean completedAfterClose, int commentCount, Long summaryCommentId, String summaryText,
             String summaryUpdatedAt, boolean summaryClosed, int questions, int requiredQuestions, int answered,
-            int requiredAnswered, String labelUrl) {
+            int requiredAnswered, String labelUrl, String authorName) {
     }
 
     /**
@@ -672,9 +676,15 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
                     me.commentCount, summary == null ? null : summary.id, summary == null ? null : summary.text,
                     summary == null ? null : ApiTime.format(summary.updatedAt),
                     summary != null && "CLOSED".equals(summary.state), counts.total(), counts.required(),
-                    me.answered, me.requiredAnswered, labelUrl(document, round.label)));
+                    me.answered, me.requiredAnswered, labelUrl(document, round.label), authorName(round)));
         }
         return reviews;
+    }
+
+    private String authorName(RoundRow round) {
+        Person person = store.people(List.of(round.authorUserId)).get(round.authorUserId);
+        return person == null || person.displayName == null || person.displayName.isBlank()
+                ? "the round author" : person.displayName;
     }
 
     /**
@@ -1182,6 +1192,7 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
                 LOGGER.log(Level.WARNING, "Could not update review round " + round.id, ex);
             }
         }
+        safely(notifier::sweep);
     }
 
     /** Contract 11.1: a comment posted while Invited accepts the round. Never blocks the comment. */

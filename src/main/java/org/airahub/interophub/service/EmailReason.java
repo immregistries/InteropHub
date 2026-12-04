@@ -80,6 +80,27 @@ public final class EmailReason {
     /** Invites a staff-observed attendee with an unverified account to verify their email. */
     public static final String MEETING_ATTENDANCE_VERIFY_EMAIL = "MEETING_ATTENDANCE_VERIFY_EMAIL";
 
+    /** Topic Reference review round: invitation to a reviewer who must confirm (rounds design 8). */
+    public static final String REVIEW_INVITATION = "REVIEW_INVITATION";
+
+    /** Review round: round-open notice to a carried-forward reviewer. */
+    public static final String REVIEW_ROUND_OPEN = "REVIEW_ROUND_OPEN";
+
+    /** Review round: reminder to reviewers who have not finished. */
+    public static final String REVIEW_REMINDER = "REVIEW_REMINDER";
+
+    /** Review round: a new required question for reviewers who had finished. */
+    public static final String REVIEW_NEW_REQUIRED_QUESTION = "REVIEW_NEW_REQUIRED_QUESTION";
+
+    /** Review round: a reviewer finished; to the round author. */
+    public static final String REVIEW_COMPLETE = "REVIEW_COMPLETE";
+
+    /** Review round: daily comment and answer digest to the round author. */
+    public static final String REVIEW_DAILY_DIGEST = "REVIEW_DAILY_DIGEST";
+
+    /** Review round: round summary to the round author at close. */
+    public static final String REVIEW_ROUND_SUMMARY = "REVIEW_ROUND_SUMMARY";
+
     private EmailReason() {
     }
 }
