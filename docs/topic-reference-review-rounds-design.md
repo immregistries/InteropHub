@@ -1,7 +1,7 @@
 # Topic Reference Review Rounds in InteropHub
 
 **Status:** Proposed design, not yet scheduled
-**Scope:** InteropHub, and `content-publishing-templates` release v0.24.0 for the reviewer's side in the web guide (Section 13)
+**Scope:** InteropHub, and `content-publishing-templates` release v0.26.0 for the reviewer's side in the web guide (Section 13)
 **Builds on:** `docs/topic-reference-comments-design.md`, `docs/tasks/topic-reference-comments-api-contract.md`, `docs/tasks/topic-reference-version-display-and-comment-modes.md`, `docs/interophub-meeting-cadence-design.md` (action queue and badge)
 **Primary purpose:** Let a topic's champions ask a named set of people to review a specific version of a Topic Reference by a stated time, show each reviewer where they stand, and keep the round's author informed, without ever blocking comments.
 **Amended 2026-12-03** for review questions (Section 10): authors ask a round's reviewers questions anchored in the text and see the answers. This replaces the deferred verdict. Decisions by the product owner 2026-12-01 (from a reviewer's request 2026-11-30).
@@ -310,9 +310,9 @@ The step-out links in emails go to signed InteropHub pages, not straight to the 
 
 MCP: add `list_review_rounds(document)` and include `review_round_id` and the review-summary flag in `list_comments`, so an author's agent can work through the overall reviews for a round first. For questions: `list_review_questions`, `create_review_question`, `update_review_question`, and `resolve_review_question`, so an author's agent can draft questions while writing and summarize the answers and tallies after.
 
-## 13. Changes in content-publishing-templates (release v0.24.0)
+## 13. Changes in content-publishing-templates (release v0.26.0)
 
-The reviewer's side of a round lives in the web guide, so it needs a new templates release (`C:\dev\writing\content-publishing-templates`, currently v0.23.0). Champions' setup, the roster, and all emails stay in InteropHub, and no build tool needs a new option to run a round: a round is set up against a label that is already published.
+The reviewer's side of a round lives in the web guide, so it needs a new templates release (`C:\dev\writing\content-publishing-templates`). It was planned as v0.24.0; other releases took v0.24.0 and v0.25.0, so it is v0.26.0. Champions' setup, the roster, and all emails stay in InteropHub, and no build tool needs a new option to run a round: a round is set up against a label that is already published.
 
 ### 13.1 What the release changes
 
@@ -343,9 +343,9 @@ The round's label has its own comment mode from the version-display design. Inte
 
 ### 13.4 Compatibility
 
-- Additive on both sides. An older guide simply never calls the review endpoint, and its readers can still review: they comment as usual and can finish from InteropHub's "My reviews" page, which offers the same overall-comment form. A v0.24.0 guide against an InteropHub without review rounds gets `404` from `GET .../review`, treats it as "no round", and hides the whole-document button when the hub's document info does not report support for `_document` (a new `features` list in `GET /api/guide/{documentKey}`).
+- Additive on both sides. An older guide simply never calls the review endpoint, and its readers can still review: they comment as usual and can finish from InteropHub's "My reviews" page, which offers the same overall-comment form. A v0.26.0 guide against an InteropHub without review rounds gets `404` from `GET .../review`, treats it as "no round", and hides the whole-document button when the hub's document info does not report support for `_document` (a new `features` list in `GET /api/guide/{documentKey}`).
 - Older guides show `_document` comments in "Not placed", since the anchor is not on the page. That is acceptable until the project rebuilds. Authors see and dispose of them either way.
-- Older guides show no questions. Their reviewers answer on InteropHub's "My reviews" page, which lists the round's questions with the same answer forms. Round emails that mention questions also link to "My reviews", so a reviewer on an older guide has a way to answer. A v0.24.0 guide hides questions when the hub does not list `review-questions` in `features`.
+- Older guides show no questions. Their reviewers answer on InteropHub's "My reviews" page, which lists the round's questions with the same answer forms. Round emails that mention questions also link to "My reviews", so a reviewer on an older guide has a way to answer. A v0.26.0 guide hides questions when the hub does not list `review-questions` in `features`.
 - **Upgrade impact:** rebuild and republish the guide to get the reviewer banner and whole-document comments. No content or configuration changes.
 
 ### 13.5 Documentation and tests in the release
@@ -358,7 +358,7 @@ The round's label has its own comment mode from the version-display design. Inte
 
 ### 13.6 API contract
 
-`docs/tasks/topic-reference-comments-api-contract.md` gets an amendment for the endpoints in Section 12, the `_document` anchor, the `reviewRoundId` and `isReviewSummary` fields on comments, and the `features` list. It is written and agreed before either side is built, and its change table records "Templates v0.24.0" as the consumer, as earlier amendments did.
+`docs/tasks/topic-reference-comments-api-contract.md` gets an amendment for the endpoints in Section 12, the `_document` anchor, the `reviewRoundId` and `isReviewSummary` fields on comments, and the `features` list. It is written and agreed before either side is built, and its change table records "Templates v0.26.0" as the consumer, as earlier amendments did.
 
 Done 2026-12-01: contract Section 11 and the amendments in 1.1, 3.2, 3.6, 5.1, 5.2, 5.4, 5.6, 6.2, and 8.2, agreed by the product owner. The contract also adds `reviewRoundNumber` on threads, a `lens` parameter on `/guide/open` for email links into the Review tab, and `dryRun` with `skipped` and `signals` on creating a round. Where this design and the contract differ in detail, the contract governs.
 
@@ -366,7 +366,7 @@ Done 2026-12-03: a second amendment for review questions (Section 10), agreed by
 
 ## 14. Suggested Workstreams
 
-Review questions ship in the first review-rounds release: InteropHub 0.13.0 (with the `db/v0.13` tables) and templates v0.24.0. They are folded into the workstreams below rather than added as a later one.
+Review questions ship in the first review-rounds release: InteropHub 0.13.0 (with the `db/v0.13` tables) and templates v0.26.0. They are folded into the workstreams below rather than added as a later one.
 
 1. **Data and rounds core:** tables (including `es_guide_review_question` and `es_guide_review_answer`), round service, question and answer service, state transitions in the scheduler, status computation including required questions (Section 10.5).
 2. **Champion UI:** set up and edit rounds, roster with carry-forward and confirmation modes, review rounds section; question authoring (add, edit until answered, required flag, withdraw, resolve, reopen, copy from the previous round), tallies, and per-reviewer answers (Section 9).
@@ -374,8 +374,8 @@ Review questions ship in the first review-rounds release: InteropHub 0.13.0 (wit
 4. **Generalized action queue and badge:** `UserAction`, combined service, state table, digest inclusion. A new required question brings a Complete reviewer's action back.
 5. **API contract amendment** (Section 13.6): rounds agreed 2026-12-01; questions (contract Section 12) agreed 2026-12-03. Done.
 6. **Guide API in InteropHub:** review endpoint, summary and response endpoints, `_document` anchor, `features` list; question listing, answer, and question authoring endpoints, and the MCP question tools.
-7. **content-publishing-templates v0.24.0** (Section 13): banner, Your review block, finish form, step-out links, whole-document comments, Overall group; question markers, Review tab questions, answer forms, required count and jump links, finish form naming unanswered questions; docs, tests, release.
-8. **Reviewer account page:** "My reviews", including the overall-comment form and the question answer forms for guides built before v0.24.0.
+7. **content-publishing-templates v0.26.0** (Section 13): banner, Your review block, finish form, step-out links, whole-document comments, Overall group; question markers, Review tab questions, answer forms, required count and jump links, finish form naming unanswered questions; docs, tests, release.
+8. **Reviewer account page:** "My reviews", including the overall-comment form and the question answer forms for guides built before v0.26.0.
 
 The universal person picker (`docs/tasks/universal-person-picker.md`, steps 1 to 3) comes before workstream 2. Workstream 4 is useful on its own and can go first. Workstreams 1, 5, 6, and 7 together are still the smallest piece that delivers a working review round with questions; in that piece questions can be written through the API and MCP before the champion UI (workstream 2) exists. Workstream 7 can be built against a stubbed hub once the contract is agreed, so it can run in parallel with 6.
 

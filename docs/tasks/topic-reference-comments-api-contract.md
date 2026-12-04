@@ -3,8 +3,9 @@
 **Status:** Approved by the product owner 2026-10-30 (Gate 0). Section 8 and the refinements in 3.1 and 3.3 were added by G the same day from the H0 result. 3.4 step 4 corrected the same day: a disallowed origin is refused with `403` before the code checks (found by T2).
 **Amended 2026-11-18** for version display and comment modes (`docs/tasks/topic-reference-version-display-and-comment-modes.md`, decisions V1 to V12): `pageUrl` and `madeOnLabel` (5.2, 5.4, 6), `comments_closed` (2), label-filtered reads with `labelPolicy` and `inScope` (5.3), and the label endpoints (7.5). A client that sends none of the new fields gets exactly the earlier behavior, apart from the added `madeOnLabel` field in responses.
 **Amended 2026-11-18** for author onboarding (`docs/tasks/topic-reference-author-onboarding.md`, decisions A1 to A7): the `help` field on every error (2), the public help page and its anchors (2.1), `GET /api/token` (3.7), and the account and guide settings page notes (3.8). All additive; existing fields are unchanged.
-**Amended 2026-12-01, agreed by the product owner the same day,** for review rounds (`docs/topic-reference-review-rounds-design.md`, Sections 12 and 13): the `_document` anchor (1.1, 5.2, 5.4, 5.6, 6.2), `reviewRoundId`, `reviewRoundNumber`, and `isReviewSummary` on threads (5.2), the `features` list (5.1), `lens` on `/guide/open` (3.6), the review-round endpoints (11) and their scopes (3.2), and the `list_review_rounds` MCP tool (8.2). Consumer: Templates v0.24.0. All additive. A client that never sends `_document` and never calls Section 11 sees only the added fields.
-**Amended 2026-12-03, agreed by the product owner the same day,** for review questions (`docs/topic-reference-review-rounds-design.md`, Section 10): the question endpoints (12), their limits (1.2) and scopes (3.2), the `review-questions` feature (5.1), required questions in reviewer status and the review and round objects (11.1 to 11.6), and the MCP question tools (8.2). Consumer: Templates v0.24.0, shipping with the review rounds of the previous amendment in InteropHub 0.13.0. All additive. No new error codes.
+**Amended 2026-12-01, agreed by the product owner the same day,** for review rounds (`docs/topic-reference-review-rounds-design.md`, Sections 12 and 13): the `_document` anchor (1.1, 5.2, 5.4, 5.6, 6.2), `reviewRoundId`, `reviewRoundNumber`, and `isReviewSummary` on threads (5.2), the `features` list (5.1), `lens` on `/guide/open` (3.6), the review-round endpoints (11) and their scopes (3.2), and the `list_review_rounds` MCP tool (8.2). Consumer: Templates v0.26.0. All additive. A client that never sends `_document` and never calls Section 11 sees only the added fields.
+**Amended 2026-12-03, agreed by the product owner the same day,** for review questions (`docs/topic-reference-review-rounds-design.md`, Section 10): the question endpoints (12), their limits (1.2) and scopes (3.2), the `review-questions` feature (5.1), required questions in reviewer status and the review and round objects (11.1 to 11.6), and the MCP question tools (8.2). Consumer: Templates v0.26.0, shipping with the review rounds of the previous amendment in InteropHub 0.13.0. All additive. No new error codes.
+**Amended 2026-12-04, agreed by the product owner the same day:** the guide may call 11.5 for a topic-team member who is not on the active round's roster, to show them the round's questions with their answers. No endpoint, field, or scope changes: 11.5 already accepts `comments`. Consumer: Templates v0.26.0.
 **Implements:** `docs/topic-reference-comments-design.md`, Sections 4 and 9
 **Primary purpose:** The single agreement between the guide (`guide.js` in `content-publishing-templates`) and InteropHub. Both sides are built against this document and tested against it. A change here is recorded in the workstreams Decisions Log and announced to both streams.
 
@@ -861,8 +862,8 @@ The contract needs these on top of design Section 8. H1 to H3 own the schema.
 | 5.6 author fields, 5.8, 6 | H3 | T3 |
 | 8 | H4, E2 | none |
 | 2 `help`, 2.1, 3.7, 3.8 (author onboarding) | InteropHub, 2026-11-18 | Templates v0.22.0 (links to the anchors, calls `GET /api/token`) |
-| 11, `_document` (1.1, 5.2, 5.4, 5.6, 6.2), review fields (5.2), `features` (5.1), `lens` (3.6), `list_review_rounds` (8.2) (review rounds) | InteropHub, review rounds design workstreams 1 and 6 | Templates v0.24.0 (11.2 to 11.4, `_document`, `features`; not 11.5 to 11.7) |
-| 12, question fields in 11.1 to 11.6, `review-questions` (5.1), question tools (8.2) (review questions) | InteropHub 0.13.0, review rounds design workstreams 1 and 6 | Templates v0.24.0 (12.3, 12.4, and the question fields of 11.2; not 12.5, 12.6) |
+| 11, `_document` (1.1, 5.2, 5.4, 5.6, 6.2), review fields (5.2), `features` (5.1), `lens` (3.6), `list_review_rounds` (8.2) (review rounds) | InteropHub, review rounds design workstreams 1 and 6 | Templates v0.26.0 (11.2 to 11.4, 11.5 for the topic team's question view, `_document`, `features`; not 11.6, 11.7) |
+| 12, question fields in 11.1 to 11.6, `review-questions` (5.1), question tools (8.2) (review questions) | InteropHub 0.13.0, review rounds design workstreams 1 and 6 | Templates v0.26.0 (12.3, 12.4, and the question fields of 11.2; not 12.5, 12.6) |
 
 T2 builds against a mock server in the templates repository that follows this document. The mock is generic and contains no InteropHub URLs or names.
 
@@ -974,7 +975,7 @@ The step-out links in emails go to signed InteropHub pages, not to this endpoint
 
 ### 11.5 `GET /api/guide/{documentKey}/review-rounds`
 
-Scope: `comments` or `topics:read`. Requires `isAuthor` (`403 forbidden` otherwise). Every round of the guide, newest first, with rosters. For the topic team and their agents; the guide does not call it.
+Scope: `comments` or `topics:read`. Requires `isAuthor` (`403 forbidden` otherwise). Every round of the guide, newest first, with rosters. For the topic team and their agents. The guide calls it only for a signed-in member of the topic team who is not on the active round's roster (so 11.2 returns no review), to find the active round's `roundId` and list its questions (12.3) read-only. It does not call it for other readers, nor when `features` leaves out `review-rounds`.
 
 ```json
 {
