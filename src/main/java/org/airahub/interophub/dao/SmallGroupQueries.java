@@ -2,10 +2,16 @@ package org.airahub.interophub.dao;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import org.json.JSONException;
+import org.json.JSONObject;
 import org.airahub.interophub.config.HibernateUtil;
 import org.airahub.interophub.model.EsCommunicationBundle;
+import org.airahub.interophub.model.EsGuideBuild;
+import org.airahub.interophub.model.EsGuideDocument;
 import org.airahub.interophub.model.EsTopicMeeting;
 
 /**
@@ -77,6 +83,78 @@ public final class SmallGroupQueries {
                     .setParameter("end", end)
                     .uniqueResult();
             return count != null && count > 0;
+        }
+    }
+
+    /** The Topic Reference type a Small Group's own guide is written in (topic-reference-kit v0.31.0). */
+    public static final String SMALL_GROUP_REFERENCE_TYPE = "small-group";
+
+    /**
+     * A guide document a Small Group can link to. {@code smallGroupType} is true
+     * when the guide's newest build says it is a Small Group Topic Reference.
+     */
+    public record GuideChoice(Long guideDocumentId, String documentKey, String title, Long topicId,
+            boolean smallGroupType) {
+    }
+
+    /** The active guide documents on these topics, Small Group guides first, then by title. */
+    public static List<GuideChoice> guidesForTopics(Collection<Long> topicIds) {
+        if (topicIds == null || topicIds.isEmpty()) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            List<EsGuideDocument> documents = session.createQuery(
+                    "from EsGuideDocument d where d.esTopicId in :topicIds and d.active = true order by d.title",
+                    EsGuideDocument.class)
+                    .setParameter("topicIds", topicIds)
+                    .getResultList();
+            List<GuideChoice> choices = new ArrayList<>();
+            for (EsGuideDocument document : documents) {
+                choices.add(choice(session, document));
+            }
+            choices.sort((a, b) -> Boolean.compare(b.smallGroupType(), a.smallGroupType()));
+            return choices;
+        }
+    }
+
+    /** One guide document, active or not, or empty when there is none with this id. */
+    public static Optional<GuideChoice> guide(Long guideDocumentId) {
+        if (guideDocumentId == null) {
+            return Optional.empty();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            EsGuideDocument document = session.get(EsGuideDocument.class, guideDocumentId);
+            return document == null ? Optional.empty() : Optional.of(choice(session, document));
+        }
+    }
+
+    private static GuideChoice choice(org.hibernate.Session session, EsGuideDocument document) {
+        return new GuideChoice(document.getGuideDocumentId(), document.getDocumentKey(), document.getTitle(),
+                document.getEsTopicId(), SMALL_GROUP_REFERENCE_TYPE.equals(referenceType(session, document)));
+    }
+
+    /** {@code document.referenceType} from the guide's newest readable build manifest, or null. */
+    static String referenceType(org.hibernate.Session session, EsGuideDocument document) {
+        List<EsGuideBuild> builds = session.createQuery(
+                "from EsGuideBuild b where b.guideDocumentId = :id and b.manifestJson is not null"
+                        + " order by b.receivedAt desc, b.guideBuildId desc",
+                EsGuideBuild.class)
+                .setParameter("id", document.getGuideDocumentId())
+                .setMaxResults(1)
+                .getResultList();
+        return builds.isEmpty() ? null : referenceType(builds.get(0).getManifestJson());
+    }
+
+    static String referenceType(String manifestJson) {
+        if (manifestJson == null || manifestJson.isBlank()) {
+            return null;
+        }
+        try {
+            JSONObject documentPart = new JSONObject(manifestJson).optJSONObject("document");
+            String type = documentPart == null ? null : documentPart.optString("referenceType", null);
+            return type == null || type.isBlank() ? null : type.trim();
+        } catch (JSONException ex) {
+            return null;
         }
     }
 }

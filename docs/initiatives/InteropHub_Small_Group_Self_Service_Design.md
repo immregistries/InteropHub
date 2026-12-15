@@ -1,6 +1,6 @@
 # Small Group Self-Service: Design Addendum
 
-**Status:** Approved without changes at the 14 December 2026 afternoon meeting. The email template work (piece 0) is under way: wave 1 is built. The rest isn't built yet. Work goes ahead one Dandelion action at a time, in the order in Section 12.
+**Status:** Approved without changes at the 14 December 2026 afternoon meeting. The email template work (piece 0) is under way: wave 1 is built. Piece 1, the Small Group Topic Reference type, is built (15 December 2026). The rest isn't built yet. Work goes ahead one Dandelion action at a time, in the order in Section 12.
 **Adds to:** `InteropHub_Initiatives_Design.md` (Phases 1–3 built; Phase 4 not built), `../topic-reference-review-rounds-design.md` (released in 0.13.0) and `../tasks/topic-reference-private-hosting.md`.
 **Sources:** the 3 December 2026 meeting with Melissa, Sabrina and Nick, and Nathan's follow-up decisions on 14 December 2026 (Dandelion action 798807).
 **Pilots:** the Pfizer Risk-Based Forecasting proof of concept (primary topic #141) and the Indiana School Immunization Interoperability Project (primary topic #77). Indiana goes first: its first Small Group meets for the first time on Tuesday, 12 January 2027 (the full schedule is in Section 13). Risk-Based Forecasting follows; its dates aren't set yet.
@@ -403,7 +403,7 @@ Approved 14 December 2026. The work is done in this order, as one open Dandelion
 |---|---|---|---|
 | 0 | **Email template and strategy** (separate task, Section 11): template, multipart `EmailService`, strategy note. Started 14 December 2026; design approved and wave 1 built (`InteropHub_Email_Template_Design.md`). | — | 2–3 days |
 | 0a | ~~**Set up `meetings@immregistries.org`**~~ On hold (15 December 2026): the pilots use `informatics-noreply@` (Section 7.6) | — | — |
-| 1 | **Small Group Topic Reference type**: template, sections, marker, kickoff question set (`content-publishing-templates` release), guide link on the Small Group | — | 1–2 days |
+| 1 | **Small Group Topic Reference type**: template, sections, marker, kickoff question set (`content-publishing-templates` release), guide link on the Small Group. **Done 15 December 2026:** the `small-group` type in templates v0.31.0 (now `topic-reference-kit`), and `es_small_group.guide_document_id` with a Topic Reference picker and link on the Small Group page | — | 1–2 days |
 | 2 | **Group-only guide access**: `audience` on the guide document, checks on serving and comments | 1 | 1 day |
 | 3 | **Participation levels**: `participation_level`, the Level column, copying levels into new groups | — | 0.5–1 day |
 | 4 | **Participation page, step 1 and invitations**: tokens, confirm-click, share link, Take part on the topic, follower banner and action item, roster effects, Group registration close date | 3 | 3–4 days |
@@ -481,3 +481,4 @@ Follows Indiana. No dates yet.
 | 2026-12-15 | Indiana is the first pilot. Its meetings are 12 and 19 January, 2–3 February (the intensive) and 9 February 2027 (Section 13.1). Group members are to be confirmed a week before the first meeting. Group registration closes at the end of the first week, and the Small Group finishes after the last meeting. Risk-Based Forecasting follows, with no dates yet. |
 | 2026-12-15 | Invites come from `informatics-noreply@immregistries.org`, the current sender. `meetings@immregistries.org` is on hold. InteropHub doesn't read replies; any that come in can be seen on that account. |
 | 2026-12-15 | The order of work is run one Dandelion action at a time. Each action updates this plan and proposes the next. |
+| 2026-12-15 | Piece 1 built. The `small-group` type (templates v0.31.0) may be public or private: keeping a group's guide to the group is the InteropHub `audience` setting (piece 2), not a rule of the type. Its sections are SG-1 About This Work Group to SG-8 Closeout and Handoff, plus the appendix SG-9 Resources. The group's scope uses the front-section Scope that every Topic Reference has, rather than a section of its own. The type marker is the existing `referenceType` in `guide.json` and the build manifest. A Small Group links to a guide on its own topic; until piece 2, that link follows today's topic-level access. |

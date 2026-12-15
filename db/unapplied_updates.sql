@@ -34,3 +34,13 @@ SET gd.es_topic_id = to_topic.es_topic_id,
     gd.updated_at = CURRENT_TIMESTAMP(6)
 WHERE gd.document_key = 'ivc-practices'
   AND from_topic.topic_code = 'Vaccine-Coding';
+
+-- Small Group Topic Reference (docs/initiatives/InteropHub_Small_Group_Self_Service_Design.md,
+-- Sections 3.2 and 3.5; piece 1). A Small Group links to the guide document
+-- written for it, usually one of the Small Group type (topic-reference-kit
+-- v0.31.0, referenceType "small-group"). The guide is on the group's own
+-- topic. charter_url stays for groups that keep their charter elsewhere.
+ALTER TABLE es_small_group
+  ADD COLUMN guide_document_id BIGINT NULL AFTER charter_url,
+  ADD CONSTRAINT fk_es_small_group_guide_document
+    FOREIGN KEY (guide_document_id) REFERENCES es_guide_document (guide_document_id);

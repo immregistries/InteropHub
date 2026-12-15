@@ -58,6 +58,7 @@
     var topic = form.querySelector('[data-topic-select]');
     var filter = function () {
       filterSeries(form);
+      filterGuides(form);
     };
     if (topic) {
       topic.addEventListener('change', filter);
@@ -135,6 +136,30 @@
       });
     });
   });
+
+  // The guide choices of the topic chosen in the same form (Small Group details).
+  function filterGuides(form) {
+    var topic = form.querySelector('[data-topic-select]');
+    var guide = form.querySelector('[data-guide-select]');
+    if (!topic || !guide) {
+      return;
+    }
+    var keep = false;
+    Array.prototype.forEach.call(guide.options, function (option) {
+      if (!option.value) {
+        return;
+      }
+      var match = option.getAttribute('data-topic-id') === topic.value;
+      option.hidden = !match;
+      option.disabled = !match;
+      if (match && option.value === guide.value) {
+        keep = true;
+      }
+    });
+    if (!keep) {
+      guide.value = '';
+    }
+  }
 
   function filterSeries(form) {
     var topic = form.querySelector('[data-topic-select]');

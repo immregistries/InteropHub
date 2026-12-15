@@ -82,6 +82,9 @@ public class EsSmallGroup {
     @Column(name = "charter_url", length = 2048)
     private String charterUrl;
 
+    @Column(name = "guide_document_id")
+    private Long guideDocumentId;
+
     @Column(name = "created_by_user_id")
     private Long createdByUserId;
 
@@ -210,6 +213,14 @@ public class EsSmallGroup {
 
     public void setCharterUrl(String charterUrl) {
         this.charterUrl = charterUrl;
+    }
+
+    public Long getGuideDocumentId() {
+        return guideDocumentId;
+    }
+
+    public void setGuideDocumentId(Long guideDocumentId) {
+        this.guideDocumentId = guideDocumentId;
     }
 
     public Long getCreatedByUserId() {

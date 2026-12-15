@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.airahub.interophub.dao.SmallGroupQueries;
 import org.airahub.interophub.model.EsChecklist;
 import org.airahub.interophub.model.EsChecklistItem;
 import org.airahub.interophub.model.EsInitiative;
@@ -73,7 +74,9 @@ final class SmallGroupPageRenderer {
     }
 
     static void page(PrintWriter out, String contextPath, String base, EsInitiative initiative, EsSmallGroup group,
-            EsTopic topic, List<EsTopic> topics, List<EsTopicMeeting> seriesChoices, List<ParticipantRow> participants,
+            EsTopic topic, List<EsTopic> topics, List<EsTopicMeeting> seriesChoices,
+            List<SmallGroupQueries.GuideChoice> guideChoices, SmallGroupQueries.GuideChoice linkedGuide,
+            List<ParticipantRow> participants,
             Map<Long, User> users, Map<Long, String> organizationNames, Set<Long> registeredIds, Set<Long> followingIds,
             PeopleToBringIn.Page bringIn, String bringFilter, String registrationUrl, List<EsSmallGroup> earlierGroups,
             boolean canEdit, ChecklistDueDates.Anchors anchors, EsChecklist checklist,
@@ -82,7 +85,7 @@ final class SmallGroupPageRenderer {
             List<EsInitiativeTimelineEntry> groupTimeline, User viewer, ChecklistHints.Facts facts,
             boolean upgradeAvailable, int availableVersion, boolean showRemoved, boolean hideDone, boolean templateAdmin,
             FormInput input) {
-        header(out, contextPath, base, group, topic, topics, seriesChoices, canEdit, input);
+        header(out, contextPath, base, group, topic, topics, seriesChoices, guideChoices, linkedGuide, canEdit, input);
         participants(out, contextPath, base, initiative, participants, users, organizationNames, registeredIds,
                 followingIds, registrationUrl, earlierGroups, canEdit, input);
         bringIn(out, base, initiative, bringIn, bringFilter, canEdit);
@@ -104,7 +107,8 @@ final class SmallGroupPageRenderer {
     }
 
     private static void header(PrintWriter out, String contextPath, String base, EsSmallGroup group, EsTopic topic,
-            List<EsTopic> topics, List<EsTopicMeeting> seriesChoices, boolean canEdit, FormInput input) {
+            List<EsTopic> topics, List<EsTopicMeeting> seriesChoices, List<SmallGroupQueries.GuideChoice> guideChoices,
+            SmallGroupQueries.GuideChoice linkedGuide, boolean canEdit, FormInput input) {
         EsTopicMeeting series = selected(seriesChoices, group.getEsTopicMeetingId());
         out.println("      <div class=\"aira-page-header\"><div>");
         out.println("        <h1 class=\"aira-page-title\">" + InitiativeHtml.esc(group.getSmallGroupName()) + "</h1>");
@@ -120,6 +124,10 @@ final class SmallGroupPageRenderer {
         }
         out.println("        </p>");
         out.println("        <p>" + InitiativeHtml.esc(summaryLine(group)));
+        if (linkedGuide != null) {
+            out.println("          · Topic Reference: <a href=\"" + InitiativeHtml.esc(guideHref(contextPath, linkedGuide))
+                    + "\">" + InitiativeHtml.esc(linkedGuide.title()) + "</a>");
+        }
         if (group.getCharterUrl() != null && !group.getCharterUrl().isBlank()) {
             out.println("          · <a href=\"" + InitiativeHtml.esc(group.getCharterUrl()) + "\">Charter</a>");
         }
@@ -139,13 +147,13 @@ final class SmallGroupPageRenderer {
         }
         out.println("      </div>");
         if (canEdit) {
-            detailsDialog(out, base, group, topics, seriesChoices, input);
+            detailsDialog(out, base, group, topics, seriesChoices, guideChoices, input);
             statusDialog(out, group, input);
         }
     }
 
     private static void detailsDialog(PrintWriter out, String base, EsSmallGroup group, List<EsTopic> topics,
-            List<EsTopicMeeting> seriesChoices, FormInput input) {
+            List<EsTopicMeeting> seriesChoices, List<SmallGroupQueries.GuideChoice> guideChoices, FormInput input) {
         String id = "edit-details";
         InitiativePageRenderer.dialogStart(out, id, "Edit details", input);
         out.println("        <h3 class=\"aira-dialog__title\" id=\"" + id + "-title\">Edit details</h3>");
@@ -162,6 +170,8 @@ final class SmallGroupPageRenderer {
                 "groupWorkingDay", "workingDayDate", "Working day", input.value("save-small-group", "workingDayDate", iso(group.getWorkingDayDate())),
                 "groupCloseout", "closeoutDate", "Closeout", input.value("save-small-group", "closeoutDate", iso(group.getCloseoutDate())));
         areas(out, "save-small-group", group.getPrimaryProductAreas(), input);
+        guideSelect(out, "groupGuideId", guideChoices, input.value("save-small-group", "guideDocumentId",
+                group.getGuideDocumentId() == null ? "" : String.valueOf(group.getGuideDocumentId())));
         textField(out, "groupCharter", "charterUrl", "Charter URL", input.value("save-small-group", "charterUrl", group.getCharterUrl()), 2048, false);
         areaField(out, "groupBreak", "breakNote", "Break", input.value("save-small-group", "breakNote", group.getBreakNote()));
         areaField(out, "groupDescription", "description", "Description", input.value("save-small-group", "description", group.getDescription()));
@@ -469,6 +479,28 @@ final class SmallGroupPageRenderer {
                     + "</option>");
         }
         out.println("            </select></div>");
+    }
+
+    private static void guideSelect(PrintWriter out, String id, List<SmallGroupQueries.GuideChoice> guideChoices,
+            String selected) {
+        out.println("          <div class=\"aira-field\"><label for=\"" + id + "\">Topic Reference</label>");
+        out.println("            <select class=\"aira-select\" id=\"" + id + "\" name=\"guideDocumentId\" data-guide-select"
+                + " aria-describedby=\"" + id + "-hint\">");
+        out.println("              <option value=\"\">None</option>");
+        for (SmallGroupQueries.GuideChoice guide : guideChoices) {
+            String mark = String.valueOf(guide.guideDocumentId()).equals(selected) ? " selected" : "";
+            String label = guide.title() + (guide.smallGroupType() ? " (Small Group Topic Reference)" : "");
+            out.println("              <option value=\"" + guide.guideDocumentId() + "\" data-topic-id=\""
+                    + guide.topicId() + "\"" + mark + ">" + InitiativeHtml.esc(label) + "</option>");
+        }
+        out.println("            </select>");
+        out.println("            <p class=\"aira-field-help\" id=\"" + id + "-hint\">The group's own Topic Reference, registered on its topic."
+                + " Write it from the Small Group type (<code>--reference-type small-group</code>).</p></div>");
+    }
+
+    static String guideHref(String contextPath, SmallGroupQueries.GuideChoice guide) {
+        return contextPath + "/guide/open?doc=" + java.net.URLEncoder.encode(guide.documentKey(),
+                java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static void statusSelect(PrintWriter out, String id, String selected) {

@@ -1316,6 +1316,8 @@ public class EsInitiativeServlet extends HttpServlet {
         EsTopic topic = initiatives.findTopic(group.getEsTopicId()).orElse(null);
         List<EsTopic> topics = topicChoices(initiative, group.getEsTopicId());
         List<EsTopicMeeting> series = seriesChoices(topics);
+        List<SmallGroupQueries.GuideChoice> guides = guideChoices(topics);
+        SmallGroupQueries.GuideChoice linkedGuide = smallGroups.guide(group).orElse(null);
         List<EsSmallGroupParticipant> rows = smallGroups.participants(group.getEsSmallGroupId());
         Map<Long, EsInitiativeMember> members = new HashMap<>();
         for (EsInitiativeMember member : initiatives.members(initiative.getEsInitiativeId())) {
@@ -1384,7 +1386,7 @@ public class EsInitiativeServlet extends HttpServlet {
         PeopleToBringIn.Page bringIn = smallGroups.bringIn(initiative, group, param(request, "bringIn"), bringPage);
         page(request, response, group.getSmallGroupName() + " - InteropHub", initiative, "small-groups", input,
                 out -> SmallGroupPageRenderer.page(out, request.getContextPath(), base, initiative, group, topic, topics,
-                        series, participants, memberUsers(new ArrayList<>(members.values())), organizationNames,
+                        series, guides, linkedGuide, participants, memberUsers(new ArrayList<>(members.values())), organizationNames,
                         smallGroups.registeredParticipantIds(group, activeRows),
                         smallGroups.followingParticipantIds(group, participantMembers), bringIn,
                         param(request, "bringIn"), registrationUrl, earlier,
@@ -1441,7 +1443,7 @@ public class EsInitiativeServlet extends HttpServlet {
                         longParam(request, "seriesId"), param(request, "description"),
                         dateParam(request, "cycleStartDate"), dateParam(request, "workingDayDate"),
                         dateParam(request, "closeoutDate"), param(request, "breakNote"), productAreas(request),
-                        param(request, "charterUrl"));
+                        param(request, "charterUrl"), longParam(request, "guideDocumentId"));
                 yield null;
             }
             case "group-status" -> {
@@ -1659,6 +1661,14 @@ public class EsInitiativeServlet extends HttpServlet {
             }
         }
         initiatives.findTopic(topicId).ifPresent(topics::add);
+    }
+
+    private List<SmallGroupQueries.GuideChoice> guideChoices(List<EsTopic> topics) {
+        List<Long> topicIds = new ArrayList<>();
+        for (EsTopic topic : topics) {
+            topicIds.add(topic.getEsTopicId());
+        }
+        return SmallGroupQueries.guidesForTopics(topicIds);
     }
 
     private List<EsTopicMeeting> seriesChoices(List<EsTopic> topics) {

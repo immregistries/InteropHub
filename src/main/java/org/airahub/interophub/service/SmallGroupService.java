@@ -110,6 +110,32 @@ public class SmallGroupService {
         return groupDao.findInInitiative(initiative.getEsInitiativeId(), smallGroupId);
     }
 
+    /** The guide a Small Group links to, if it has one and it still exists. */
+    public Optional<SmallGroupQueries.GuideChoice> guide(EsSmallGroup group) {
+        return group == null ? Optional.empty() : SmallGroupQueries.guide(group.getGuideDocumentId());
+    }
+
+    /**
+     * The guide chosen for a Small Group: an active guide document on the
+     * group's topic, or null for none.
+     */
+    private SmallGroupQueries.GuideChoice resolveGuide(Long topicId, Long guideDocumentId) {
+        if (guideDocumentId == null) {
+            return null;
+        }
+        SmallGroupQueries.GuideChoice guide = SmallGroupQueries.guide(guideDocumentId)
+                .orElseThrow(() -> new IllegalArgumentException("That Topic Reference was not found."));
+        if (!guide.topicId().equals(topicId)) {
+            throw new IllegalArgumentException(
+                    "The Topic Reference must be on the Small Group's topic. Choose one of that topic's guides, or none.");
+        }
+        return guide;
+    }
+
+    private static String guideLabel(Long guideDocumentId) {
+        return SmallGroupQueries.guide(guideDocumentId).map(SmallGroupQueries.GuideChoice::title).orElse(null);
+    }
+
     public List<EsTopicMeeting> seriesForTopic(Long topicId) {
         return SmallGroupQueries.seriesForTopic(topicId);
     }
@@ -149,9 +175,10 @@ public class SmallGroupService {
 
     public void updateDetails(User actor, EsInitiative initiative, EsSmallGroup group, String name, Long topicId,
             Long seriesId, String description, LocalDate cycleStart, LocalDate workingDay, LocalDate closeout,
-            String breakNote, List<String> productAreas, String charterUrl) {
+            String breakNote, List<String> productAreas, String charterUrl, Long guideDocumentId) {
         EsSmallGroup current = requireGroup(initiative, group);
         EsTopic topic = requireTopic(topicId);
+        SmallGroupQueries.GuideChoice guide = resolveGuide(topic.getEsTopicId(), guideDocumentId);
         EsTopicMeeting series = resolveSeries(topic.getEsTopicId(), seriesId);
         LocalDate[] dates = dates(cycleStart, workingDay, closeout);
         String nextName = requireText(name, "Name", 200);
@@ -169,6 +196,8 @@ public class SmallGroupService {
         recordField(initiative, current, actor, "Break", current.getBreakNote(), nextBreak);
         recordField(initiative, current, actor, "Product areas", current.getPrimaryProductAreas(), nextAreas);
         recordField(initiative, current, actor, "Charter", current.getCharterUrl(), nextCharter);
+        recordField(initiative, current, actor, "Topic Reference", guideLabel(current.getGuideDocumentId()),
+                guide == null ? null : guide.title());
         recordField(initiative, current, actor, "Description", current.getDescription(), nextDescription);
         current.setSmallGroupName(nextName);
         current.setEsTopicId(topic.getEsTopicId());
@@ -180,6 +209,7 @@ public class SmallGroupService {
         current.setBreakNote(nextBreak);
         current.setPrimaryProductAreas(nextAreas);
         current.setCharterUrl(nextCharter);
+        current.setGuideDocumentId(guide == null ? null : guide.guideDocumentId());
         groupDao.save(current);
     }
 
