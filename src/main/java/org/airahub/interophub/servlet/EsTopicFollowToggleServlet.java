@@ -16,6 +16,7 @@ import org.airahub.interophub.model.EsSubscription;
 import org.airahub.interophub.model.EsTopicMeetingMember;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.InitiativeUnfollowService;
 import org.airahub.interophub.service.EsInterestService;
 import org.airahub.interophub.service.TopicSpaceAccessService;
 
@@ -77,6 +78,19 @@ public class EsTopicFollowToggleServlet extends HttpServlet {
         String emailNormalized = currentUser.getEmailNormalized();
         Long userId = currentUser.getUserId();
 
+        // Initiatives design, following rule 3: unfollowing a primary topic leaves the initiative, so ask first.
+        InitiativeUnfollowService leaving = new InitiativeUnfollowService();
+        List<InitiativeUnfollowService.Membership> joined = follow ? List.of()
+                : leaving.joinedThroughPrimaryTopic(currentUser, topicId);
+        if (!joined.isEmpty() && !"1".equals(request.getParameter("confirmLeave"))) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            try (PrintWriter out = response.getWriter()) {
+                out.print("{\"ok\":false,\"confirm\":true,\"message\":\""
+                        + escapeJson(InitiativeUnfollowService.question(joined)) + "\"}");
+            }
+            return;
+        }
+
         try {
             if (follow) {
                 EsSubscription subscription = new EsSubscription();
@@ -108,6 +122,7 @@ public class EsTopicFollowToggleServlet extends HttpServlet {
                     member.setApprovedByUserId(null);
                     topicMeetingMemberDao.saveOrUpdate(member);
                 }
+                leaving.leave(currentUser, joined);
             }
 
             try (PrintWriter out = response.getWriter()) {

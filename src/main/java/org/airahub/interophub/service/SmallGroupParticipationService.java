@@ -196,7 +196,8 @@ public class SmallGroupParticipationService {
         if (!view.accepting()) {
             throw new IllegalArgumentException("This work group isn't taking answers.");
         }
-        if (answer == null || !SmallGroupParticipationRules.CHOICES.contains(answer)) {
+        if (answer == null || (!SmallGroupParticipationRules.CHOICES.contains(answer)
+                && !SmallGroupParticipationRules.EXITS.contains(answer))) {
             throw new IllegalArgumentException("Choose what you'd like to do.");
         }
         EsSmallGroup group = view.group();
@@ -258,6 +259,11 @@ public class SmallGroupParticipationService {
                     first(actor.getFirstName(), visitor.firstName()), first(actor.getLastName(), visitor.lastName()),
                     first(visitor.organization(), actor.getOrganization()));
         }
+        if (answer == Answer.STOPPED_FOLLOWING) {
+            unfollowGroupTopic(group, actor.getUserId(), visitor.emailNormalized());
+        } else if (answer == Answer.OPTED_OUT) {
+            new EmailOptOutService().unsubscribeAll(visitor.emailNormalized());
+        }
         Answer previous = SmallGroupParticipationRules.current(
                 person.invitation == null ? null : person.invitation.getAnswer(), person.level());
         EsSmallGroupInvitation invitation = person.invitation == null ? newInvitation(group, visitor, source)
@@ -279,6 +285,16 @@ public class SmallGroupParticipationService {
             record(initiative, group, actor, SmallGroupParticipationRules.timelineText(name, previous, answer));
         }
         return new Result(SmallGroupParticipationRules.notice(answer), invitation.getEsSmallGroupInvitationId());
+    }
+
+    /** The existing unfollow: the follow is kept as Unsubscribed, as the topic page's toggle does. */
+    private void unfollowGroupTopic(EsSmallGroup group, Long userId, String emailNormalized) {
+        org.airahub.interophub.dao.EsSubscriptionDao subscriptions = new org.airahub.interophub.dao.EsSubscriptionDao();
+        subscriptions.findByUserOrEmailAndTopic(userId, emailNormalized, group.getEsTopicId()).ifPresent(follow -> {
+            follow.setStatus(org.airahub.interophub.model.EsSubscription.SubscriptionStatus.UNSUBSCRIBED);
+            follow.setUnsubscribedAt(LocalDateTime.now());
+            subscriptions.saveOrUpdate(follow);
+        });
     }
 
     /**

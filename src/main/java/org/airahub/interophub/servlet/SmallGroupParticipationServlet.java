@@ -45,6 +45,8 @@ public class SmallGroupParticipationServlet extends HttpServlet {
 
     private final AuthFlowService authFlowService = new AuthFlowService();
     private final SmallGroupParticipationService participation = new SmallGroupParticipationService();
+    private final org.airahub.interophub.service.PublicUrlService publicUrls =
+            new org.airahub.interophub.service.PublicUrlService();
 
     /** The participation page's path for a Small Group. */
     public static String href(String contextPath, Long smallGroupId) {
@@ -114,7 +116,7 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         }
         try {
             SmallGroupParticipationService.Result result = participation.answer(who.signedIn(), visitor, groupId,
-                    SmallGroupParticipationRules.parseChoice(request.getParameter("answer")), who.source());
+                    SmallGroupParticipationRules.parseAnswer(request.getParameter("answer")), who.source());
             if (who.signedIn() == null) {
                 request.getSession(true).setAttribute(SESSION_PREFIX + groupId, result.invitationId());
             }
@@ -274,6 +276,9 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             if (view.accepting()) {
                 stepOne(out, request, contextPath, csrf, who, view, selected,
                         preselect != null && preselect != view.current(), zone);
+                if (view.visitor() != null) {
+                    otherChoices(out, contextPath, csrf, who, view);
+                }
                 if (view.level() != null && who.signedIn() == null && view.visitor() != null) {
                     out.println("      <section class=\"aira-section-card\" id=\"sign-in\" aria-labelledby=\"sign-in-title\">");
                     out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
@@ -299,10 +304,60 @@ public class SmallGroupParticipationServlet extends HttpServlet {
                 out.println("      <div class=\"aira-alert aira-alert--info\" role=\"status\"><p>This work group has"
                         + " finished and isn't taking new members.</p></div>");
             }
+            share(out, view);
             out.println("    </div>");
+            out.println("    <script src=\"" + contextPath + "/js/initiative-dialogs.js?v=4\"></script>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
+    }
+
+    /** Section 4.1: stop following the group topic, or opt out of all email. Both end any participation. */
+    private void otherChoices(PrintWriter out, String contextPath, String csrf, Who who, View view) {
+        Long groupId = view.group().getEsSmallGroupId();
+        String topicName = view.topic() == null ? "the work group's topic" : view.topic().getTopicName();
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"other-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"other-title\">Other choices</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack\">");
+        out.println("          <p class=\"aira-meta\">Either one also takes you out of this work group if you're in"
+                + " it. Your answer can still be changed here later.</p>");
+        out.println("          <div class=\"aira-cluster\">");
+        exitForm(out, contextPath, csrf, groupId, who.token(), Answer.STOPPED_FOLLOWING,
+                "Stop following " + topicName);
+        exitForm(out, contextPath, csrf, groupId, who.token(), Answer.OPTED_OUT, "Opt out of all InteropHub emails");
+        out.println("          </div>");
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    private void exitForm(PrintWriter out, String contextPath, String csrf, Long groupId, String token, Answer answer,
+            String label) {
+        out.println("            <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId, token)) + "\">");
+        out.println("              <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+        out.println("              <input type=\"hidden\" name=\"answer\" value=\"" + answer.name() + "\">");
+        out.println("              <button type=\"submit\" class=\"aira-button aira-button--tertiary\">" + esc(label)
+                + "</button>");
+        out.println("            </form>");
+    }
+
+    /** Section 4.1: the share link, without anyone's token. */
+    private void share(PrintWriter out, View view) {
+        if (!view.accepting()) {
+            return;
+        }
+        String link = publicUrls.resolveExternalUrl(PATH + view.group().getEsSmallGroupId());
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"share-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"share-title\">Share this invitation</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
+        out.println("          <p>Know someone who should take part? Send them this link. It asks for their own name"
+                + " and email, so it never answers for you.</p>");
+        out.println("          <p><a class=\"aira-inline-link\" href=\"" + esc(link) + "\">" + esc(link) + "</a> <button"
+                + " class=\"aira-button aira-button--small aira-button--ghost\" type=\"button\" data-copy-value=\""
+                + esc(link) + "\">Copy link</button></p>");
+        out.println("        </div>");
+        out.println("      </section>");
     }
 
     private void signInForm(PrintWriter out, String contextPath, String csrf, Long groupId, String token, String email,

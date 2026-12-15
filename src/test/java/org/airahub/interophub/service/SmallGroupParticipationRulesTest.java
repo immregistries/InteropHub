@@ -140,4 +140,19 @@ class SmallGroupParticipationRulesTest {
         assertTrue(one.matches("[A-Za-z0-9_-]+"));
         assertFalse(one.equals(two));
     }
+
+    @Test
+    void stoppingFollowingOrOptingOutEndsParticipationButKeepsTheRosterStatus() {
+        assertEquals(Answer.OPTED_OUT, SmallGroupParticipationRules.parseAnswer("opted_out"));
+        assertNull(SmallGroupParticipationRules.parseChoice("OPTED_OUT"));
+        for (Answer exit : SmallGroupParticipationRules.EXITS) {
+            Plan plan = SmallGroupParticipationRules.plan(exit, Level.GROUP, MemberStatus.JOINED, false);
+            assertEquals(ParticipantChange.REMOVE, plan.participant());
+            assertNull(plan.memberStatus());
+            assertFalse(plan.followTopic());
+            assertEquals(ParticipantChange.NONE,
+                    SmallGroupParticipationRules.plan(exit, null, MemberStatus.PROSPECT, false).participant());
+            assertNull(SmallGroupParticipationRules.plan(exit, null, MemberStatus.PROSPECT, false).memberStatus());
+        }
+    }
 }

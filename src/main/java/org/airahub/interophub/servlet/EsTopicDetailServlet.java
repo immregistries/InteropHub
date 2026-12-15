@@ -989,17 +989,22 @@ public class EsTopicDetailServlet extends HttpServlet {
                                 out.println("        }");
 
                                 out.println("        if (followButton) {");
-                                out.println("          followButton.addEventListener('click', function() {");
-                                out.println("            var isFollowed = followButton.getAttribute('data-followed') === '1';");
+                                out.println("          function sendFollow(isFollowed, confirmLeave) {");
                                 out.println("            var params = new URLSearchParams();");
                                 out.println("            params.set('topicId', String(topicId));");
                                 out.println("            params.set('action', isFollowed ? 'unfollow' : 'follow');");
+                                out.println("            if (confirmLeave) { params.set('confirmLeave', '1'); }");
                                 out.println("            followButton.disabled = true;");
                                 out.println("            fetch('" + contextPath + "/es/topics/follow-toggle', {");
                                 out.println("              method: 'POST',");
                                 out.println("              headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },");
                                 out.println("              body: params.toString()");
                                 out.println("            }).then(function(res) { return res.json(); }).then(function(json) {");
+                                out.println("              if (json && json.confirm) {");
+                                out.println("                followButton.disabled = false;");
+                                out.println("                if (window.confirm(json.message)) { sendFollow(isFollowed, true); }");
+                                out.println("                return;");
+                                out.println("              }");
                                 out.println("              if (!json || !json.ok) {");
                                 out.println("                window.alert((json && json.error) ? json.error : 'Unable to update follow status.');");
                                 out.println("                return;");
@@ -1010,6 +1015,9 @@ public class EsTopicDetailServlet extends HttpServlet {
                                 out.println("            }).finally(function() {");
                                 out.println("              followButton.disabled = false;");
                                 out.println("            });");
+                                out.println("          }");
+                                out.println("          followButton.addEventListener('click', function() {");
+                                out.println("            sendFollow(followButton.getAttribute('data-followed') === '1', false);");
                                 out.println("          });");
                                 out.println("        }");
 

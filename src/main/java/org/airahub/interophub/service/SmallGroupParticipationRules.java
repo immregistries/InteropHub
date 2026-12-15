@@ -18,6 +18,9 @@ public final class SmallGroupParticipationRules {
     public static final List<Answer> CHOICES = List.of(Answer.GROUP, Answer.REVIEWER, Answer.FOLLOWING,
             Answer.DECLINED);
 
+    /** The ways out the page also offers (Section 4.1): they end any participation, like Declined. */
+    public static final List<Answer> EXITS = List.of(Answer.STOPPED_FOLLOWING, Answer.OPTED_OUT);
+
     public enum ParticipantChange {
         NONE,
         ADD,
@@ -52,10 +55,20 @@ public final class SmallGroupParticipationRules {
 
     /** An answer from a form: one of the four step 1 choices, or null when blank or unknown. */
     public static Answer parseChoice(String code) {
+        return parse(code, CHOICES);
+    }
+
+    /** A step 1 choice or one of the ways out; null when blank or unknown. */
+    public static Answer parseAnswer(String code) {
+        Answer choice = parse(code, CHOICES);
+        return choice != null ? choice : parse(code, EXITS);
+    }
+
+    private static Answer parse(String code, List<Answer> allowed) {
         if (code == null || code.isBlank()) {
             return null;
         }
-        for (Answer choice : CHOICES) {
+        for (Answer choice : allowed) {
             if (choice.name().equalsIgnoreCase(code.trim())) {
                 return choice;
             }
@@ -99,6 +112,10 @@ public final class SmallGroupParticipationRules {
                     null, false, true, false);
             case DECLINED -> new Plan(currentLevel == null ? ParticipantChange.NONE : ParticipantChange.REMOVE, null,
                     declinedStatus(memberStatus), false, false, false);
+            // Section 8.3: stopping following or opting out leaves the roster status as it is.
+            case STOPPED_FOLLOWING, OPTED_OUT -> new Plan(
+                    currentLevel == null ? ParticipantChange.NONE : ParticipantChange.REMOVE, null, null, false, false,
+                    false);
             default -> throw new IllegalArgumentException("Choose what you'd like to do.");
         };
     }
@@ -151,7 +168,10 @@ public final class SmallGroupParticipationRules {
             case FOLLOWING -> "You're following the work group's topic. Your answer stays open, and you can change it"
                     + " here at any time.";
             case DECLINED -> "Thanks for letting us know. You can change your answer here at any time.";
-            default -> "Your answer is saved.";
+            case STOPPED_FOLLOWING -> "You no longer follow the work group's topic. You can still change your answer"
+                    + " here.";
+            case OPTED_OUT -> "You've opted out of all InteropHub emails you can turn off. You can still change your"
+                    + " answer here.";
         };
     }
 
