@@ -239,6 +239,13 @@ public class SmallGroupService {
 
     /** @return a warning when the person was saved but a topic follow did not */
     public String addParticipant(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, String role) {
+        return addParticipant(actor, initiative, group, memberId, role, EsSmallGroupParticipant.Level.GROUP);
+    }
+
+    /** @return a warning when the person was saved but a topic follow did not */
+    public String addParticipant(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, String role,
+            EsSmallGroupParticipant.Level level) {
+        EsSmallGroupParticipant.Level chosen = SmallGroupParticipantRules.levelOf(level);
         EsSmallGroup current = requireGroup(initiative, group);
         EsInitiativeMember member = requireMember(initiative, memberId);
         EsSmallGroupParticipant existing = participantDao
@@ -253,21 +260,32 @@ public class SmallGroupService {
             participant.setEsInitiativeMemberId(member.getEsInitiativeMemberId());
             participant.setParticipantRole(clean(role, 200));
             participant.setParticipantStatus(EsSmallGroupParticipant.Status.ACTIVE);
+            participant.setParticipationLevel(chosen);
             participant.setCreatedByUserId(actor.getUserId());
             participantDao.save(participant);
         } else {
             existing.setParticipantStatus(EsSmallGroupParticipant.Status.ACTIVE);
             existing.setParticipantRole(clean(role, 200));
+            existing.setParticipationLevel(chosen);
             participantDao.save(existing);
         }
-        comment(actor, initiative, current, "Added " + member.displayName()
-                + (clean(role, 200) == null ? "." : " as " + clean(role, 200) + "."));
+        comment(actor, initiative, current,
+                SmallGroupParticipantRules.addedText(member.displayName(), clean(role, 200), chosen));
         return joinWarnings(warning, followTopic(actor, current, member));
     }
 
     public String addFromSearch(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, Long userId,
             String email, String firstName, String lastName, Long organizationId, String newOrganizationName,
             String newOrganizationType, String newOrganizationWebsite, String role) {
+        return addFromSearch(actor, initiative, group, memberId, userId, email, firstName, lastName, organizationId,
+                newOrganizationName, newOrganizationType, newOrganizationWebsite, role,
+                EsSmallGroupParticipant.Level.GROUP);
+    }
+
+    public String addFromSearch(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, Long userId,
+            String email, String firstName, String lastName, Long organizationId, String newOrganizationName,
+            String newOrganizationType, String newOrganizationWebsite, String role,
+            EsSmallGroupParticipant.Level level) {
         EsSmallGroup current = requireGroup(initiative, group);
         InitiativeService.PersonPlacement placed = initiatives.placePerson(actor, initiative, "participant", memberId,
                 userId, email, firstName, lastName, organizationId, newOrganizationName, newOrganizationType,
@@ -275,7 +293,7 @@ public class SmallGroupService {
                 EsInitiativeMember.MemberSource.SMALL_GROUP,
                 "Added to the " + current.getSmallGroupName() + " small group.");
         return joinWarnings(placed.warning(),
-                addParticipant(actor, initiative, current, placed.member().getEsInitiativeMemberId(), role));
+                addParticipant(actor, initiative, current, placed.member().getEsInitiativeMemberId(), role, level));
     }
 
     public String addNewPerson(User actor, EsInitiative initiative, EsSmallGroup group, String firstName, String lastName,
@@ -326,6 +344,30 @@ public class SmallGroupService {
         participantDao.save(participant);
     }
 
+    /** Changes a participant's level; the change goes on the initiative timeline. */
+    public void updateLevel(User actor, EsInitiative initiative, EsSmallGroup group, Long participantId,
+            EsSmallGroupParticipant.Level level) {
+        EsSmallGroup current = requireGroup(initiative, group);
+        EsSmallGroupParticipant participant = participantDao.findById(participantId)
+                .filter(row -> current.getEsSmallGroupId().equals(row.getEsSmallGroupId()))
+                .orElseThrow(() -> new IllegalArgumentException("That participant was not found."));
+        if (participant.getParticipantStatus() != EsSmallGroupParticipant.Status.ACTIVE) {
+            throw new IllegalArgumentException("That participant has been removed.");
+        }
+        EsSmallGroupParticipant.Level from = SmallGroupParticipantRules.levelOf(participant.getParticipationLevel());
+        EsSmallGroupParticipant.Level to = SmallGroupParticipantRules.levelOf(level);
+        if (from == to) {
+            return;
+        }
+        participant.setParticipationLevel(to);
+        participantDao.save(participant);
+        EsInitiativeMember member = initiatives.members(initiative.getEsInitiativeId()).stream()
+                .filter(row -> participant.getEsInitiativeMemberId().equals(row.getEsInitiativeMemberId()))
+                .findFirst().orElse(null);
+        String name = member == null ? "a participant" : member.displayName();
+        recordField(initiative, current, actor, "Level of " + name, from.getLabel(), to.getLabel());
+    }
+
     public String copyParticipants(User actor, EsInitiative initiative, EsSmallGroup group, Long sourceGroupId) {
         EsSmallGroup current = requireGroup(initiative, group);
         EsSmallGroup source = groupDao.findInInitiative(initiative.getEsInitiativeId(), sourceGroupId)
@@ -341,17 +383,19 @@ public class SmallGroupService {
         }
         List<Long> sourceActive = new ArrayList<>();
         Map<Long, String> roles = new HashMap<>();
+        Map<Long, EsSmallGroupParticipant.Level> levels = new HashMap<>();
         for (EsSmallGroupParticipant participant : participantDao.findBySmallGroupId(source.getEsSmallGroupId())) {
             if (participant.getParticipantStatus() == EsSmallGroupParticipant.Status.ACTIVE) {
                 sourceActive.add(participant.getEsInitiativeMemberId());
                 roles.put(participant.getEsInitiativeMemberId(), participant.getParticipantRole());
+                levels.put(participant.getEsInitiativeMemberId(), participant.getParticipationLevel());
             }
         }
         List<Long> copy = SmallGroupParticipantRules.memberIdsToCopy(active, sourceActive);
         String warning = null;
         for (Long memberId : copy) {
             warning = joinWarnings(warning,
-                    addParticipant(actor, initiative, current, memberId, roles.get(memberId)));
+                    addParticipant(actor, initiative, current, memberId, roles.get(memberId), levels.get(memberId)));
         }
         comment(actor, initiative, current, copy.isEmpty()
                 ? "No new participants to copy from " + source.getSmallGroupName() + "."

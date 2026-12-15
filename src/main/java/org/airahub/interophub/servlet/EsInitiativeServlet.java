@@ -50,6 +50,7 @@ import org.airahub.interophub.service.PeopleSearch;
 import org.airahub.interophub.service.PeopleToBringIn;
 import org.airahub.interophub.service.PublicUrlService;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
+import org.airahub.interophub.service.SmallGroupParticipantRules;
 import org.airahub.interophub.service.SmallGroupService;
 import org.immregistries.aira.web.AiraPage;
 
@@ -785,7 +786,7 @@ public class EsInitiativeServlet extends HttpServlet {
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(request.getContextPath()));
             out.println("    <script src=\"" + InitiativeHtml.esc(request.getContextPath())
-                    + "/js/initiative-dialogs.js?v=3\"></script>");
+                    + "/js/initiative-dialogs.js?v=4\"></script>");
             out.println("    <script src=\"" + InitiativeHtml.esc(request.getContextPath())
                     + "/js/initiative-org-typeahead.js\"></script>");
             out.println("    <script src=\"" + InitiativeHtml.esc(request.getContextPath())
@@ -1455,7 +1456,8 @@ public class EsInitiativeServlet extends HttpServlet {
                     group, longParam(request, "memberId"), longParam(request, "userId"), param(request, "email"),
                     param(request, "firstName"), param(request, "lastName"), longParam(request, "organizationId"),
                     param(request, "newOrganizationName"), param(request, "newOrganizationType"),
-                    param(request, "newOrganizationWebsite"), param(request, "role"));
+                    param(request, "newOrganizationWebsite"), param(request, "role"),
+                    SmallGroupParticipantRules.parseLevel(param(request, "level")));
             case "remove-participant" -> {
                 smallGroups.removeParticipant(user, initiative, group, longParam(request, "participantId"),
                         param(request, "note"));
@@ -1463,6 +1465,11 @@ public class EsInitiativeServlet extends HttpServlet {
             }
             case "update-role" -> {
                 smallGroups.updateRole(user, initiative, group, longParam(request, "participantId"), param(request, "role"));
+                yield null;
+            }
+            case "update-level" -> {
+                smallGroups.updateLevel(user, initiative, group, longParam(request, "participantId"),
+                        SmallGroupParticipantRules.parseLevel(param(request, "level")));
                 yield null;
             }
             case "copy-participants" -> smallGroups.copyParticipants(user, initiative, group,

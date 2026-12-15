@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.EsSubscription;
 
 /**
@@ -21,6 +22,32 @@ public final class SmallGroupParticipantRules {
     }
 
     private SmallGroupParticipantRules() {
+    }
+
+    /** A level from a form: blank means Group. */
+    public static EsSmallGroupParticipant.Level parseLevel(String code) {
+        if (code == null || code.isBlank()) {
+            return EsSmallGroupParticipant.Level.GROUP;
+        }
+        try {
+            return EsSmallGroupParticipant.Level.valueOf(code.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Participation level " + code + " is not recognized.");
+        }
+    }
+
+    /** A participant's level, Group when none is stored. */
+    public static EsSmallGroupParticipant.Level levelOf(EsSmallGroupParticipant.Level level) {
+        return level == null ? EsSmallGroupParticipant.Level.GROUP : level;
+    }
+
+    public static String addedText(String name, String role, EsSmallGroupParticipant.Level level) {
+        String text = "Added " + name;
+        if (levelOf(level) == EsSmallGroupParticipant.Level.REVIEWER) {
+            text = text + " as a Reviewer";
+        }
+        return text + (role == null || role.isBlank() ? "." : (levelOf(level) == EsSmallGroupParticipant.Level.REVIEWER
+                ? " (" + role + ")." : " as " + role + "."));
     }
 
     public static boolean needsJoined(String memberStatus) {

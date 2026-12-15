@@ -35,6 +35,26 @@ public class EsSmallGroupParticipant {
         }
     }
 
+    /** How a person takes part (Small Group design, Section 4.1). */
+    public enum Level {
+        GROUP("Group"),
+        REVIEWER("Reviewer");
+
+        private final String label;
+
+        Level(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public static String labelOf(String code) {
+            return CodedLabel.labelOf(Level.class, code, value -> value.label);
+        }
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "es_small_group_participant_id")
@@ -48,6 +68,10 @@ public class EsSmallGroupParticipant {
 
     @Column(name = "participant_role", length = 200)
     private String participantRole;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "participation_level", nullable = false, length = 16)
+    private Level participationLevel;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "participant_status", nullable = false, length = 32)
@@ -71,6 +95,9 @@ public class EsSmallGroupParticipant {
         updatedAt = now;
         if (participantStatus == null) {
             participantStatus = Status.ACTIVE;
+        }
+        if (participationLevel == null) {
+            participationLevel = Level.GROUP;
         }
     }
 
@@ -109,6 +136,14 @@ public class EsSmallGroupParticipant {
 
     public void setParticipantRole(String participantRole) {
         this.participantRole = participantRole;
+    }
+
+    public Level getParticipationLevel() {
+        return participationLevel;
+    }
+
+    public void setParticipationLevel(Level participationLevel) {
+        this.participationLevel = participationLevel;
     }
 
     public Status getParticipantStatus() {

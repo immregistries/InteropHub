@@ -121,6 +121,14 @@
     });
   });
 
+  document.querySelectorAll('[data-submit-on-change]').forEach(function (field) {
+    field.addEventListener('change', function () {
+      if (field.form) {
+        field.form.submit();
+      }
+    });
+  });
+
   document.querySelectorAll('[data-copy-value]').forEach(function (button) {
     button.addEventListener('click', function () {
       var text = button.getAttribute('data-copy-value');

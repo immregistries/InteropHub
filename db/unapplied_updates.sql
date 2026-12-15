@@ -53,3 +53,11 @@ ALTER TABLE es_small_group
 -- hosted on InteropHub.
 ALTER TABLE es_guide_document
   ADD COLUMN audience VARCHAR(16) NOT NULL DEFAULT 'TOPIC' AFTER hosting;
+
+-- Small Group participation levels (Small Group design, Sections 4.1-4.3;
+-- piece 3). GROUP commits to the cycle's meetings and assignments; REVIEWER
+-- reviews what the group produces without attending. Both are participants,
+-- join the initiative and read a group-only guide. Existing participants
+-- become GROUP through the default.
+ALTER TABLE es_small_group_participant
+  ADD COLUMN participation_level VARCHAR(16) NOT NULL DEFAULT 'GROUP' AFTER participant_role;

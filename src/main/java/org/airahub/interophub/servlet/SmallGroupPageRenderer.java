@@ -204,64 +204,23 @@ final class SmallGroupPageRenderer {
         if (participants.isEmpty()) {
             out.println("        <p class=\"aira-meta\">No participants yet. People are added here directly. They do not need to sign in.</p>");
         } else {
-            out.println("        <div class=\"aira-table-wrap\"><table class=\"aira-table aira-table--compact\"><thead><tr>");
-            out.println("          <th scope=\"col\">Name</th><th scope=\"col\">Organization</th><th scope=\"col\">Email</th>");
-            out.println("          <th scope=\"col\">Role or team</th><th scope=\"col\">Registered</th><th scope=\"col\">Follows topic</th>");
-            if (canEdit) {
-                out.println("          <th scope=\"col\"><span class=\"aira-visually-hidden\">Remove</span></th>");
-            }
-            out.println("        </tr></thead><tbody>");
+            List<ParticipantRow> groupRows = new java.util.ArrayList<>();
+            List<ParticipantRow> reviewerRows = new java.util.ArrayList<>();
             for (ParticipantRow row : participants) {
-                EsInitiativeMember member = row.member();
-                String name = InitiativePageRenderer.personLabel(member, users);
-                Long memberId = member == null ? null : member.getEsInitiativeMemberId();
-                boolean registered = memberId != null && registeredIds != null && registeredIds.contains(memberId);
-                String email = member == null ? "" : member.getEmail();
-                String organization = member == null || organizationNames == null ? ""
-                        : organizationNames.getOrDefault(member.getEsInitiativeOrganizationId(), "");
-                out.println("          <tr><th scope=\"row\" class=\"aira-table__cell--primary\">");
-                if (memberId != null) {
-                    out.println("            <a href=\"" + InitiativeHtml.esc(peopleUrl + memberId) + "\">"
-                            + InitiativeHtml.esc(name) + "</a>");
+                if (SmallGroupParticipantRules.levelOf(row.participant().getParticipationLevel())
+                        == EsSmallGroupParticipant.Level.REVIEWER) {
+                    reviewerRows.add(row);
                 } else {
-                    out.println("            " + InitiativeHtml.esc(name));
+                    groupRows.add(row);
                 }
-                out.println("          </th>");
-                out.println("            <td>" + InitiativeHtml.esc(organization) + "</td>");
-                out.println("            <td>" + InitiativeHtml.esc(email) + "</td><td>");
-                String role = row.participant().getParticipantRole();
-                if (canEdit) {
-                    out.println("              <form method=\"post\" action=\"" + InitiativeHtml.esc(base) + "\" data-inline-role>");
-                    out.println("                <input type=\"hidden\" name=\"action\" value=\"update-role\" />");
-                    out.println("                <input type=\"hidden\" name=\"participantId\" value=\""
-                            + row.participant().getEsSmallGroupParticipantId() + "\" />");
-                    out.println("                <button class=\"initiative-checklist-text\" type=\"button\" data-inline-display>"
-                            + InitiativeHtml.esc(role == null || role.isBlank() ? "Add role" : role) + "</button>");
-                    out.println("                <input class=\"aira-input\" name=\"role\" type=\"text\" maxlength=\"200\" hidden value=\""
-                            + InitiativeHtml.esc(role) + "\" />");
-                    out.println("              </form>");
-                } else {
-                    out.println("              " + InitiativeHtml.esc(role));
-                }
-                out.println("            </td>");
-                out.println("            <td>" + (registered ? "✓" : "—"));
-                if (!registered && canEdit && registrationUrl != null) {
-                    out.println("              <button class=\"aira-button aira-button--link\" type=\"button\" data-copy-value=\""
-                            + attr(SmallGroupSeriesComparison.copyText(name, registrationUrl))
-                            + "\">Copy link</button>");
-                }
-                out.println("            </td>");
-                boolean follows = memberId != null && followingIds != null && followingIds.contains(memberId);
-                out.println("            <td>" + (follows ? "✓" : "—") + "</td>");
-                if (canEdit) {
-                    out.println("            <td><button class=\"aira-button aira-button--link\" type=\"button\" data-dialog-open=\"remove-participant\" data-record-id=\""
-                            + row.participant().getEsSmallGroupParticipantId() + "\" data-dialog-title=\"Remove "
-                            + InitiativeHtml.esc(name) + "\" aria-label=\"Remove " + InitiativeHtml.esc(name)
-                            + "\">×</button></td>");
-                }
-                out.println("          </tr>");
             }
-            out.println("        </tbody></table></div>");
+            out.println("        <p class=\"aira-meta\">" + groupRows.size() + " in the Group, " + reviewerRows.size()
+                    + (reviewerRows.size() == 1 ? " Reviewer" : " Reviewers")
+                    + ". Group members attend the meetings and take on assignments. Reviewers review what the group produces.</p>");
+            participantTable(out, base, "Group", groupRows, peopleUrl, users, organizationNames, registeredIds,
+                    followingIds, registrationUrl, canEdit);
+            participantTable(out, base, "Reviewers", reviewerRows, peopleUrl, users, organizationNames, registeredIds,
+                    followingIds, registrationUrl, canEdit);
         }
         out.println("      </section>");
         if (canEdit) {
@@ -271,6 +230,94 @@ final class SmallGroupPageRenderer {
             }
             removeDialog(out, base, input);
         }
+    }
+
+    private static void participantTable(PrintWriter out, String base, String heading, List<ParticipantRow> rows,
+            String peopleUrl, Map<Long, User> users, Map<Long, String> organizationNames, Set<Long> registeredIds,
+            Set<Long> followingIds, String registrationUrl, boolean canEdit) {
+        out.println("        <h3>" + InitiativeHtml.esc(heading) + " (" + rows.size() + ")</h3>");
+        if (rows.isEmpty()) {
+            out.println("        <p class=\"aira-meta\">None yet.</p>");
+            return;
+        }
+        out.println("        <div class=\"aira-table-wrap\"><table class=\"aira-table aira-table--compact\"><thead><tr>");
+        out.println("          <th scope=\"col\">Name</th><th scope=\"col\">Organization</th><th scope=\"col\">Email</th>");
+        out.println("          <th scope=\"col\">Level</th><th scope=\"col\">Role or team</th><th scope=\"col\">Registered</th><th scope=\"col\">Follows topic</th>");
+        if (canEdit) {
+            out.println("          <th scope=\"col\"><span class=\"aira-visually-hidden\">Remove</span></th>");
+        }
+        out.println("        </tr></thead><tbody>");
+        for (ParticipantRow row : rows) {
+            EsInitiativeMember member = row.member();
+            String name = InitiativePageRenderer.personLabel(member, users);
+            Long memberId = member == null ? null : member.getEsInitiativeMemberId();
+            boolean registered = memberId != null && registeredIds != null && registeredIds.contains(memberId);
+            String email = member == null ? "" : member.getEmail();
+            String organization = member == null || organizationNames == null ? ""
+                    : organizationNames.getOrDefault(member.getEsInitiativeOrganizationId(), "");
+            out.println("          <tr><th scope=\"row\" class=\"aira-table__cell--primary\">");
+            if (memberId != null) {
+                out.println("            <a href=\"" + InitiativeHtml.esc(peopleUrl + memberId) + "\">"
+                        + InitiativeHtml.esc(name) + "</a>");
+            } else {
+                out.println("            " + InitiativeHtml.esc(name));
+            }
+            out.println("          </th>");
+            out.println("            <td>" + InitiativeHtml.esc(organization) + "</td>");
+            out.println("            <td>" + InitiativeHtml.esc(email) + "</td><td>");
+            EsSmallGroupParticipant.Level level = SmallGroupParticipantRules.levelOf(
+                    row.participant().getParticipationLevel());
+            if (canEdit) {
+                out.println("              <form method=\"post\" action=\"" + InitiativeHtml.esc(base) + "\">");
+                out.println("                <input type=\"hidden\" name=\"action\" value=\"update-level\" />");
+                out.println("                <input type=\"hidden\" name=\"participantId\" value=\""
+                        + row.participant().getEsSmallGroupParticipantId() + "\" />");
+                out.println("                <select class=\"aira-select\" name=\"level\" data-submit-on-change"
+                        + " aria-label=\"Level of " + InitiativeHtml.esc(name) + "\">");
+                for (EsSmallGroupParticipant.Level option : EsSmallGroupParticipant.Level.values()) {
+                    out.println("                  <option value=\"" + option.name() + "\""
+                            + (option == level ? " selected" : "") + ">" + InitiativeHtml.esc(option.getLabel())
+                            + "</option>");
+                }
+                out.println("                </select>");
+                out.println("              </form>");
+            } else {
+                out.println("              " + InitiativeHtml.esc(level.getLabel()));
+            }
+            out.println("            </td><td>");
+            String role = row.participant().getParticipantRole();
+            if (canEdit) {
+                out.println("              <form method=\"post\" action=\"" + InitiativeHtml.esc(base) + "\" data-inline-role>");
+                out.println("                <input type=\"hidden\" name=\"action\" value=\"update-role\" />");
+                out.println("                <input type=\"hidden\" name=\"participantId\" value=\""
+                        + row.participant().getEsSmallGroupParticipantId() + "\" />");
+                out.println("                <button class=\"initiative-checklist-text\" type=\"button\" data-inline-display>"
+                        + InitiativeHtml.esc(role == null || role.isBlank() ? "Add role" : role) + "</button>");
+                out.println("                <input class=\"aira-input\" name=\"role\" type=\"text\" maxlength=\"200\" hidden value=\""
+                        + InitiativeHtml.esc(role) + "\" />");
+                out.println("              </form>");
+            } else {
+                out.println("              " + InitiativeHtml.esc(role));
+            }
+            out.println("            </td>");
+            out.println("            <td>" + (registered ? "✓" : "—"));
+            if (!registered && canEdit && registrationUrl != null) {
+                out.println("              <button class=\"aira-button aira-button--link\" type=\"button\" data-copy-value=\""
+                        + attr(SmallGroupSeriesComparison.copyText(name, registrationUrl))
+                        + "\">Copy link</button>");
+            }
+            out.println("            </td>");
+            boolean follows = memberId != null && followingIds != null && followingIds.contains(memberId);
+            out.println("            <td>" + (follows ? "✓" : "—") + "</td>");
+            if (canEdit) {
+                out.println("            <td><button class=\"aira-button aira-button--link\" type=\"button\" data-dialog-open=\"remove-participant\" data-record-id=\""
+                        + row.participant().getEsSmallGroupParticipantId() + "\" data-dialog-title=\"Remove "
+                        + InitiativeHtml.esc(name) + "\" aria-label=\"Remove " + InitiativeHtml.esc(name)
+                        + "\">×</button></td>");
+            }
+            out.println("          </tr>");
+        }
+        out.println("        </tbody></table></div>");
     }
 
     private static void bringIn(PrintWriter out, String base, EsInitiative initiative, PeopleToBringIn.Page page,
@@ -423,6 +470,14 @@ final class SmallGroupPageRenderer {
                 "add-participant", true);
         InitiativePageRenderer.organizationField(out, contextPath, initiative.getInitiativeCode(), "participant", input,
                 "add-participant", "", null);
+        String chosenLevel = input.value("add-participant", "level", EsSmallGroupParticipant.Level.GROUP.name());
+        out.println("          <div class=\"aira-field\"><label for=\"participantLevel\">Level</label>");
+        out.println("            <select class=\"aira-select\" id=\"participantLevel\" name=\"level\">");
+        out.println("              <option value=\"GROUP\"" + ("REVIEWER".equals(chosenLevel) ? "" : " selected")
+                + ">Group: attends the meetings and takes on assignments</option>");
+        out.println("              <option value=\"REVIEWER\"" + ("REVIEWER".equals(chosenLevel) ? " selected" : "")
+                + ">Reviewer: reviews what the group produces</option>");
+        out.println("            </select></div>");
         textField(out, "participantRole", "role", "Role or team", input.value("add-participant", "role", ""), 200, false);
         out.println("          <p class=\"aira-meta\">Someone who is not on the roster is added as joined. This does not send email.</p>");
         InitiativePageRenderer.dialogActions(out, id, "Add");

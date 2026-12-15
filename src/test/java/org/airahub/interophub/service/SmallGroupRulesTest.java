@@ -2,6 +2,7 @@ package org.airahub.interophub.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -9,10 +10,32 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.EsSubscription;
 import org.junit.jupiter.api.Test;
 
 class SmallGroupRulesTest {
+
+    @Test
+    void aBlankLevelIsGroupAndAnUnknownOneIsRefused() {
+        assertEquals(EsSmallGroupParticipant.Level.GROUP, SmallGroupParticipantRules.parseLevel(null));
+        assertEquals(EsSmallGroupParticipant.Level.GROUP, SmallGroupParticipantRules.parseLevel(" "));
+        assertEquals(EsSmallGroupParticipant.Level.REVIEWER, SmallGroupParticipantRules.parseLevel("reviewer"));
+        assertThrows(IllegalArgumentException.class, () -> SmallGroupParticipantRules.parseLevel("FOLLOWING"));
+        assertEquals(EsSmallGroupParticipant.Level.GROUP, SmallGroupParticipantRules.levelOf(null));
+    }
+
+    @Test
+    void theTimelineSaysWhenSomeoneIsAddedAsAReviewer() {
+        assertEquals("Added Ana.", SmallGroupParticipantRules.addedText("Ana", null,
+                EsSmallGroupParticipant.Level.GROUP));
+        assertEquals("Added Ana as Lead.", SmallGroupParticipantRules.addedText("Ana", "Lead",
+                EsSmallGroupParticipant.Level.GROUP));
+        assertEquals("Added Ana as a Reviewer.", SmallGroupParticipantRules.addedText("Ana", null,
+                EsSmallGroupParticipant.Level.REVIEWER));
+        assertEquals("Added Ana as a Reviewer (Lead).", SmallGroupParticipantRules.addedText("Ana", "Lead",
+                EsSmallGroupParticipant.Level.REVIEWER));
+    }
 
     @Test
     void addingSomeoneWhoHasNotJoinedMarksThemJoinedAndFollowsTheGroupTopic() {
