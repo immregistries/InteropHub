@@ -30,6 +30,7 @@ import org.airahub.interophub.model.User;
 import org.immregistries.aira.web.AiraPage;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.AuthService;
+import org.airahub.interophub.service.EmailMessage;
 import org.airahub.interophub.service.EmailReason;
 import org.airahub.interophub.service.EmailService;
 import org.airahub.interophub.service.EmailTemplates;
@@ -388,17 +389,17 @@ public class EsMeetingAttendanceServlet extends HttpServlet {
                 user = authService.registerUser(emailNormalized, firstName, lastName, organization, null);
             }
             AuthFlowService.IssuedMagicLink issued = authFlowService.issueMagicLinkWithMetadata(user, request, null);
-            String emailSubject = EmailTemplates.meetingMagicLinkSubject();
-            String emailBody = EmailTemplates.meetingMagicLinkBody(issued.getMagicLinkUrl());
-            EmailService.SendResult sendResult = emailService.send(emailNormalized, emailSubject, emailBody);
+            EmailMessage emailMessage = EmailTemplates.magicLinkMessage(EmailReason.MEETING_MAGIC_LINK,
+                    emailNormalized, issued.getMagicLinkUrl());
+            EmailService.SendResult sendResult = emailService.send(emailMessage);
 
             EmailSendLog logEntry = new EmailSendLog();
             logEntry.setEmailReason(EmailReason.MEETING_MAGIC_LINK);
             logEntry.setRecipientEmail(emailNormalized);
             logEntry.setRecipientEmailNormalized(emailNormalized);
             logEntry.setUserId(user.getUserId());
-            logEntry.setSubject(emailSubject);
-            logEntry.setBodyText(emailBody);
+            logEntry.setSubject(emailMessage.subject());
+            logEntry.setBodyText(sendResult.getBodyText());
             logEntry.setSmtpMessageId(sendResult.getSmtpMessageId());
             logEntry.setSmtpProvider(sendResult.getSmtpProvider());
             logEntry.setMagicId(issued.getMagicId());

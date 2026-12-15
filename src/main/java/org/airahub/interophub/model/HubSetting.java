@@ -54,6 +54,18 @@ public class HubSetting {
     @Column(name = "email_enabled", nullable = false)
     private Boolean emailEnabled;
 
+    /** Key for signing email preference links (EmailLinkSigner); made on first use when empty. */
+    @Column(name = "email_link_secret", length = 128)
+    private String emailLinkSecret;
+
+    /** Other From addresses an email may use besides smtp_from_email, comma or space separated. */
+    @Column(name = "email_allowed_senders", length = 1000)
+    private String emailAllowedSenders;
+
+    /** AIRA's postal address for the email footer; left out of the footer when empty. */
+    @Column(name = "email_footer_address", length = 300)
+    private String emailFooterAddress;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -207,5 +219,29 @@ public class HubSetting {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public String getEmailLinkSecret() {
+        return emailLinkSecret;
+    }
+
+    public void setEmailLinkSecret(String emailLinkSecret) {
+        this.emailLinkSecret = emailLinkSecret;
+    }
+
+    public String getEmailAllowedSenders() {
+        return emailAllowedSenders;
+    }
+
+    public void setEmailAllowedSenders(String emailAllowedSenders) {
+        this.emailAllowedSenders = emailAllowedSenders;
+    }
+
+    public String getEmailFooterAddress() {
+        return emailFooterAddress;
+    }
+
+    public void setEmailFooterAddress(String emailFooterAddress) {
+        this.emailFooterAddress = emailFooterAddress;
     }
 }

@@ -1,7 +1,6 @@
 package org.airahub.interophub.service;
 
 import jakarta.mail.Authenticator;
-import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.PasswordAuthentication;
@@ -19,15 +18,21 @@ import org.airahub.interophub.model.HubSetting;
 public class EmailService {
     private static final Logger LOGGER = Logger.getLogger(EmailService.class.getName());
 
+    /** The header logo, white on navy, served from the webapp. */
+    static final String LOGO_PATH = "/image/email-logo.png";
+
     private final HubSettingDao hubSettingDao;
+    private final EmailPreferenceLinks preferenceLinks;
 
     public EmailService() {
         this.hubSettingDao = new HubSettingDao();
+        this.preferenceLinks = new EmailPreferenceLinks(hubSettingDao);
     }
 
     /**
-     * Sends an email with the given subject and body to the given address.
-     * This is the primary send method; all other send methods delegate here.
+     * Sends a plain-text email, wrapped in the InteropHub layout with the
+     * generic footer and a Manage email link (email template design, Section
+     * 3). Kept so emails can move to {@link #send(EmailMessage)} one at a time.
      *
      * @return SendResult containing smtpMessageId and smtpProvider from the SMTP
      *         server
@@ -36,28 +41,83 @@ public class EmailService {
      * @throws EmailSendException       if SMTP delivery fails
      */
     public SendResult send(String recipientEmail, String subject, String bodyText) {
-        String normalizedEmail = normalizeEmail(recipientEmail);
-        if (normalizedEmail == null) {
-            throw new IllegalArgumentException("Recipient email is required.");
-        }
-        if (subject == null || subject.isBlank()) {
-            throw new IllegalArgumentException("Email subject is required.");
-        }
         if (bodyText == null || bodyText.isBlank()) {
             throw new IllegalArgumentException("Email body is required.");
         }
+        return send(EmailMessage.plainText(null, recipientEmail, subject, bodyText).build());
+    }
 
-        HubSetting settings = hubSettingDao.findActive()
-                .or(() -> hubSettingDao.findFirst())
-                .orElseGet(this::createDefaultSettings);
+    /**
+     * Renders and sends one email: multipart HTML and plain text, with its
+     * From, Reply-To, opt-out headers and any attachment or calendar invite.
+     * The result's bodyText is the plain-text part, which is what
+     * email_send_log keeps. When sending is turned off the email is still
+     * rendered and the result is marked suppressed.
+     */
+    public SendResult send(EmailMessage message) {
+        String normalizedEmail = normalizeEmail(message.to());
+        if (normalizedEmail == null) {
+            throw new IllegalArgumentException("Recipient email is required.");
+        }
+        if (message.subject() == null || message.subject().isBlank()) {
+            throw new IllegalArgumentException("Email subject is required.");
+        }
+
+        HubSetting settings = loadSettings();
+        Prepared prepared = prepare(settings, message, normalizedEmail);
         if (!Boolean.TRUE.equals(settings.getEmailEnabled())) {
             LOGGER.info("Email sending is disabled (email_enabled=false). Skipping send to " + normalizedEmail + ".");
             SendResult result = new SendResult();
             result.setSuppressed(true);
+            result.setBodyText(prepared.rendered().text());
             return result;
         }
         validateSettings(settings);
-        return sendSmtpMessage(settings, normalizedEmail, subject, bodyText.trim());
+        SendResult result = sendSmtpMessage(settings, message, prepared, normalizedEmail);
+        result.setBodyText(prepared.rendered().text());
+        return result;
+    }
+
+    /** The HTML and text parts as the recipient would get them (used by the admin preview page). */
+    public EmailLayout.Rendered render(EmailMessage message) {
+        HubSetting settings = loadSettings();
+        String normalizedEmail = normalizeEmail(message.to());
+        return prepare(settings, message, normalizedEmail != null ? normalizedEmail : "someone@example.org")
+                .rendered();
+    }
+
+    /** The From address and name a message will go out with, after checking the allowed senders. */
+    public InternetAddressView resolveFrom(EmailMessage message) {
+        HubSetting settings = loadSettings();
+        return new InternetAddressView(resolveFromAddress(settings, message), resolveFromName(settings, message));
+    }
+
+    public record InternetAddressView(String address, String name) {
+    }
+
+    private record Prepared(EmailLayout.Rendered rendered, String unsubscribeUrl) {
+    }
+
+    private Prepared prepare(HubSetting settings, EmailMessage message, String normalizedEmail) {
+        String baseUrl = EmailPreferenceLinks.baseUrl(settings);
+        EmailLinkSigner signer = null;
+        if (message.showManageLink() || message.optOut() != null) {
+            signer = preferenceLinks.signer();
+        }
+        String manageUrl = message.showManageLink() ? EmailPreferenceLinks.manageUrl(baseUrl, signer, normalizedEmail)
+                : null;
+        String unsubscribeUrl = message.optOut() != null
+                ? EmailPreferenceLinks.unsubscribeUrl(baseUrl, signer, normalizedEmail, message.optOut().scope())
+                : null;
+        EmailLayout.Context context = new EmailLayout.Context(baseUrl + LOGO_PATH, manageUrl, unsubscribeUrl,
+                settings.getEmailFooterAddress());
+        return new Prepared(EmailLayout.render(message, context), unsubscribeUrl);
+    }
+
+    private HubSetting loadSettings() {
+        return hubSettingDao.findActive()
+                .or(() -> hubSettingDao.findFirst())
+                .orElseGet(this::createDefaultSettings);
     }
 
     public void sendTestEmail(String recipientEmail) {
@@ -73,41 +133,16 @@ public class EmailService {
                     "Email sending is currently disabled. Enable it in hub settings to send test emails.");
         }
         validateSettings(settings);
-        sendSmtpMessage(settings, normalizedEmail,
-                "Test email from InteropHub",
-                "This is a test email from InteropHub to confirm that SMTP delivery is working correctly.");
+        EmailMessage message = EmailMessage.builder(null, normalizedEmail, "Test email from InteropHub")
+                .category(EmailCategory.ACCOUNT)
+                .heading("SMTP delivery is working")
+                .paragraph("This is a test email from InteropHub to confirm that SMTP delivery is working correctly.")
+                .signature("InteropHub")
+                .footerReason("You got this email because an administrator sent a test from the InteropHub "
+                        + "settings page.")
+                .build();
+        sendSmtpMessage(settings, message, prepare(settings, message, normalizedEmail), normalizedEmail);
         LOGGER.info("Test email sent to " + normalizedEmail + ".");
-    }
-
-    /**
-     * @deprecated Use {@link #send(String, String, String)} with
-     *             {@link org.airahub.interophub.service.EmailTemplates}.
-     */
-    @Deprecated
-    public void sendWelcomeEmail(String recipientEmail) {
-        HubSetting settings = hubSettingDao.findActive()
-                .or(() -> hubSettingDao.findFirst())
-                .orElseGet(this::createDefaultSettings);
-        String loginLink = buildHomeLink(settings.getExternalBaseUrl());
-        send(recipientEmail, EmailTemplates.magicLinkSubject(), EmailTemplates.magicLinkBody(loginLink));
-    }
-
-    /**
-     * @deprecated Use {@link #send(String, String, String)} with
-     *             {@link org.airahub.interophub.service.EmailTemplates}.
-     */
-    @Deprecated
-    public void sendWelcomeEmail(String recipientEmail, String loginLink) {
-        send(recipientEmail, EmailTemplates.magicLinkSubject(), EmailTemplates.magicLinkBody(loginLink));
-    }
-
-    /**
-     * @deprecated Use {@link #send(String, String, String)} with
-     *             {@link org.airahub.interophub.service.EmailTemplates}.
-     */
-    @Deprecated
-    public SendResult sendWelcomeEmailWithResult(String recipientEmail, String loginLink) {
-        return send(recipientEmail, EmailTemplates.magicLinkSubject(), EmailTemplates.magicLinkBody(loginLink));
     }
 
     private HubSetting createDefaultSettings() {
@@ -144,7 +179,8 @@ public class EmailService {
         }
     }
 
-    private SendResult sendSmtpMessage(HubSetting settings, String recipientEmail, String subject, String bodyText) {
+    private SendResult sendSmtpMessage(HubSetting settings, EmailMessage emailMessage, Prepared prepared,
+            String recipientEmail) {
         Properties props = new Properties();
         props.put("mail.smtp.host", settings.getSmtpHost());
         props.put("mail.smtp.port", String.valueOf(settings.getSmtpPort()));
@@ -169,18 +205,10 @@ public class EmailService {
         jakarta.mail.Session mailSession = jakarta.mail.Session.getInstance(props, authenticator);
 
         try {
-            MimeMessage message = new MimeMessage(mailSession);
-            String fromEmail = Optional.ofNullable(settings.getSmtpFromEmail())
-                    .filter(v -> !v.isBlank())
-                    .orElse(settings.getSmtpUsername());
-            String fromName = Optional.ofNullable(settings.getSmtpFromName())
-                    .filter(v -> !v.isBlank())
-                    .orElse("InteropHub");
-
-            message.setFrom(new InternetAddress(fromEmail, fromName, StandardCharsets.UTF_8.name()));
-            message.setRecipient(Message.RecipientType.TO, new InternetAddress(recipientEmail));
-            message.setSubject(subject, StandardCharsets.UTF_8.name());
-            message.setText(bodyText, StandardCharsets.UTF_8.name());
+            InternetAddress from = new InternetAddress(resolveFromAddress(settings, emailMessage),
+                    resolveFromName(settings, emailMessage), StandardCharsets.UTF_8.name());
+            MimeMessage message = EmailMimeBuilder.build(mailSession, emailMessage, prepared.rendered(), from,
+                    recipientEmail, prepared.unsubscribeUrl());
 
             Transport.send(message);
             LOGGER.info("Email sent to " + recipientEmail + ".");
@@ -190,31 +218,54 @@ public class EmailService {
             result.setSmtpProvider(trimToNull(settings.getSmtpHost()));
             return result;
         } catch (Exception ex) {
-            LOGGER.log(Level.SEVERE, "Failed to send welcome email.", ex);
+            LOGGER.log(Level.SEVERE, "Failed to send email to " + recipientEmail + ".", ex);
             if (ex instanceof MessagingException messagingException) {
                 throw new EmailSendException("SMTP send failed: " + ex.getMessage(), ex,
                         resolveSmtpReplyCode(messagingException), trimToNull(settings.getSmtpHost()));
-            }
-            if (ex instanceof MessagingException) {
-                throw new IllegalStateException("SMTP send failed: " + ex.getMessage(), ex);
             }
             throw new IllegalStateException("Email send failed.", ex);
         }
     }
 
-    private String buildHomeLink(String externalBaseUrl) {
-        String base = Optional.ofNullable(externalBaseUrl)
-                .map(String::trim)
+    /**
+     * The message's From address when it's the default or one of the allowed
+     * senders in settings; otherwise the default, so a typo can't send from an
+     * address SPF and DKIM won't vouch for.
+     */
+    static String resolveFromAddress(HubSetting settings, EmailMessage message) {
+        String defaultFrom = Optional.ofNullable(settings.getSmtpFromEmail())
                 .filter(v -> !v.isBlank())
-                .orElseThrow(() -> new IllegalStateException("external_base_url is required in hub_settings."));
+                .orElse(settings.getSmtpUsername());
+        String wanted = trimToNullStatic(message.fromAddress());
+        if (wanted == null || wanted.equalsIgnoreCase(defaultFrom)) {
+            return defaultFrom;
+        }
+        String allowed = settings.getEmailAllowedSenders();
+        if (allowed != null) {
+            for (String candidate : allowed.split("[,;\\s]+")) {
+                if (candidate.trim().equalsIgnoreCase(wanted)) {
+                    return wanted;
+                }
+            }
+        }
+        LOGGER.warning("From address " + wanted + " is not an allowed sender; using " + defaultFrom + ".");
+        return defaultFrom;
+    }
 
-        if (base.endsWith("/home")) {
-            return base;
+    static String resolveFromName(HubSetting settings, EmailMessage message) {
+        String wanted = trimToNullStatic(message.fromName());
+        if (wanted != null) {
+            return wanted;
         }
-        if (base.endsWith("/")) {
-            return base + "home";
+        return Optional.ofNullable(settings.getSmtpFromName()).filter(v -> !v.isBlank()).orElse("InteropHub");
+    }
+
+    private static String trimToNullStatic(String value) {
+        if (value == null) {
+            return null;
         }
-        return base + "/home";
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private String normalizeEmail(String rawEmail) {
@@ -268,6 +319,7 @@ public class EmailService {
         private String smtpMessageId;
         private String smtpProvider;
         private boolean suppressed;
+        private String bodyText;
 
         public String getSmtpMessageId() {
             return smtpMessageId;
@@ -292,6 +344,15 @@ public class EmailService {
 
         public void setSuppressed(boolean suppressed) {
             this.suppressed = suppressed;
+        }
+
+        /** The plain-text part as sent: what email_send_log keeps. */
+        public String getBodyText() {
+            return bodyText;
+        }
+
+        public void setBodyText(String bodyText) {
+            this.bodyText = bodyText;
         }
     }
 

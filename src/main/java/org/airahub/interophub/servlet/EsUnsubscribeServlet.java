@@ -11,31 +11,39 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.airahub.interophub.dao.EmailSendLogDao;
 import org.airahub.interophub.dao.EsSubscriptionDao;
-import org.airahub.interophub.model.EmailSendLog;
 import org.airahub.interophub.model.EsSubscription;
+import org.airahub.interophub.service.EmailOptOutService;
+import org.airahub.interophub.service.EmailPreferenceLinks;
 import org.airahub.interophub.service.EsNormalizer;
 
 /**
- * Public unsubscribe page — no authentication required.
+ * Public email preferences page, no sign-in required. Every link carries a
+ * signed token for one address (email template design, Section 4.3); an
+ * address alone no longer opens anyone's preferences.
  *
- * GET /es/unsubscribe?email=...&log_id=...
- * Shows the manage-preferences page or confirmation page.
- *
- * POST /es/unsubscribe
- * action=unsubscribe_all — bulk unsubscribe all active subscriptions
- * action=save — remove unchecked subscriptions
- * action=resubscribe_general — re-subscribe to general ES updates
+ * <ul>
+ * <li>GET ?t=TOKEN: manage topic subscriptions, or unsubscribe from
+ * everything.</li>
+ * <li>GET ?t=TOKEN&amp;scope=all|topic:ID: confirm turning off one thing (a
+ * GET never changes anything, so link scanners can't unsubscribe
+ * people).</li>
+ * <li>POST ?t=TOKEN&amp;scope=... with List-Unsubscribe=One-Click: the
+ * one-click unsubscribe of RFC 8058, sent by mail clients.</li>
+ * <li>GET without a valid token (including old ?email= links): a form that
+ * emails a fresh link to the address.</li>
+ * </ul>
  */
 public class EsUnsubscribeServlet extends HttpServlet {
 
     private final EsSubscriptionDao esSubscriptionDao;
-    private final EmailSendLogDao emailSendLogDao;
+    private final EmailPreferenceLinks preferenceLinks;
+    private final EmailOptOutService optOutService;
 
     public EsUnsubscribeServlet() {
         this.esSubscriptionDao = new EsSubscriptionDao();
-        this.emailSendLogDao = new EmailSendLogDao();
+        this.preferenceLinks = new EmailPreferenceLinks();
+        this.optOutService = new EmailOptOutService();
     }
 
     // -------------------------------------------------------------------------
@@ -44,39 +52,38 @@ public class EsUnsubscribeServlet extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String emailRaw = trimToNull(request.getParameter("email"));
-        String emailNormalized = EsNormalizer.normalizeEmail(emailRaw);
-        Long logId = parseLongOrNull(request.getParameter("log_id"));
-        boolean confirmed = "true".equals(request.getParameter("confirmed"));
-        boolean resubscribed = "true".equals(request.getParameter("resubscribed"));
-
-        if (emailNormalized == null) {
-            renderError(response, request.getContextPath(), "No email address specified.");
+        String contextPath = request.getContextPath();
+        String token = trimToNull(request.getParameter("t"));
+        Optional<String> email = preferenceLinks.verify(token);
+        if (email.isEmpty()) {
+            renderRequestLink(response, contextPath, EsNormalizer.normalizeEmail(request.getParameter("email")),
+                    token != null || request.getParameter("email") != null, false);
             return;
         }
+        String emailNormalized = email.get();
 
-        // Verify log_id matches email if provided
-        if (logId != null) {
-            Optional<EmailSendLog> logOpt = emailSendLogDao.findById(logId);
-            if (logOpt.isEmpty()
-                    || !logOpt.get().getRecipientEmailNormalized().equals(emailNormalized)) {
-                renderError(response, request.getContextPath(),
-                        "This link may have expired or is not valid for this email address.");
+        String scopeRaw = trimToNull(request.getParameter("scope"));
+        if (scopeRaw != null) {
+            Optional<EmailOptOutService.Scope> scope = optOutService.parseScope(scopeRaw);
+            if (scope.isEmpty()) {
+                renderManagePage(response, contextPath, token, emailNormalized,
+                        "That link names something that no longer exists. Your current subscriptions are below.");
                 return;
             }
-        }
-
-        if (confirmed) {
-            renderConfirmationPage(response, request.getContextPath(), emailRaw, emailNormalized, logId);
+            boolean done = "true".equals(request.getParameter("done"))
+                    || optOutService.isAlreadyOff(emailNormalized, scope.get());
+            renderScopePage(response, contextPath, token, emailNormalized, scope.get(), done);
             return;
         }
-
-        if (resubscribed) {
-            renderResubscribedPage(response, request.getContextPath(), emailRaw, emailNormalized, logId);
+        if ("true".equals(request.getParameter("confirmed"))) {
+            renderConfirmationPage(response, contextPath, token, emailNormalized);
             return;
         }
-
-        renderManagePage(response, request.getContextPath(), emailRaw, emailNormalized, logId);
+        if ("true".equals(request.getParameter("resubscribed"))) {
+            renderResubscribedPage(response, contextPath, token, emailNormalized);
+            return;
+        }
+        renderManagePage(response, contextPath, token, emailNormalized, null);
     }
 
     // -------------------------------------------------------------------------
@@ -86,50 +93,69 @@ public class EsUnsubscribeServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
-
-        String emailRaw = trimToNull(request.getParameter("email"));
-        String emailNormalized = EsNormalizer.normalizeEmail(emailRaw);
-        Long logId = parseLongOrNull(request.getParameter("log_id"));
+        String contextPath = request.getContextPath();
         String action = trimToNull(request.getParameter("action"));
 
-        if (emailNormalized == null) {
-            renderError(response, request.getContextPath(), "No email address specified.");
+        if ("send_link".equals(action)) {
+            optOutService.sendPreferencesLink(EsNormalizer.normalizeEmail(request.getParameter("email")));
+            renderRequestLink(response, contextPath, null, false, true);
             return;
         }
 
-        String encodedEmail = URLEncoder.encode(emailRaw != null ? emailRaw : emailNormalized,
-                StandardCharsets.UTF_8);
+        String token = trimToNull(request.getParameter("t"));
+        Optional<String> email = preferenceLinks.verify(token);
+
+        // RFC 8058 one-click: the mail client POSTs List-Unsubscribe=One-Click to the header URL.
+        if ("One-Click".equals(request.getParameter("List-Unsubscribe"))) {
+            Optional<EmailOptOutService.Scope> scope = optOutService.parseScope(request.getParameter("scope"));
+            if (email.isEmpty() || scope.isEmpty()) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid unsubscribe link.");
+                return;
+            }
+            optOutService.apply(email.get(), scope.get());
+            response.setContentType("text/plain;charset=UTF-8");
+            response.getWriter().println("Unsubscribed.");
+            return;
+        }
+
+        if (email.isEmpty()) {
+            renderRequestLink(response, contextPath, null, true, false);
+            return;
+        }
+        String emailNormalized = email.get();
+        String self = contextPath + EmailPreferenceLinks.PATH + "?t=" + token;
+
+        if ("unsubscribe_scope".equals(action)) {
+            Optional<EmailOptOutService.Scope> scope = optOutService.parseScope(request.getParameter("scope"));
+            if (scope.isEmpty()) {
+                response.sendRedirect(self);
+                return;
+            }
+            optOutService.apply(emailNormalized, scope.get());
+            response.sendRedirect(self + "&scope=" + URLEncoder.encode(scope.get().value(), StandardCharsets.UTF_8)
+                    + "&done=true");
+            return;
+        }
 
         if ("unsubscribe_all".equals(action)) {
-            esSubscriptionDao.unsubscribeAllByEmailNormalized(emailNormalized);
-            String redirect = request.getContextPath() + "/es/unsubscribe?email=" + encodedEmail
-                    + "&confirmed=true";
-            if (logId != null) {
-                redirect += "&log_id=" + logId;
-            }
-            response.sendRedirect(redirect);
+            optOutService.unsubscribeAll(emailNormalized);
+            response.sendRedirect(self + "&confirmed=true");
             return;
         }
 
         if ("save".equals(action)) {
             // all_ids contains comma-separated IDs of every subscription shown on the page
-            String allIdsCsv = trimToNull(request.getParameter("all_ids"));
-            Set<Long> allIds = parseLongSet(allIdsCsv);
-
-            // Determine which IDs are checked (checked checkboxes are submitted as
-            // sub_{id})
+            Set<Long> allIds = parseLongSet(trimToNull(request.getParameter("all_ids")));
             Set<Long> checkedIds = new HashSet<>();
             for (Long id : allIds) {
                 if (request.getParameter("sub_" + id) != null) {
                     checkedIds.add(id);
                 }
             }
-
-            // Delete unchecked subscriptions — re-verify ownership by re-loading from DB
-            List<EsSubscriptionDao.ActiveSubscriptionRow> current = esSubscriptionDao
-                    .findAllActiveByEmailNormalized(emailNormalized);
+            // Delete unchecked subscriptions, re-checking that each belongs to this address
             Set<Long> currentIds = new HashSet<>();
-            for (EsSubscriptionDao.ActiveSubscriptionRow row : current) {
+            for (EsSubscriptionDao.ActiveSubscriptionRow row : esSubscriptionDao
+                    .findAllActiveByEmailNormalized(emailNormalized)) {
                 currentIds.add(row.getEsSubscriptionId());
             }
             for (Long id : allIds) {
@@ -137,12 +163,7 @@ public class EsUnsubscribeServlet extends HttpServlet {
                     esSubscriptionDao.removeById(id);
                 }
             }
-
-            String redirect = request.getContextPath() + "/es/unsubscribe?email=" + encodedEmail;
-            if (logId != null) {
-                redirect += "&log_id=" + logId;
-            }
-            response.sendRedirect(redirect);
+            response.sendRedirect(self);
             return;
         }
 
@@ -151,44 +172,33 @@ public class EsUnsubscribeServlet extends HttpServlet {
             if (existing.isPresent()) {
                 EsSubscription sub = existing.get();
                 if (sub.getStatus() == EsSubscription.SubscriptionStatus.UNSUBSCRIBED) {
-                    esSubscriptionDao.setTopicSubscriptionStatus(
-                            sub.getEsSubscriptionId(),
-                            EsSubscription.SubscriptionStatus.SUBSCRIBED,
-                            null);
+                    esSubscriptionDao.setTopicSubscriptionStatus(sub.getEsSubscriptionId(),
+                            EsSubscription.SubscriptionStatus.SUBSCRIBED, null);
                 }
             } else {
                 EsSubscription newSub = new EsSubscription();
-                newSub.setEmail(emailRaw != null ? emailRaw : emailNormalized);
+                newSub.setEmail(emailNormalized);
                 newSub.setEmailNormalized(emailNormalized);
                 newSub.setSubscriptionType(EsSubscription.SubscriptionType.GENERAL_ES);
                 newSub.setStatus(EsSubscription.SubscriptionStatus.SUBSCRIBED);
                 esSubscriptionDao.saveOrUpdate(newSub);
             }
-            String redirect = request.getContextPath() + "/es/unsubscribe?email=" + encodedEmail
-                    + "&resubscribed=true";
-            if (logId != null) {
-                redirect += "&log_id=" + logId;
-            }
-            response.sendRedirect(redirect);
+            response.sendRedirect(self + "&resubscribed=true");
             return;
         }
 
-        // Unknown action — redirect back to manage page
-        String redirect = request.getContextPath() + "/es/unsubscribe?email=" + encodedEmail;
-        if (logId != null) {
-            redirect += "&log_id=" + logId;
-        }
-        response.sendRedirect(redirect);
+        response.sendRedirect(self);
     }
 
     // -------------------------------------------------------------------------
     // Rendering
     // -------------------------------------------------------------------------
 
-    private void renderManagePage(HttpServletResponse response, String contextPath,
-            String emailRaw, String emailNormalized, Long logId) throws IOException {
+    private void renderManagePage(HttpServletResponse response, String contextPath, String token,
+            String emailNormalized, String notice) throws IOException {
         List<EsSubscriptionDao.ActiveSubscriptionRow> subs = esSubscriptionDao
                 .findAllActiveByEmailNormalized(emailNormalized);
+        boolean generalOff = esSubscriptionDao.hasGeneralUnsubscribed(emailNormalized);
 
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
@@ -198,6 +208,13 @@ public class EsUnsubscribeServlet extends HttpServlet {
             out.println("      <h1>Manage Email Preferences</h1>");
             out.println("      <p class=\"es-unsubscribe-email\">Managing preferences for: <strong>"
                     + escapeHtml(emailNormalized) + "</strong></p>");
+            if (notice != null) {
+                out.println("      <p class=\"es-muted\">" + escapeHtml(notice) + "</p>");
+            }
+            if (generalOff) {
+                out.println("      <p class=\"es-muted\">This address is unsubscribed from InteropHub email.</p>");
+                writeResubscribeForm(out, contextPath, token);
+            }
 
             if (subs.isEmpty()) {
                 out.println("      <p class=\"es-unsubscribe-none\">You have no active email subscriptions.</p>");
@@ -206,12 +223,8 @@ public class EsUnsubscribeServlet extends HttpServlet {
             } else {
                 String allIds = buildAllIds(subs);
 
-                out.println("      <form method=\"post\" action=\"" + contextPath + "/es/unsubscribe\">");
-                out.println("        <input type=\"hidden\" name=\"email\" value=\""
-                        + escapeHtml(emailRaw != null ? emailRaw : emailNormalized) + "\" />");
-                if (logId != null) {
-                    out.println("        <input type=\"hidden\" name=\"log_id\" value=\"" + logId + "\" />");
-                }
+                out.println("      <form method=\"post\" action=\"" + contextPath + EmailPreferenceLinks.PATH + "\">");
+                writeTokenField(out, token);
                 out.println("        <input type=\"hidden\" name=\"all_ids\" value=\"" + escapeHtml(allIds) + "\" />");
 
                 out.println("        <div class=\"es-unsubscribe-list\">");
@@ -261,6 +274,8 @@ public class EsUnsubscribeServlet extends HttpServlet {
                 out.println("        </div>");
                 out.println("      </form>");
             }
+            out.println("      <p class=\"es-unsubscribe-topics-link\">Sign-in emails, and emails about something "
+                    + "you've been asked to do (such as a review or a presentation), are always sent.</p>");
 
             out.println("    </section>");
             out.println("  </main>");
@@ -268,8 +283,41 @@ public class EsUnsubscribeServlet extends HttpServlet {
         }
     }
 
-    private void renderConfirmationPage(HttpServletResponse response, String contextPath,
-            String emailRaw, String emailNormalized, Long logId) throws IOException {
+    private void renderScopePage(HttpServletResponse response, String contextPath, String token,
+            String emailNormalized, EmailOptOutService.Scope scope, boolean done) throws IOException {
+        response.setContentType("text/html;charset=UTF-8");
+        try (PrintWriter out = response.getWriter()) {
+            writePageHeader(out, contextPath, (done ? "Unsubscribed" : "Unsubscribe") + " — InteropHub");
+            out.println("  <main class=\"es-unsubscribe-page\">");
+            out.println("    <section class=\"es-unsubscribe-card\">");
+            if (done) {
+                out.println("      <h1>You're unsubscribed</h1>");
+                out.println("      <p><strong>" + escapeHtml(emailNormalized) + "</strong> is no longer getting "
+                        + escapeHtml(scope.isAll() ? "InteropHub email you can turn off" : "email for " + scope.description())
+                        + ".</p>");
+            } else {
+                out.println("      <h1>Unsubscribe?</h1>");
+                out.println("      <p>Stop " + escapeHtml(scope.description()) + " for <strong>"
+                        + escapeHtml(emailNormalized) + "</strong>?</p>");
+                out.println("      <form method=\"post\" action=\"" + contextPath + EmailPreferenceLinks.PATH + "\">");
+                writeTokenField(out, token);
+                out.println("        <input type=\"hidden\" name=\"scope\" value=\"" + escapeHtml(scope.value()) + "\" />");
+                out.println("        <div class=\"es-unsubscribe-actions\">");
+                out.println("          <button type=\"submit\" name=\"action\" value=\"unsubscribe_scope\""
+                        + " class=\"es-unsubscribe-all-btn\">Unsubscribe</button>");
+                out.println("        </div>");
+                out.println("      </form>");
+            }
+            out.println("      <p class=\"es-unsubscribe-topics-link\"><a href=\"" + contextPath + EmailPreferenceLinks.PATH
+                    + "?t=" + escapeHtml(token) + "\">Manage all your email preferences</a></p>");
+            out.println("    </section>");
+            out.println("  </main>");
+            writePageFooter(out);
+        }
+    }
+
+    private void renderConfirmationPage(HttpServletResponse response, String contextPath, String token,
+            String emailNormalized) throws IOException {
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
             writePageHeader(out, contextPath, "Unsubscribed — InteropHub");
@@ -280,18 +328,7 @@ public class EsUnsubscribeServlet extends HttpServlet {
                     + escapeHtml(emailNormalized) + "</strong></p>");
             out.println("      <p class=\"es-muted\">We're sorry to see you go. You can re-subscribe below "
                     + "or manage specific topic subscriptions anytime.</p>");
-
-            out.println("      <form method=\"post\" action=\"" + contextPath + "/es/unsubscribe\""
-                    + " class=\"es-resubscribe-form\">");
-            out.println("        <input type=\"hidden\" name=\"email\" value=\""
-                    + escapeHtml(emailRaw != null ? emailRaw : emailNormalized) + "\" />");
-            if (logId != null) {
-                out.println("        <input type=\"hidden\" name=\"log_id\" value=\"" + logId + "\" />");
-            }
-            out.println("        <button type=\"submit\" name=\"action\" value=\"resubscribe_general\""
-                    + " class=\"es-secondary-button\">Re-subscribe to general updates</button>");
-            out.println("      </form>");
-
+            writeResubscribeForm(out, contextPath, token);
             out.println("      <p class=\"es-unsubscribe-topics-link\">Browse and subscribe to specific topics: "
                     + "<a href=\"" + contextPath + "/es/topics?space=emerging-standards\">Emerging Standards Topics</a></p>");
             out.println("    </section>");
@@ -300,8 +337,8 @@ public class EsUnsubscribeServlet extends HttpServlet {
         }
     }
 
-    private void renderResubscribedPage(HttpServletResponse response, String contextPath,
-            String emailRaw, String emailNormalized, Long logId) throws IOException {
+    private void renderResubscribedPage(HttpServletResponse response, String contextPath, String token,
+            String emailNormalized) throws IOException {
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
             writePageHeader(out, contextPath, "Re-subscribed — InteropHub");
@@ -310,9 +347,7 @@ public class EsUnsubscribeServlet extends HttpServlet {
             out.println("      <h1>You've been re-subscribed</h1>");
             out.println("      <p>You are now subscribed to general Emerging Standards updates for: <strong>"
                     + escapeHtml(emailNormalized) + "</strong></p>");
-            out.println("      <p><a href=\"" + contextPath + "/es/unsubscribe?email="
-                    + URLEncoder.encode(emailRaw != null ? emailRaw : emailNormalized, StandardCharsets.UTF_8)
-                    + (logId != null ? "&log_id=" + logId : "")
+            out.println("      <p><a href=\"" + contextPath + EmailPreferenceLinks.PATH + "?t=" + escapeHtml(token)
                     + "\">Manage preferences</a></p>");
             out.println("    </section>");
             out.println("  </main>");
@@ -320,19 +355,57 @@ public class EsUnsubscribeServlet extends HttpServlet {
         }
     }
 
-    private void renderError(HttpServletResponse response, String contextPath, String message) throws IOException {
+    /** The page for a missing, old-style or broken link: ask for the address and email it a fresh link. */
+    private void renderRequestLink(HttpServletResponse response, String contextPath, String prefillEmail,
+            boolean oldOrBrokenLink, boolean sent) throws IOException {
         response.setContentType("text/html;charset=UTF-8");
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
         try (PrintWriter out = response.getWriter()) {
-            writePageHeader(out, contextPath, "Error — InteropHub");
+            writePageHeader(out, contextPath, "Manage Email Preferences — InteropHub");
             out.println("  <main class=\"es-unsubscribe-page\">");
             out.println("    <section class=\"es-unsubscribe-card\">");
-            out.println("      <h1>Unable to process request</h1>");
-            out.println("      <p class=\"es-muted\">" + escapeHtml(message) + "</p>");
+            out.println("      <h1>Manage Email Preferences</h1>");
+            if (sent) {
+                out.println("      <p>If that address gets email from InteropHub, a link to its email preferences "
+                        + "is on its way. It may take a few minutes to arrive.</p>");
+            } else {
+                if (oldOrBrokenLink) {
+                    out.println("      <p class=\"es-muted\">This link no longer opens email preferences on its own. "
+                            + "Enter your address and we'll email you a new link.</p>");
+                } else {
+                    out.println("      <p class=\"es-muted\">Enter your address and we'll email you a link to "
+                            + "choose which InteropHub emails you get.</p>");
+                }
+                out.println("      <form method=\"post\" action=\"" + contextPath + EmailPreferenceLinks.PATH + "\">");
+                out.println("        <div class=\"es-unsubscribe-list\">");
+                out.println("          <label for=\"email\">Email address</label>");
+                out.println("          <input id=\"email\" name=\"email\" type=\"email\" required value=\""
+                        + escapeHtml(prefillEmail != null ? prefillEmail : "") + "\" />");
+                out.println("        </div>");
+                out.println("        <div class=\"es-unsubscribe-actions\">");
+                out.println("          <button type=\"submit\" name=\"action\" value=\"send_link\""
+                        + " class=\"es-unsubscribe-all-btn\">Email me a link</button>");
+                out.println("        </div>");
+                out.println("      </form>");
+            }
+            out.println("      <p class=\"es-unsubscribe-topics-link\">Signed in? You can also manage email on "
+                    + "<a href=\"" + contextPath + "/account\">your account page</a>.</p>");
             out.println("    </section>");
             out.println("  </main>");
             writePageFooter(out);
         }
+    }
+
+    private void writeResubscribeForm(PrintWriter out, String contextPath, String token) {
+        out.println("      <form method=\"post\" action=\"" + contextPath + EmailPreferenceLinks.PATH + "\""
+                + " class=\"es-resubscribe-form\">");
+        writeTokenField(out, token);
+        out.println("        <button type=\"submit\" name=\"action\" value=\"resubscribe_general\""
+                + " class=\"es-secondary-button\">Re-subscribe to general updates</button>");
+        out.println("      </form>");
+    }
+
+    private void writeTokenField(PrintWriter out, String token) {
+        out.println("        <input type=\"hidden\" name=\"t\" value=\"" + escapeHtml(token) + "\" />");
     }
 
     private void writePageHeader(PrintWriter out, String contextPath, String title) {

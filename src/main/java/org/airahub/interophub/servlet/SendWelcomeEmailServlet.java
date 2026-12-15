@@ -32,6 +32,7 @@ import org.airahub.interophub.model.MagicLinkSendEvent;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.AuthService;
+import org.airahub.interophub.service.EmailMessage;
 import org.airahub.interophub.service.EmailReason;
 import org.airahub.interophub.service.EmailService;
 import org.airahub.interophub.service.EmailTemplates;
@@ -205,9 +206,9 @@ public class SendWelcomeEmailServlet extends HttpServlet {
                         null,
                         null);
 
-                String emailSubject = EmailTemplates.magicLinkSubject();
-                String emailBody = EmailTemplates.magicLinkBody(issuedMagicLink.getMagicLinkUrl());
-                EmailService.SendResult sendResult = emailService.send(normalizedEmail, emailSubject, emailBody);
+                EmailMessage emailMessage = EmailTemplates.magicLinkMessage(EmailReason.MAGIC_LINK, normalizedEmail,
+                        issuedMagicLink.getMagicLinkUrl());
+                EmailService.SendResult sendResult = emailService.send(emailMessage);
 
                 logMagicLinkSendEvent(
                         MagicLinkSendEvent.EventType.SMTP_SEND_SUCCEEDED,
@@ -227,8 +228,8 @@ public class SendWelcomeEmailServlet extends HttpServlet {
                 logEntry.setRecipientEmail(normalizedEmail);
                 logEntry.setRecipientEmailNormalized(normalizedEmail);
                 logEntry.setUserId(user.getUserId());
-                logEntry.setSubject(emailSubject);
-                logEntry.setBodyText(emailBody);
+                logEntry.setSubject(emailMessage.subject());
+                logEntry.setBodyText(sendResult.getBodyText());
                 logEntry.setSmtpMessageId(sendResult.getSmtpMessageId());
                 logEntry.setSmtpProvider(sendResult.getSmtpProvider());
                 logEntry.setMagicId(issuedMagicLink.getMagicId());

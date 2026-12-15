@@ -1,7 +1,5 @@
 package org.airahub.interophub.service;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.EnumSet;
@@ -165,16 +163,16 @@ public class MeetingCommunicationSendService {
                         rendered.getSubject(),
                         communication.getEsMeetingCommunicationId());
 
-                String unsubscribeUrl = baseUrl + "/es/unsubscribe?email="
-                        + URLEncoder.encode(recipient.getEmail(), StandardCharsets.UTF_8)
-                        + "&log_id=" + logId;
-                String finalBody = rendered.getBodyText()
-                        + "\n\n--\nTo manage your email preferences: " + unsubscribeUrl;
+                // Staff-written text in the layout, with a signed opt-out link and
+                // one-click List-Unsubscribe (email template design, Section 2.2).
+                EmailMessage message = EmailMessage.plainText(emailReason, recipient.getEmail(),
+                        rendered.getSubject(), rendered.getBodyText())
+                        .optOut(EmailMessage.OptOut.all())
+                        .footerReason(footerReason(recipient.getPrimaryGroup()))
+                        .build();
+                EmailService.SendResult result = emailService.send(message);
 
-                EmailService.SendResult result = emailService.send(
-                        recipient.getEmail(), rendered.getSubject(), finalBody);
-
-                emailSendLogDao.updateAfterSend(logId, finalBody,
+                emailSendLogDao.updateAfterSend(logId, result.getBodyText(),
                         result.getSmtpMessageId(), result.getSmtpProvider());
 
                 successCount++;
@@ -210,5 +208,18 @@ public class MeetingCommunicationSendService {
                     + " partially sent: " + successCount + " ok, " + failCount + " failed. Errors: "
                     + errors);
         }
+    }
+
+    /** The footer's "why you got this" line for a recipient's group. */
+    static String footerReason(RecipientGroup group) {
+        if (group == null) {
+            return "You got this email about an InteropHub meeting because of your activity on InteropHub.";
+        }
+        return switch (group) {
+            case TOPIC_SUBSCRIBER -> "You got this email because you follow a topic on this meeting's agenda.";
+            case TOPIC_CHAMPION -> "You got this email because you champion or support a topic on this meeting's agenda.";
+            case AGENDA_PRESENTER -> "You got this email because you are presenting at this meeting.";
+            case GENERAL_MEETING_MEMBER -> "You got this email because you take part in this meeting series on InteropHub.";
+        };
     }
 }

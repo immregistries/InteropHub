@@ -107,6 +107,8 @@ public class SettingsServlet extends HttpServlet {
         settings.setSmtpSsl(isChecked(request, "smtpSsl"));
         settings.setSmtpFromEmail(required(request.getParameter("smtpFromEmail"), "SMTP from email"));
         settings.setSmtpFromName(required(request.getParameter("smtpFromName"), "SMTP from name"));
+        settings.setEmailAllowedSenders(trimToNull(request.getParameter("emailAllowedSenders")));
+        settings.setEmailFooterAddress(trimToNull(request.getParameter("emailFooterAddress")));
     }
 
     private Integer parsePort(String rawPort) {
@@ -124,6 +126,14 @@ public class SettingsServlet extends HttpServlet {
 
     private boolean isChecked(HttpServletRequest request, String fieldName) {
         return request.getParameter(fieldName) != null;
+    }
+
+    private String trimToNull(String rawValue) {
+        if (rawValue == null) {
+            return null;
+        }
+        String value = rawValue.trim();
+        return value.isEmpty() ? null : value;
     }
 
     private String trimOrEmpty(String rawValue) {
@@ -233,6 +243,26 @@ public class SettingsServlet extends HttpServlet {
                             "                <input class=\"aira-input\" id=\"smtpFromName\" name=\"smtpFromName\" type=\"text\" value=\""
                                     + escapeHtml(orEmpty(settings.getSmtpFromName())) + "\" />");
                     out.println("              </div>");
+
+                    out.println("              <div class=\"aira-field\">");
+                    out.println("                <label for=\"emailAllowedSenders\">Other allowed From addresses</label>");
+                    out.println(
+                            "                <input class=\"aira-input\" id=\"emailAllowedSenders\" name=\"emailAllowedSenders\" type=\"text\" value=\""
+                                    + escapeHtml(orEmpty(settings.getEmailAllowedSenders())) + "\" />");
+                    out.println("                <p class=\"aira-field-help\">Comma-separated. An email may only use a From address "
+                            + "listed here or the From Email above, such as meetings@immregistries.org for calendar invites.</p>");
+                    out.println("              </div>");
+
+                    out.println("              <div class=\"aira-field\">");
+                    out.println("                <label for=\"emailFooterAddress\">Postal address for the email footer</label>");
+                    out.println(
+                            "                <input class=\"aira-input\" id=\"emailFooterAddress\" name=\"emailFooterAddress\" type=\"text\" value=\""
+                                    + escapeHtml(orEmpty(settings.getEmailFooterAddress())) + "\" />");
+                    out.println("                <p class=\"aira-field-help\">Shown after \"AIRA\" at the bottom of every email. Leave empty to show none.</p>");
+                    out.println("              </div>");
+
+                    out.println("              <p class=\"aira-meta\"><a href=\"" + contextPath
+                            + "/admin/email-preview\">Preview every email</a></p>");
 
                     out.println(
                             "              <label class=\"aira-radio\"><input type=\"checkbox\" name=\"sendTestEmail\" />"

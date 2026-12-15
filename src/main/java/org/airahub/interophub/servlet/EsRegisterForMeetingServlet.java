@@ -28,6 +28,7 @@ import org.airahub.interophub.model.EsTopicMeeting;
 import org.airahub.interophub.model.EsTopicMeetingMember;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.EmailReason;
 import org.airahub.interophub.service.EmailService;
 import org.airahub.interophub.service.EsInterestService;
 import org.airahub.interophub.service.EsNormalizer;
@@ -177,11 +178,11 @@ public class EsRegisterForMeetingServlet extends HttpServlet {
         try {
             List<EsSubscription> recipients = esSubscriptionDao.findSupportsByTopicId(topic.getEsTopicId());
             String recipientRole = "support";
-            String emailReason = "MEETING_REGISTRATION_SUPPORT_NOTIFY";
+            String emailReason = EmailReason.MEETING_REGISTRATION_SUPPORT_NOTIFY;
             if (recipients.isEmpty()) {
                 recipients = esSubscriptionDao.findChampionsByTopicId(topic.getEsTopicId());
                 recipientRole = "champion";
-                emailReason = "MEETING_REGISTRATION_CHAMPION_NOTIFY";
+                emailReason = EmailReason.MEETING_REGISTRATION_CHAMPION_NOTIFY;
             }
             if (recipients.isEmpty()) {
                 return;

@@ -269,6 +269,16 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>AdminEmailPreviewServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.AdminEmailPreviewServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>AdminEmailPreviewServlet</servlet-name>
+    <url-pattern>/admin/email-preview</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>ApiAuthExchangeServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.ApiAuthExchangeServlet</servlet-class>
   </servlet>

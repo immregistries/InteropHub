@@ -101,6 +101,15 @@ public final class EmailReason {
     /** Review round: round summary to the round author at close. */
     public static final String REVIEW_ROUND_SUMMARY = "REVIEW_ROUND_SUMMARY";
 
+    /** Meeting registration notice to a topic's support contact (EsRegisterForMeetingServlet). */
+    public static final String MEETING_REGISTRATION_SUPPORT_NOTIFY = "MEETING_REGISTRATION_SUPPORT_NOTIFY";
+
+    /** Meeting registration notice to a topic's champion (EsRegisterForMeetingServlet). */
+    public static final String MEETING_REGISTRATION_CHAMPION_NOTIFY = "MEETING_REGISTRATION_CHAMPION_NOTIFY";
+
+    /** A signed link to the email preferences page, sent when someone asks for one. */
+    public static final String PREFERENCES_LINK = "PREFERENCES_LINK";
+
     private EmailReason() {
     }
 }

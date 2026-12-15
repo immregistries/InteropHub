@@ -5,3 +5,20 @@
 SET NAMES utf8mb4;
 SET time_zone = '+00:00';
 
+
+-- Email template wave 1 (docs/initiatives/InteropHub_Email_Template_Design.md).
+-- email_link_secret: key for the signed email preference links that replace
+--   /es/unsubscribe?email=; the app makes and saves one the first time it's
+--   needed, so it is left empty here.
+-- email_allowed_senders: other From addresses an email may use besides
+--   smtp_from_email (comma separated), e.g. meetings@immregistries.org.
+-- email_footer_address: AIRA's mailing address for the email footer
+--   (from https://www.immregistries.org/contact-us).
+ALTER TABLE hub_settings
+  ADD COLUMN email_link_secret VARCHAR(128) NULL AFTER email_enabled,
+  ADD COLUMN email_allowed_senders VARCHAR(1000) NULL AFTER email_link_secret,
+  ADD COLUMN email_footer_address VARCHAR(300) NULL AFTER email_allowed_senders;
+
+UPDATE hub_settings
+SET email_footer_address = '1717 Pennsylvania Avenue NW, Suite 1025, Washington, DC 20006'
+WHERE email_footer_address IS NULL;

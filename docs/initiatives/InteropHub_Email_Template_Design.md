@@ -1,6 +1,6 @@
 # InteropHub Email Template and Strategy: Design
 
-**Status:** Approved by Nathan, 14 December 2026 (decisions in Section 8). Not built yet.
+**Status:** Approved by Nathan, 14 December 2026 (decisions in Section 8). Wave 1 built 14 December 2026 (Section 9); not released.
 **Scope from:** Section 11 of `InteropHub_Small_Group_Self_Service_Design.md` (piece 0 in its Section 12). Dandelion action 799489.
 **Shares with:** Section 7.7 of that design (calendar invites need the same multipart `EmailService`).
 
@@ -147,3 +147,18 @@ Waves 1 + 3 plus the infrastructure is about 2.5â€“3.5 days, in line with the 2â
 | 2026-12-14 | At most 3 non-urgent emails (Meeting updates, Notices) per person per day; the rest go into the next daily digest (Section 4.4). |
 | 2026-12-14 | `email_send_log` keeps only the plain-text part (Section 3). |
 | 2026-12-14 | Signed preference links replace the `?email=` unsubscribe link, in wave 1 (Section 4.3). |
+
+## 9. Wave 1 as built
+
+Dandelion action 799491. What exists, and where it differs from the sections above:
+
+- `EmailMessage` (content), `EmailLayout` (HTML and text parts, all escaping), `EmailMimeBuilder` (MIME shape), `EmailCategory` (Section 4.3 table; `EmailCategory.forReason`). Paragraph text is plain; `closingParagraph` holds fine print that goes after the button.
+- `EmailService.send(EmailMessage)` returns the plain-text part in `SendResult.getBodyText()`, which callers log. The old `send(to, subject, text)` wraps the text with the generic footer and a Manage email link. Senders: `fromAddress` must be `smtp_from_email` or listed in the new `hub_settings.email_allowed_senders`, or the default is used.
+- New `hub_settings` columns (in `db/unapplied_updates.sql`): `email_link_secret` (made on first use), `email_allowed_senders`, `email_footer_address` (both on the Hub Settings page; the footer address is set to AIRA's mailing address in `db/unapplied_updates.sql`).
+- Logo: `/image/email-logo.png` (the AIRA logo recoloured for the navy band), not `/hub/images/`.
+- Signed links: `/es/unsubscribe?t=<token>` (manage) and `&scope=all|topic:<id>` (one thing). A GET only shows a confirm button; mail clients' one-click POST does it directly. Old `?email=` links, and broken ones, show a form that emails a fresh link (reason `PREFERENCES_LINK`, only to addresses InteropHub knows, at most one per 10 minutes). "Unsubscribe from everything" now also records a general unsubscribe for people who only followed topics, so every send path's `hasGeneralUnsubscribed` check stops them.
+- Meeting communications: staff text goes into the layout with a one-click opt-out of all InteropHub email (`scope=all`; a per-series opt-out needs the preferences work below).
+- Sign-in emails (`MAGIC_LINK`, `MEETING_MAGIC_LINK`) are written to the layout; subject is now "Your InteropHub sign-in link".
+- Admin preview: `/admin/email-preview` (People menu, and linked from Hub Settings), every reason plus a calendar invite sample, HTML and text side by side, with "Send this sample to me". Review round and meeting samples are representative text until waves 3 and 4 move those composers.
+
+Not in wave 1: per-category or per-kind opt-outs on the preferences page (Section 4.3), and the daily limit (Section 4.4); both go with wave 4. Testing in Outlook, Gmail and Apple Mail needs email turned on (local is the Mailtrap sandbox with sending off) and is still to do.

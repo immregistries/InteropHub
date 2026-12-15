@@ -1,8 +1,6 @@
 package org.airahub.interophub.service;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -440,8 +438,7 @@ public class TopicFollowerManagementService {
 
     private String buildManageLink(String emailRaw, String emailNormalized) {
         String email = emailRaw != null && !emailRaw.isBlank() ? emailRaw : emailNormalized;
-        String encoded = URLEncoder.encode(email, StandardCharsets.UTF_8);
-        return hubLinkService.buildLink("/es/unsubscribe?email=" + encoded);
+        return new EmailPreferenceLinks().manageUrl(email);
     }
 
     private void logSend(String reason, String recipientEmail, String recipientEmailNormalized, Long userId,

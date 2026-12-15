@@ -62,6 +62,7 @@ final class AdminSectionNavRenderer {
                                         new NavItem("Registered Users", "/admin/users"),
                                         new NavItem("Admins", "/admin/users/admins"),
                                         new NavItem("Emails", "/admin/emails"),
+                                        new NavItem("Email Preview", "/admin/email-preview"),
                                         new NavItem("Workspaces", "/admin/workspaces"))));
                         case CONTENT -> List.of(new NavGroup(null, List.of(
                                         new NavItem("IG Topics", "/admin/topics"),

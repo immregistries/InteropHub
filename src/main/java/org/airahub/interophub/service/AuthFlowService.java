@@ -51,7 +51,8 @@ public class AuthFlowService {
     private static final String ATTR_EXTERNAL_RESPONSE_MODE = EXTERNAL_AUTH_ATTRIBUTE_PREFIX + "responseMode";
     private static final String ATTR_INTERNAL_REQUESTED_URL = "interophub.internalAuth.requestedUrl";
 
-    private static final int MAGIC_LINK_DAYS = 7;
+    /** How long a sign-in link works; the sign-in email says so (EmailTemplates). */
+    static final int MAGIC_LINK_DAYS = 7;
     private static final int SESSION_DAYS = 30;
     private static final int LOGIN_CODE_MINUTES = 5;
     private static final int MIN_STATE_LENGTH = 8;

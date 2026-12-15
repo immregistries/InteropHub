@@ -9,35 +9,36 @@ package org.airahub.interophub.service;
  * transport) so that the content of every email is easy to find and change.
  * Callers (servlets) compose the message, then pass subject + bodyText to
  * EmailService.send(), and can log the already-composed text directly.
+ *
+ * Emails moving to the layout (email template design, Section 5) return an
+ * EmailMessage instead, for EmailService.send(EmailMessage); log the
+ * result's bodyText, which is the plain-text part as sent.
  */
 public final class EmailTemplates {
 
     // -------------------------------------------------------------------------
-    // MAGIC_LINK — main registration / sign-in flow
+    // MAGIC_LINK and MEETING_MAGIC_LINK — sign-in links (email template design,
+    // wave 1: the first email written to the layout)
     // -------------------------------------------------------------------------
 
-    public static String magicLinkSubject() {
-        return "Welcome to InteropHub";
-    }
-
-    public static String magicLinkBody(String loginLink) {
-        return "Welcome to InteropHub!\n\n"
-                + "Use this sign-in link to continue:\n"
-                + loginLink + "\n";
-    }
-
-    // -------------------------------------------------------------------------
-    // MEETING_MAGIC_LINK — meeting attendance check-in flow
-    // -------------------------------------------------------------------------
-
-    public static String meetingMagicLinkSubject() {
-        return "Welcome to InteropHub";
-    }
-
-    public static String meetingMagicLinkBody(String loginLink) {
-        return "Welcome to InteropHub!\n\n"
-                + "Use this sign-in link to continue:\n"
-                + loginLink + "\n";
+    /**
+     * The sign-in email for the main sign-in flow (reason MAGIC_LINK) or the
+     * meeting attendance check-in (MEETING_MAGIC_LINK); the text is the same.
+     */
+    public static EmailMessage magicLinkMessage(String reason, String recipientEmail, String loginLink) {
+        return EmailMessage.builder(reason, recipientEmail, "Your InteropHub sign-in link")
+                .category(EmailCategory.ACCOUNT)
+                .preheader("Sign in with one click. The link works once, for " + AuthFlowService.MAGIC_LINK_DAYS + " days.")
+                .heading("Sign in to InteropHub")
+                .paragraph("Use the button below to sign in. The link works once and expires in "
+                        + AuthFlowService.MAGIC_LINK_DAYS + " days.")
+                .primaryAction("Sign in to InteropHub", loginLink)
+                .closingParagraph("If you didn't ask to sign in, you can ignore this email. No one can sign in "
+                        + "with your address without this link.")
+                .signature("InteropHub")
+                .footerReason("You got this email because someone asked to sign in to InteropHub with this "
+                        + "address.")
+                .build();
     }
 
     // -------------------------------------------------------------------------
