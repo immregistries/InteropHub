@@ -41,9 +41,9 @@ Until then, rounds use CSV exports. In the Zoho export, choose the **All** recor
 |---|---|---|---|
 | Organizations | **Zoho** | Zoho → InteropHub. New organizations found in InteropHub → Zoho | InteropHub lines its organizations up to Zoho's list. Organizations first entered in InteropHub are proposed for Zoho in a round. |
 | Contacts (people) | **Zoho** for name, organization, title. **InteropHub** for sign-in, emails, preferences, follows | Both ways | New people and new email addresses found in InteropHub are proposed for Zoho. |
-| Emerging Standards | **InteropHub** | InteropHub → Zoho | Every InteropHub topic is copied to Zoho. Zoho names are updated to InteropHub's names. |
+| Emerging Standards | **InteropHub** | InteropHub → Zoho | Every topic in InteropHub's **Emerging Standards** Topic Space is copied to Zoho. Zoho names are updated to InteropHub's names. |
 | Attendance | **InteropHub**, for meetings it runs | InteropHub → Zoho | Replaces hand entry. Meetings InteropHub doesn't run (board, finance, etc.) stay hand-entered in Zoho. |
-| Partner Engagement | **Mixed, not yet decided** | Not decided | Some records come from InteropHub activity; others are created by staff (for example Mary Beth Kurilo). Needs more thought. |
+| Partner Engagement | **Mixed, not yet decided** | Not decided | Penciled in like Emerging Standards: the topics in its own InteropHub Topic Space would go to Zoho. But other records are created by staff (for example Mary Beth Kurilo) and have no topic. Needs more thought. |
 
 ## What the first round found (2026-12-15)
 
@@ -79,8 +79,8 @@ The InteropHub side was read from the local copy of production; the Zoho side fr
 
 ### Emerging Standards
 
-- Zoho has **66** Emerging Standards records. InteropHub has **237** topics (235 active), of 17 topic types plus 69 with no type.
-- **None of the names match exactly.** InteropHub has renamed many topics: "Serology" is now "Serology Reporting", "SOGI" is now "Sexual Orientation & Gender Identity (SOGI)", "ImmDS + HALO" is now "Immunization CDS (ImmDS + HALO)". So the first pairing has to be done by hand.
+- Zoho has **66** Emerging Standards records. InteropHub's **Emerging Standards Topic Space** has **117** topics (115 active), out of 237 topics across all spaces. Only that space is in scope.
+- **None of the names match exactly.** InteropHub has renamed many topics: "Serology" is now "Serology Reporting", "SOGI" is now "Sexual Orientation & Gender Identity (SOGI)", "ImmDS + HALO" is now "Immunization CDS (ImmDS + HALO)". So the first pairing has to be done by hand. A rough word match finds at least one likely InteropHub candidate for 63 of the 66 Zoho records. About 50 InteropHub topics would be new records in Zoho.
 - Both sides already carry the same kinds of fields: neighborhood, CDC, IIS and EHR priority, and status. InteropHub has more of them (stage, path, summary, Topic Space).
 
 ### Attendance
@@ -155,7 +155,8 @@ Zoho models a *person at an organization*: Erin Roche is one contact at HLN and 
 
 ## Emerging Standards
 
-- InteropHub is the source of truth. **All InteropHub topics are copied to Zoho.** Existing Zoho records are updated to InteropHub's names, never the other way.
+- InteropHub is the source of truth. **Every topic in the Emerging Standards Topic Space is copied to Zoho**: no other Topic Space, and no filtering by topic type. Existing Zoho records are updated to InteropHub's names, never the other way.
+- A topic that moves into or out of the space should be picked up by the next round: a new Zoho record, or a flag for Nathan to decide.
 - A one-time pairing list links each of the 66 Zoho records to its InteropHub topic. InteropHub topics with no Zoho record get a new one. A Zoho record with no InteropHub topic is shown to Nathan to decide.
 - The InteropHub topic needs to remember its Zoho record ID. Until a column exists, the pairing list in the round folder holds it.
 - Fields to copy: name, description or summary, neighborhood, the three priorities, status. InteropHub's stage maps to Zoho's status values: Idea Parking Lot, Gather Information, Draft, Start Development, Pilot, Roll-out, Monitor. That mapping is still to be written.
@@ -169,7 +170,8 @@ Zoho models a *person at an organization*: Erin Roche is one contact at HLN and 
   - workgroup, from the meeting series;
   - number of participants, counted from InteropHub check-ins;
   - a description.
-- **To confirm with Rebecca or the Zoho admin:** whether Zoho links individual contacts to an Attendance record (a related list), or keeps only the count. If it links contacts, each person is linked through the Zoho contact of the email they checked in with.
+- **Who attended:** Nathan may offer to record the individual attendees in Zoho, as well as the count. InteropHub already has them, one row per person per meeting. Each attendee is linked through the Zoho contact of the email they checked in with. Attendees who aren't in Zoho yet are proposed as new contacts in the same round.
+- **To confirm with Rebecca or the Zoho admin:** whether the Attendance module already has a way to link contacts (a related list or a linking module). If not, one would need to be added in Zoho.
 - Meetings InteropHub doesn't run (board, finance, national meeting) stay as they are.
 - The first round should check the overlap: Zoho records that already exist for meetings InteropHub also ran, so they aren't entered twice.
 
@@ -178,6 +180,7 @@ Zoho models a *person at an organization*: Erin Roche is one contact at HLN and 
 Not decided. What's known:
 
 - Some engagements come out of InteropHub activity (Small Groups, initiatives, discovery sessions). Others are created by staff and have nothing to do with InteropHub.
+- Partner Engagement is also a Topic Space in InteropHub. Like Emerging Standards, the topics in that space could become Zoho Partner Engagement records, with InteropHub as their source.
 - Possible direction: InteropHub *proposes* engagement records from its own activity, and staff-created records stay staff-owned in Zoho. If this goes ahead, InteropHub would also need to show Zoho's engagements (read-only) on an organization or initiative.
 - Needs a conversation with Mary Beth Kurilo about how she uses the module.
 
@@ -203,7 +206,6 @@ Either way, changes InteropHub is the authority for (Emerging Standards, Attenda
 
 ## Open questions
 
-- Should "all topics" for Emerging Standards include topic types that aren't standards work (Organization, Country, About AIRA, Funding Diversification, AIRA Technology), or only some Topic Spaces?
-- Does Zoho Attendance link individual contacts?
-- How should Partner Engagement records be split between InteropHub-proposed and staff-owned?
+- Can Zoho Attendance link individual contacts, and does Rebecca want the attendees recorded there?
+- How should Partner Engagement records be split between InteropHub-proposed and staff-owned? Which InteropHub Topic Space is the Partner Engagement space? There's no space by that name today.
 - Should InteropHub meeting-series membership set Zoho's participation checkboxes?
