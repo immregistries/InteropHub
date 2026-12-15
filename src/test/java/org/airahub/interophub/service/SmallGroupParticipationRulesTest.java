@@ -131,4 +131,13 @@ class SmallGroupParticipationRulesTest {
         assertEquals("Ana changed their answer from Group to Following on the participation page.",
                 SmallGroupParticipationRules.timelineText("Ana", Answer.GROUP, Answer.FOLLOWING));
     }
+
+    @Test
+    void invitationTokensAreLongRandomAndUrlSafe() {
+        String one = SmallGroupParticipationService.newToken();
+        String two = SmallGroupParticipationService.newToken();
+        assertEquals(43, one.length());
+        assertTrue(one.matches("[A-Za-z0-9_-]+"));
+        assertFalse(one.equals(two));
+    }
 }

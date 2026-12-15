@@ -1,8 +1,10 @@
 package org.airahub.interophub.servlet;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.URLEncoder;
@@ -13,25 +15,32 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Optional;
 import org.airahub.interophub.model.EsSmallGroup;
+import org.airahub.interophub.model.EsSmallGroupInvitation;
 import org.airahub.interophub.model.EsSmallGroupInvitation.Answer;
 import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.EsNormalizer;
 import org.airahub.interophub.service.ReviewTimes;
 import org.airahub.interophub.service.SmallGroupParticipationRules;
 import org.airahub.interophub.service.SmallGroupParticipationService;
 import org.airahub.interophub.service.SmallGroupParticipationService.View;
+import org.airahub.interophub.service.SmallGroupParticipationService.Visitor;
 import org.immregistries.aira.web.AiraPage;
 
 /**
  * A Small Group's participation page (Small Group design, Section 5): "Join the
- * work group." Step 1 for signed-in people: Group, Reviewer, Following or Declined.
- * {@code ?answer=REVIEWER} pre-selects a choice; nothing is saved until the person
- * presses the button. Route: /es/work-group/{smallGroupId}
+ * work group." Step 1 needs no sign-in (5.5): a personal link carries the
+ * invitation token ({@code ?t=}), and anyone else gives their email (the share
+ * link). {@code ?answer=REVIEWER} pre-selects a choice; nothing is saved until the
+ * person presses the button, because mail scanners follow links. Steps 2 and 3
+ * need an account, so the page offers a sign-in link in place.
+ * Route: /es/work-group/{smallGroupId}
  */
 public class SmallGroupParticipationServlet extends HttpServlet {
     public static final String PATH = "/es/work-group/";
 
+    private static final String SESSION_PREFIX = "interophub.workGroup.invitation.";
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US);
 
     private final AuthFlowService authFlowService = new AuthFlowService();
@@ -42,57 +51,137 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         return (contextPath == null ? "" : contextPath) + PATH + smallGroupId;
     }
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        User user = user(request, response);
-        if (user == null) {
-            return;
-        }
-        Optional<View> view = participation.view(user, groupId(request));
-        if (view.isEmpty()) {
-            missing(request, response);
-            return;
-        }
-        participation.seen(user, view.get());
-        render(request, response, user, view.get(), null);
+    /** Who the request is for: the signed-in user, the token's person, or the person who answered in this session. */
+    private record Who(User signedIn, Visitor visitor, String token, EsSmallGroupInvitation tokenInvitation,
+            EsSmallGroupInvitation.Source source) {
     }
 
     @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Long groupId = groupId(request);
+        if ("1".equals(request.getParameter("forget")) && groupId != null) {
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                session.removeAttribute(SESSION_PREFIX + groupId);
+            }
+            response.sendRedirect(href(request.getContextPath(), groupId));
+            return;
+        }
+        Who who = who(request, groupId);
+        Optional<View> view = participation.view(who.signedIn(), who.visitor(), groupId);
+        if (view.isEmpty()) {
+            if (who.signedIn() == null) {
+                // Perhaps not open yet: the people who run it can sign in to see it.
+                response.sendRedirect(request.getContextPath() + "/home");
+                return;
+            }
+            missing(request, response);
+            return;
+        }
+        participation.seen(view.get(), who.source());
+        render(request, response, who, view.get(), null, null);
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         request.setCharacterEncoding("UTF-8");
         if (!CsrfTokenSupport.isValid(request)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid request token. Reload the page and try again.");
             return;
         }
-        User user = user(request, response);
-        if (user == null) {
+        Long groupId = groupId(request);
+        Who who = who(request, groupId);
+        Visitor visitor = who.visitor();
+        if (visitor == null) {
+            // The share link: the person says who they are.
+            visitor = new Visitor(null, false, trim(request.getParameter("email")), trim(request.getParameter("firstName")),
+                    trim(request.getParameter("lastName")), trim(request.getParameter("organization")), false);
+            String typed = EsNormalizer.normalizeEmail(visitor.email());
+            Long remembered = remembered(request, groupId);
+            if (typed != null && remembered != null) {
+                Visitor same = participation.byId(groupId, remembered)
+                        .filter(invitation -> typed.equals(invitation.getEmailNormalized()))
+                        .map(invitation -> participation.visitorFor(invitation, true)).orElse(null);
+                if (same != null) {
+                    visitor = same;
+                }
+            }
+        }
+        if ("signin".equals(request.getParameter("intent"))) {
+            signIn(request, response, groupId, who, visitor);
             return;
         }
-        Long groupId = groupId(request);
         try {
-            String notice = participation.answer(user, groupId,
-                    SmallGroupParticipationRules.parseChoice(request.getParameter("answer")));
-            response.sendRedirect(href(request.getContextPath(), groupId) + "?notice="
-                    + URLEncoder.encode(notice, StandardCharsets.UTF_8));
+            SmallGroupParticipationService.Result result = participation.answer(who.signedIn(), visitor, groupId,
+                    SmallGroupParticipationRules.parseChoice(request.getParameter("answer")), who.source());
+            if (who.signedIn() == null) {
+                request.getSession(true).setAttribute(SESSION_PREFIX + groupId, result.invitationId());
+            }
+            response.sendRedirect(pagePath(request.getContextPath(), groupId, who.token()) + separator(who.token())
+                    + "notice=" + URLEncoder.encode(result.notice(), StandardCharsets.UTF_8));
         } catch (IllegalArgumentException ex) {
-            Optional<View> view = participation.view(user, groupId);
+            Optional<View> view = participation.view(who.signedIn(), who.visitor(), groupId);
             if (view.isEmpty()) {
                 missing(request, response);
                 return;
             }
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            render(request, response, user, view.get(), ex.getMessage());
+            String signInEmail = ex instanceof SmallGroupParticipationService.SignInNeeded ? visitor.email() : null;
+            render(request, response, who, view.get(), ex.getMessage(), signInEmail);
         }
     }
 
-    private User user(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<User> user = authFlowService.findAuthenticatedUser(request);
-        if (user.isEmpty()) {
-            authFlowService.rememberInternalRequestedUrl(request);
-            response.sendRedirect(request.getContextPath() + "/home");
-            return null;
+    /**
+     * Sends a sign-in link that returns to this page (Section 5.5). Someone without an
+     * account gets a pending one first, so they are not asked to register.
+     */
+    private void signIn(HttpServletRequest request, HttpServletResponse response, Long groupId, Who who,
+            Visitor visitor) throws IOException, ServletException {
+        String posted = EsNormalizer.normalizeEmail(request.getParameter("email"));
+        User account = posted != null && visitor != null && posted.equals(EsNormalizer.normalizeEmail(visitor.email()))
+                ? participation.accountForSignIn(visitor) : null;
+        if (account == null) {
+            Optional<View> view = participation.view(who.signedIn(), who.visitor(), groupId);
+            if (view.isEmpty()) {
+                missing(request, response);
+                return;
+            }
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            render(request, response, who, view.get(), "Enter the email address you answered with.", null);
+            return;
         }
-        return user.get();
+        authFlowService.rememberInternalReturn(request, pagePath("", groupId, who.token()));
+        request.getRequestDispatcher("/send-welcome-email").forward(request, response);
+    }
+
+    private Who who(HttpServletRequest request, Long groupId) {
+        User signedIn = authFlowService.findAuthenticatedUser(request).orElse(null);
+        String token = trim(request.getParameter("t"));
+        EsSmallGroupInvitation tokenInvitation = participation.byToken(groupId, token).orElse(null);
+        if (tokenInvitation == null) {
+            token = null;
+        }
+        if (signedIn != null) {
+            return new Who(signedIn, Visitor.signedIn(signedIn), token, tokenInvitation,
+                    tokenInvitation != null ? tokenInvitation.getSource() : EsSmallGroupInvitation.Source.TOPIC_PAGE);
+        }
+        if (tokenInvitation != null) {
+            return new Who(null, participation.visitorFor(tokenInvitation, true), token, tokenInvitation,
+                    tokenInvitation.getSource());
+        }
+        Long remembered = remembered(request, groupId);
+        EsSmallGroupInvitation answered = participation.byId(groupId, remembered).orElse(null);
+        if (answered != null) {
+            return new Who(null, participation.visitorFor(answered, true), null, null, answered.getSource());
+        }
+        return new Who(null, null, null, null, EsSmallGroupInvitation.Source.SHARE_LINK);
+    }
+
+    private static Long remembered(HttpServletRequest request, Long groupId) {
+        HttpSession session = request.getSession(false);
+        Object value = session == null || groupId == null ? null : session.getAttribute(SESSION_PREFIX + groupId);
+        return value instanceof Long id ? id : null;
     }
 
     private static Long groupId(HttpServletRequest request) {
@@ -112,22 +201,36 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         }
     }
 
-    private void render(HttpServletRequest request, HttpServletResponse response, User user, View view, String error)
-            throws IOException {
+    private static String pagePath(String contextPath, Long groupId, String token) {
+        return href(contextPath, groupId) + (token == null ? "" : "?t=" + URLEncoder.encode(token,
+                StandardCharsets.UTF_8));
+    }
+
+    private static String separator(String token) {
+        return token == null ? "?" : "&";
+    }
+
+    private void render(HttpServletRequest request, HttpServletResponse response, Who who, View view, String error,
+            String signInEmail) throws IOException {
         String contextPath = request.getContextPath();
-        ZoneId zone = ReviewTimes.zone(user);
+        ZoneId zone = ReviewTimes.zone(who.signedIn() != null ? who.signedIn()
+                : view.visitor() == null ? null : view.visitor().account());
         EsSmallGroup group = view.group();
+        String csrf = CsrfTokenSupport.getOrCreateToken(request);
         Answer preselect = SmallGroupParticipationRules.parseChoice(request.getParameter("answer"));
         if (preselect != null && !view.offered().contains(preselect)) {
             preselect = view.offered().contains(Answer.REVIEWER) ? Answer.REVIEWER : null;
         }
-        Answer selected = preselect != null ? preselect : view.current();
+        Answer posted = SmallGroupParticipationRules.parseChoice(request.getParameter("answer"));
+        Answer selected = preselect != null ? preselect : posted != null ? posted : view.current();
         AiraPage page = InteropAiraPageFactory.base(request, group.getSmallGroupName() + " - InteropHub")
                 .applicationSubtitle("Work group")
                 .mainClass("aira-main")
                 .build();
         response.setContentType("text/html;charset=UTF-8");
         response.setHeader("Cache-Control", "private, no-store");
+        response.setHeader("X-Robots-Tag", "noindex");
+        response.setHeader("Referrer-Policy", "no-referrer");
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
             out.println("    <div class=\"aira-container--standard aira-stack\">");
@@ -145,6 +248,18 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             if (error != null) {
                 out.println("      <div class=\"aira-alert aira-alert--error\" role=\"alert\"><p>" + esc(error)
                         + "</p></div>");
+                if (signInEmail != null) {
+                    signInForm(out, contextPath, csrf, group.getEsSmallGroupId(), who.token(), signInEmail,
+                            "Email me a sign-in link");
+                }
+            }
+            if (who.signedIn() != null && who.tokenInvitation() != null
+                    && !who.tokenInvitation().getEmailNormalized().equals(
+                            EsNormalizer.normalizeEmail(who.signedIn().getEmail()))) {
+                out.println("      <div class=\"aira-alert aira-alert--warning\" role=\"status\"><p>This invitation was"
+                        + " sent to " + esc(who.tokenInvitation().getEmail()) + ", but you're signed in as "
+                        + esc(who.signedIn().getEmail()) + ". Your answer will be saved for "
+                        + esc(who.signedIn().getEmail()) + ".</p></div>");
             }
             if (view.canManage()) {
                 out.println("      <div class=\"aira-alert aira-alert--info\" role=\"status\"><p>"
@@ -157,13 +272,27 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             }
             about(out, contextPath, view, zone);
             if (view.accepting()) {
-                stepOne(out, contextPath, CsrfTokenSupport.getOrCreateToken(request), view, selected,
+                stepOne(out, request, contextPath, csrf, who, view, selected,
                         preselect != null && preselect != view.current(), zone);
-                if (view.level() == EsSmallGroupParticipant.Level.GROUP) {
-                    stepTwo(out, contextPath, view);
-                }
-                if (view.level() != null) {
-                    stepThree(out, contextPath, view);
+                if (view.level() != null && who.signedIn() == null && view.visitor() != null) {
+                    out.println("      <section class=\"aira-section-card\" id=\"sign-in\" aria-labelledby=\"sign-in-title\">");
+                    out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                            + " id=\"sign-in-title\">Next: sign in to see your meetings and assignments</h2></div>");
+                    out.println("        <div class=\"aira-section-card__body aira-stack\">");
+                    out.println("          <p>Your meetings, the group's Topic Reference and its review rounds need an"
+                            + " InteropHub account. We'll email a sign-in link to " + esc(view.visitor().email())
+                            + "; it brings you back to this page.</p>");
+                    signInForm(out, contextPath, csrf, group.getEsSmallGroupId(), who.token(), view.visitor().email(),
+                            "Email me a sign-in link");
+                    out.println("        </div>");
+                    out.println("      </section>");
+                } else if (who.signedIn() != null) {
+                    if (view.level() == EsSmallGroupParticipant.Level.GROUP) {
+                        stepTwo(out, contextPath, view);
+                    }
+                    if (view.level() != null) {
+                        stepThree(out, contextPath, view);
+                    }
                 }
             } else if (group.getStatus() == EsSmallGroup.Status.CLOSED
                     || group.getStatus() == EsSmallGroup.Status.CANCELLED) {
@@ -174,6 +303,17 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
+    }
+
+    private void signInForm(PrintWriter out, String contextPath, String csrf, Long groupId, String token, String email,
+            String label) {
+        out.println("      <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId, token)) + "\">");
+        out.println("        <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+        out.println("        <input type=\"hidden\" name=\"intent\" value=\"signin\">");
+        out.println("        <input type=\"hidden\" name=\"email\" value=\"" + esc(email) + "\">");
+        out.println("        <p><button type=\"submit\" class=\"aira-button aira-button--secondary\">" + esc(label)
+                + "</button></p>");
+        out.println("      </form>");
     }
 
     private void about(PrintWriter out, String contextPath, View view, ZoneId zone) {
@@ -208,21 +348,40 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         out.println("      </section>");
     }
 
-    private void stepOne(PrintWriter out, String contextPath, String csrf, View view, Answer selected,
-            boolean confirming, ZoneId zone) {
+    private void stepOne(PrintWriter out, HttpServletRequest request, String contextPath, String csrf, Who who,
+            View view, Answer selected, boolean confirming, ZoneId zone) {
+        Long groupId = view.group().getEsSmallGroupId();
         out.println("      <section class=\"aira-section-card\" id=\"step-1\" aria-labelledby=\"step-1-title\">");
         out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
                 + " id=\"step-1-title\">Step 1. Tell us what you'd like to do</h2></div>");
         out.println("        <div class=\"aira-section-card__body aira-stack\">");
-        out.println("          <p><strong>" + esc(SmallGroupParticipationRules.standing(view.current()))
-                + "</strong></p>");
+        if (view.visitor() != null) {
+            out.println("          <p><strong>" + esc(SmallGroupParticipationRules.standing(view.current()))
+                    + "</strong></p>");
+            if (who.signedIn() == null) {
+                out.println("          <p class=\"aira-meta\">Answering as " + esc(view.visitor().email())
+                        + (who.token() == null ? ". <a class=\"aira-inline-link\" href=\""
+                                + esc(href(contextPath, groupId) + "?forget=1") + "\">Not you?</a>" : ".")
+                        + "</p>");
+            }
+        }
         if (confirming) {
             out.println("          <p class=\"aira-alert aira-alert--info\">Please confirm your answer: check the"
                     + " choice below and press Save my answer.</p>");
         }
-        out.println("          <form method=\"post\" action=\"" + esc(href(contextPath, view.group().getEsSmallGroupId()))
+        out.println("          <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId, who.token()))
                 + "\" class=\"aira-stack\">");
         out.println("            <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+        if (view.visitor() == null) {
+            out.println("            <p>Tell us who you are. If you already have an InteropHub account, you can <a"
+                    + " class=\"aira-inline-link\" href=\"" + esc(contextPath + "/home") + "\">sign in</a> instead.</p>");
+            out.println("            <div class=\"aira-field-row\">");
+            field(out, "firstName", "First name", request.getParameter("firstName"), "given-name", false);
+            field(out, "lastName", "Last name", request.getParameter("lastName"), "family-name", false);
+            out.println("            </div>");
+            field(out, "email", "Email", request.getParameter("email"), "email", true);
+            field(out, "organization", "Organization", request.getParameter("organization"), "organization", false);
+        }
         out.println("            <fieldset class=\"aira-fieldset\">");
         out.println("              <legend class=\"aira-label\">Your answer</legend>");
         if (!view.offered().contains(Answer.GROUP)) {
@@ -242,6 +401,16 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         out.println("          </form>");
         out.println("        </div>");
         out.println("      </section>");
+    }
+
+    private static void field(PrintWriter out, String name, String label, String value, String autocomplete,
+            boolean required) {
+        out.println("            <div class=\"aira-field\"><label class=\"aira-label\" for=\"" + name + "\">"
+                + esc(label) + (required ? "" : " <span class=\"aira-meta\">(optional)</span>") + "</label>");
+        out.println("              <input class=\"aira-input\" id=\"" + name + "\" name=\"" + name + "\" type=\""
+                + ("email".equals(name) ? "email" : "text") + "\" autocomplete=\"" + autocomplete + "\" value=\""
+                + esc(value) + "\" maxlength=\"" + ("email".equals(name) ? 254 : 100) + "\""
+                + (required ? " required" : "") + "></div>");
     }
 
     private void stepTwo(PrintWriter out, String contextPath, View view) {

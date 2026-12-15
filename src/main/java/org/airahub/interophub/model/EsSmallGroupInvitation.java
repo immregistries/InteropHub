@@ -24,6 +24,8 @@ public class EsSmallGroupInvitation {
     /** How the person reached the participation page. */
     public enum Source {
         CAMPAIGN,
+        /** A personal link staff copied from the Small Group page. */
+        STAFF_LINK,
         SHARE_LINK,
         BANNER,
         TOPIC_PAGE,

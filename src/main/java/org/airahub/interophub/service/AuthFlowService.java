@@ -399,6 +399,18 @@ public class AuthFlowService {
     }
 
     /**
+     * Remembers an InteropHub path (such as a Small Group participation page) so the
+     * next magic link returns there. A path that isn't a safe internal one is ignored.
+     */
+    public void rememberInternalReturn(HttpServletRequest request, String path) {
+        if (request == null) {
+            return;
+        }
+        validateInternalRequestedUrl(path)
+                .ifPresent(accepted -> request.getSession(true).setAttribute(ATTR_INTERNAL_REQUESTED_URL, accepted));
+    }
+
+    /**
      * Remembers a hosted-guide path so the next magic link carries it. A new tab
      * that opens the link still returns there. Any other value is dropped.
      */

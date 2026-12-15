@@ -27,6 +27,19 @@ public class EsSmallGroupInvitationDao extends GenericDao<EsSmallGroupInvitation
         }
     }
 
+    public Optional<EsSmallGroupInvitation> findByToken(String token) {
+        if (token == null || token.isBlank()) {
+            return Optional.empty();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery("from EsSmallGroupInvitation i where i.token = :token",
+                    EsSmallGroupInvitation.class)
+                    .setParameter("token", token)
+                    .setMaxResults(1)
+                    .uniqueResultOptional();
+        }
+    }
+
     public List<EsSmallGroupInvitation> findBySmallGroupId(Long smallGroupId) {
         if (smallGroupId == null) {
             return List.of();

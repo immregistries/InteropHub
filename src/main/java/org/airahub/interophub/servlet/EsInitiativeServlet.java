@@ -54,6 +54,7 @@ import org.airahub.interophub.service.PublicUrlService;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
 import org.airahub.interophub.service.SmallGroupParticipantRules;
 import org.airahub.interophub.service.ReviewTimes;
+import org.airahub.interophub.service.SmallGroupParticipationService;
 import org.airahub.interophub.service.SmallGroupService;
 import org.immregistries.aira.web.AiraPage;
 
@@ -196,7 +197,7 @@ public class EsInitiativeServlet extends HttpServlet {
                     return;
                 }
                 if (warning != null) {
-                    flash(request, "warning", warning);
+                    flash(request, "invite-link".equals(action) ? "success" : "warning", warning);
                 } else {
                     flash(request, "success", "Saved.");
                 }
@@ -936,6 +937,7 @@ public class EsInitiativeServlet extends HttpServlet {
             case "remove-participant" -> "remove-participant";
             case "group-status" -> "group-status";
             case "save-participation" -> "participation";
+            case "invite-link" -> "invite-link";
             case "save-small-group" -> "edit-details";
             default -> null;
         };
@@ -1471,6 +1473,14 @@ public class EsInitiativeServlet extends HttpServlet {
                         localTime(param(request, "groupRegistrationClosesAt"), ReviewTimes.zone(user)),
                         ReviewTimes.zone(user));
                 yield null;
+            }
+            case "invite-link" -> {
+                String token = new SmallGroupParticipationService().inviteToken(user, initiative, group,
+                        param(request, "email"));
+                yield "Personal invitation link for " + param(request, "email").trim() + ": "
+                        + publicUrls.resolveExternalUrl(SmallGroupParticipationServlet.PATH + group.getEsSmallGroupId()
+                                + "?t=" + token)
+                        + " It opens the participation page as that person, without signing in. Send it only to them.";
             }
             case "group-status" -> {
                 smallGroups.changeStatus(user, initiative, group, enumParam(EsSmallGroup.Status.class, param(request, "status")),

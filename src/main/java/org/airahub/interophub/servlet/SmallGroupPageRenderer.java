@@ -518,6 +518,10 @@ final class SmallGroupPageRenderer {
             out.println("          <div class=\"aira-cluster\">");
             out.println("            <button class=\"aira-button aira-button--small aira-button--secondary\" type=\"button\""
                     + " data-dialog-open=\"participation\">Change</button>");
+            if (accepting) {
+                out.println("            <button class=\"aira-button aira-button--small aira-button--ghost\""
+                        + " type=\"button\" data-dialog-open=\"invite-link\">Personal invitation link</button>");
+            }
             out.println("          </div>");
         }
         out.println("        </div>");
@@ -552,7 +556,26 @@ final class SmallGroupPageRenderer {
         out.println("      </section>");
         if (canEdit) {
             participationDialog(out, group, zone, input);
+            if (accepting) {
+                inviteLinkDialog(out, input);
+            }
         }
+    }
+
+    /** Section 5.5: a link that opens the participation page as one person, without signing in. */
+    private static void inviteLinkDialog(PrintWriter out, FormInput input) {
+        String id = "invite-link";
+        InitiativePageRenderer.dialogStart(out, id, "Personal invitation link", input);
+        out.println("        <h3 class=\"aira-dialog__title\" id=\"" + id + "-title\">Personal invitation link</h3>");
+        out.println("        <form class=\"aira-form\" method=\"post\" action=\"\">");
+        InitiativePageRenderer.formError(out, input, id);
+        out.println("          <input type=\"hidden\" name=\"action\" value=\"" + id + "\" />");
+        out.println("          <p class=\"aira-meta\">The link opens the participation page as this person, so they"
+                + " can answer without signing in. Send it only to them. The general link above asks people for"
+                + " their email instead.</p>");
+        textField(out, "inviteEmail", "email", "Email", input.value(id, "email", ""), 254, true);
+        InitiativePageRenderer.dialogActions(out, id, "Make the link");
+        out.println("        </form></dialog>");
     }
 
     private static void participationDialog(PrintWriter out, EsSmallGroup group, ZoneId zone, FormInput input) {
