@@ -1,6 +1,6 @@
 # InteropHub and Zoho CRM Synchronization Design
 
-**Status:** Draft plan, December 15, 2026 (Dandelion action 799507). This document records the direction and the decisions made so far. **No InteropHub code or schema work starts yet.** A related area of InteropHub (email templates and email preferences) is mid-change, and this work waits until that lands. The first real effects are likely to be data moved *into Zoho*, done by hand through reviewed rounds. Nothing changes inside InteropHub.
+**Status:** Draft plan, December 15, 2026 (Dandelion action 799507). **On hold until January 2027:** no further steps until Nathan has Zoho API access (see "Meeting, 2026-12-15" below). This document records the direction and the decisions made so far. **No InteropHub code or schema work starts yet.** A related area of InteropHub (email templates and email preferences) is mid-change, and this work waits until that lands. The first real effects are likely to be data moved *into Zoho*, done by hand through reviewed rounds. Nothing changes inside InteropHub.
 
 ## Purpose
 
@@ -28,7 +28,7 @@ The automated sync is designed only after the rounds have settled the matching r
 
 ### Zoho access
 
-The claude.ai Zoho CRM connector signs in as Nathan. On 2026-12-15 every call returned `NO_PERMISSION` (`Crm_Implied_RetriveFor_ZohoMcp`). Nathan is asking the Zoho admin for API/MCP access with:
+The claude.ai Zoho CRM connector signs in as Nathan. On 2026-12-15 every call returned `NO_PERMISSION` (`Crm_Implied_RetriveFor_ZohoMcp`). Julie is requesting API/MCP access for Nathan (agreed at the 2026-12-15 meeting), with:
 
 - **read and write** on Contacts and Orgs (Accounts);
 - **create and edit** on Emerging Standards, Attendance and Partner Engagement.
@@ -44,6 +44,7 @@ Until then, rounds use CSV exports. In the Zoho export, choose the **All** recor
 | Emerging Standards | **InteropHub** | InteropHub → Zoho | Every topic in InteropHub's **Emerging Standards** Topic Space is copied to Zoho. Zoho names are updated to InteropHub's names. |
 | Attendance | **InteropHub**, for meetings it runs | InteropHub → Zoho | Replaces hand entry. Meetings InteropHub doesn't run (board, finance, etc.) stay hand-entered in Zoho. |
 | Partner Engagement | **Mixed, not yet decided** | Not decided | Penciled in like Emerging Standards: the topics in its own InteropHub Topic Space would go to Zoho. But other records are created by staff (for example Mary Beth Kurilo) and have no topic. Needs more thought. |
+| Emerging Standards Contacts | **Not decided** | Not decided | Added 2026-12-15. Meant to hold the current status of the engagement pipeline, but hasn't been kept up to date. Nathan wants to revive it; whether it lives in Zoho, InteropHub or both is still to discuss. |
 
 ## What the first round found (2026-12-15)
 
@@ -184,6 +185,25 @@ Not decided. What's known:
 - Possible direction: InteropHub *proposes* engagement records from its own activity, and staff-created records stay staff-owned in Zoho. If this goes ahead, InteropHub would also need to show Zoho's engagements (read-only) on an organization or initiative.
 - Needs a conversation with Mary Beth Kurilo about how she uses the module.
 
+## Emerging Standards Contacts
+
+Added at the 2026-12-15 meeting, when Julie pointed out that it hasn't been updated. What's known:
+
+- The module was meant to hold the current status of the engagement pipeline: who is engaged with which emerging standard, and how far along.
+- Nathan wants to revive it. It may stay in Zoho, move to InteropHub (which already knows who follows, attends and comments on each topic), or be fed from InteropHub into Zoho.
+- To discuss in January: what the pipeline stages are, who keeps it current, and where it lives.
+
+## Meeting, 2026-12-15
+
+Dandelion action 799484, with Julie.
+
+- **Zoho access:** Julie will request Zoho API/MCP access for Nathan.
+- **InteropHub account:** Julie will get an InteropHub account.
+- **Emerging Standards Contacts:** Julie pointed out that this module hasn't been updated. It's now part of this plan (see above); where it should live is still open.
+- **On hold:** Nathan takes no further steps on the sync until January 2027, and starts once he has Zoho API access.
+- **Next meeting:** January 12, 2027, with Julie and Shelby, to continue this discussion.
+- Not covered at this meeting: the Attendance question for Rebecca, Partner Engagement.
+
 ## Later: automated sync
 
 Penciled in only. To be designed once the rounds have settled the rules:
@@ -195,7 +215,7 @@ Either way, changes InteropHub is the authority for (Emerging Standards, Attenda
 
 ## Next steps
 
-1. Get Zoho API/MCP access (Nathan, at today's meeting).
+1. Get Zoho API/MCP access (Julie is requesting it; agreed 2026-12-15). Nothing else starts before January 2027.
 2. Round 1 follow-ups, data only, no InteropHub changes:
    - pair the Zoho Emerging Standards with InteropHub topics, and propose the renames and new records;
    - review the 26 name-only contact matches and the 22 people not in Zoho;
@@ -209,3 +229,4 @@ Either way, changes InteropHub is the authority for (Emerging Standards, Attenda
 - Can Zoho Attendance link individual contacts, and does Rebecca want the attendees recorded there?
 - How should Partner Engagement records be split between InteropHub-proposed and staff-owned? Which InteropHub Topic Space is the Partner Engagement space? There's no space by that name today. Probably Building Bridges, and the Zoho module may need changes to fit. Not settled yet; to discuss.
 - Should InteropHub meeting-series membership set Zoho's participation checkboxes?
+- Emerging Standards Contacts: what are the pipeline stages, who keeps them current, and should the module live in Zoho, InteropHub or both?
