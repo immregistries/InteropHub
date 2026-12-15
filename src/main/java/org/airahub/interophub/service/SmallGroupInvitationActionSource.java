@@ -10,7 +10,6 @@ import org.airahub.interophub.dao.EsInitiativeMemberDao;
 import org.airahub.interophub.dao.EsSmallGroupDao;
 import org.airahub.interophub.dao.EsSmallGroupInvitationDao;
 import org.airahub.interophub.dao.EsSmallGroupParticipantDao;
-import org.airahub.interophub.dao.EsSubscriptionDao;
 import org.airahub.interophub.dao.UserDao;
 import org.airahub.interophub.model.EsInitiative;
 import org.airahub.interophub.model.EsInitiativeManager;
@@ -18,17 +17,17 @@ import org.airahub.interophub.model.EsInitiativeMember;
 import org.airahub.interophub.model.EsSmallGroup;
 import org.airahub.interophub.model.EsSmallGroupInvitation;
 import org.airahub.interophub.model.EsSmallGroupParticipant;
-import org.airahub.interophub.model.EsSubscription;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.model.UserAction;
 
 /**
  * Small Group invitations in the action queue and on topic pages (Small Group
- * design, Section 5.2): "You're invited to the <i>Cycle 1</i> work group." Until
- * campaigns exist (piece 5), the invited people are the signed-in followers of the
- * group topic and the initiative's primary topic, while the participation page is
- * open. The item goes away once they answer (any answer, including Following) or
- * snooze it. People who run the initiative aren't asked. Key: the Small Group id.
+ * design, Sections 5.2 and 8.1): "You're invited to the <i>Cycle 1</i> work group."
+ * The invited people are those a campaign has sent the invitation to (piece 5),
+ * while the participation page is open. The banner shows on the group topic and the
+ * initiative's primary topic. The item goes away once they answer (any answer,
+ * including Following) or snooze it. People who run the initiative aren't asked.
+ * Key: the Small Group id.
  * Nothing goes in the staff digest: reminders by email are the campaign's job.
  */
 public class SmallGroupInvitationActionSource implements UserActionSource {
@@ -49,7 +48,6 @@ public class SmallGroupInvitationActionSource implements UserActionSource {
     private final EsInitiativeMemberDao memberDao = new EsInitiativeMemberDao();
     private final EsSmallGroupParticipantDao participantDao = new EsSmallGroupParticipantDao();
     private final EsSmallGroupInvitationDao invitationDao = new EsSmallGroupInvitationDao();
-    private final EsSubscriptionDao subscriptionDao = new EsSubscriptionDao();
     private final UserDao userDao = new UserDao();
 
     @Override
@@ -99,11 +97,7 @@ public class SmallGroupInvitationActionSource implements UserActionSource {
             if (initiative == null || manages(user, initiative)) {
                 continue;
             }
-            if (!follows(user.getUserId(), email, group.getEsTopicId())
-                    && !follows(user.getUserId(), email, initiative.getPrimaryEsTopicId())) {
-                continue;
-            }
-            if (answered(group, email) || participating(user, email, group)) {
+            if (!invitedNotAnswered(group, user.getUserId(), email) || participating(user, email, group)) {
                 continue;
             }
             pending.add(new Pending(group, initiative));
@@ -144,21 +138,18 @@ public class SmallGroupInvitationActionSource implements UserActionSource {
         return false;
     }
 
-    private boolean follows(Long userId, String email, Long topicId) {
-        if (topicId == null) {
-            return false;
+    /** A campaign has emailed them (by their email, or their account) and they haven't answered. */
+    private boolean invitedNotAnswered(EsSmallGroup group, Long userId, String email) {
+        Optional<EsSmallGroupInvitation> invitation = invitationDao.findByGroupAndEmail(group.getEsSmallGroupId(),
+                email);
+        if (invitation.isEmpty()) {
+            invitation = invitationDao.findByGroupAndUser(group.getEsSmallGroupId(), userId);
         }
-        Optional<EsSubscription> follow = subscriptionDao.findByUserOrEmailAndTopic(userId, email, topicId);
-        return follow.map(EsSubscription::getStatus)
-                .map(status -> status == EsSubscription.SubscriptionStatus.SUBSCRIBED
-                        || status == EsSubscription.SubscriptionStatus.CHAMPION
-                        || status == EsSubscription.SubscriptionStatus.SUPPORT)
-                .orElse(false);
+        return invitation.map(SmallGroupInvitationActionSource::waiting).orElse(false);
     }
 
-    private boolean answered(EsSmallGroup group, String email) {
-        return invitationDao.findByGroupAndEmail(group.getEsSmallGroupId(), email)
-                .map(EsSmallGroupInvitation::getAnswer).isPresent();
+    static boolean waiting(EsSmallGroupInvitation invitation) {
+        return invitation.getInvitedAt() != null && invitation.getAnswer() == null;
     }
 
     private boolean participating(User user, String email, EsSmallGroup group) {

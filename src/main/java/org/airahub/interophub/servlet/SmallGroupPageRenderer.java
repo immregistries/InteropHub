@@ -21,6 +21,7 @@ import org.airahub.interophub.service.ChecklistDueDates;
 import org.airahub.interophub.service.ChecklistHints;
 import org.airahub.interophub.service.PeopleToBringIn;
 import org.airahub.interophub.service.ReviewTimes;
+import org.airahub.interophub.service.SmallGroupCampaignService;
 import org.airahub.interophub.service.SmallGroupParticipantRules;
 import org.airahub.interophub.service.SmallGroupParticipationRules;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
@@ -87,9 +88,9 @@ final class SmallGroupPageRenderer {
             Map<Long, List<EsInitiativeTimelineEntry>> itemTimeline, List<EsInitiativeTimelineEntry> checklistTimeline,
             List<EsInitiativeTimelineEntry> groupTimeline, User viewer, ChecklistHints.Facts facts,
             boolean upgradeAvailable, int availableVersion, boolean showRemoved, boolean hideDone, boolean templateAdmin,
-            String participationUrl, FormInput input) {
+            String participationUrl, List<SmallGroupCampaignService.Summary> campaigns, FormInput input) {
         header(out, contextPath, base, group, topic, topics, seriesChoices, guideChoices, linkedGuide, canEdit, input);
-        participation(out, group, participationUrl, ReviewTimes.zone(viewer), canEdit, input);
+        participation(out, base, group, participationUrl, campaigns, ReviewTimes.zone(viewer), canEdit, input);
         participants(out, contextPath, base, initiative, participants, users, organizationNames, registeredIds,
                 followingIds, registrationUrl, earlierGroups, canEdit, input);
         bringIn(out, base, initiative, bringIn, bringFilter, canEdit);
@@ -508,8 +509,8 @@ final class SmallGroupPageRenderer {
      * Small Group design, Sections 5.1 and 5.4: whether people can answer on the
      * participation page, its link, and when Group registration closes.
      */
-    private static void participation(PrintWriter out, EsSmallGroup group, String participationUrl, ZoneId zone,
-            boolean canEdit, FormInput input) {
+    private static void participation(PrintWriter out, String base, EsSmallGroup group, String participationUrl,
+            List<SmallGroupCampaignService.Summary> campaigns, ZoneId zone, boolean canEdit, FormInput input) {
         boolean accepting = SmallGroupParticipationRules.accepting(group.isParticipationOpen(), group.getStatus());
         out.println("      <section class=\"aira-section-card\" aria-labelledby=\"participation-title\">");
         out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
@@ -519,6 +520,8 @@ final class SmallGroupPageRenderer {
             out.println("            <button class=\"aira-button aira-button--small aira-button--secondary\" type=\"button\""
                     + " data-dialog-open=\"participation\">Change</button>");
             if (accepting) {
+                out.println("            <a class=\"aira-button aira-button--small aira-button--primary\" href=\""
+                        + attr(base + "/invite") + "\">Invite people</a>");
                 out.println("            <button class=\"aira-button aira-button--small aira-button--ghost\""
                         + " type=\"button\" data-dialog-open=\"invite-link\">Personal invitation link</button>");
             }
@@ -552,6 +555,9 @@ final class SmallGroupPageRenderer {
                         + ReviewTimes.full(group.getGroupRegistrationClosesAt(), zone)
                         + ". After that, only the Group choice goes away; you can still add people to the Group here.")
                 + "</p>");
+        if (canEdit) {
+            campaigns(out, base, campaigns, accepting);
+        }
         out.println("        </div>");
         out.println("      </section>");
         if (canEdit) {
@@ -560,6 +566,35 @@ final class SmallGroupPageRenderer {
                 inviteLinkDialog(out, input);
             }
         }
+    }
+
+    /** Section 8.1: the invitations sent so far, with how far each has got. */
+    private static void campaigns(PrintWriter out, String base, List<SmallGroupCampaignService.Summary> campaigns,
+            boolean accepting) {
+        if (campaigns == null || campaigns.isEmpty()) {
+            if (accepting) {
+                out.println("          <p class=\"aira-meta\">No invitations sent yet. Invite people emails each"
+                        + " person their own link, and shows them a banner and an Action needed item when they sign"
+                        + " in.</p>");
+            }
+            return;
+        }
+        out.println("          <div class=\"aira-table-wrap\"><table class=\"aira-table\"><caption>Invitations"
+                + "</caption><thead><tr>");
+        out.println("            <th scope=\"col\">Sent</th><th scope=\"col\">By</th><th scope=\"col\">Emailed</th>"
+                + "<th scope=\"col\">Waiting to send</th><th scope=\"col\">Answered</th><th scope=\"col\">Bounced</th>"
+                + (accepting ? "<th scope=\"col\"><span class=\"aira-visually-hidden\">Actions</span></th>" : ""));
+        out.println("          </tr></thead><tbody>");
+        for (SmallGroupCampaignService.Summary summary : campaigns) {
+            out.println("            <tr><td>" + InitiativeHtml.esc(ReviewTimes.date(summary.campaign().getCreatedAt()))
+                    + "</td><td>" + InitiativeHtml.esc(summary.createdBy() == null ? "" : summary.createdBy())
+                    + "</td><td>" + summary.invited() + "</td><td>" + summary.waiting() + "</td><td>"
+                    + summary.answered() + "</td><td>" + summary.bounced() + "</td>"
+                    + (accepting ? "<td><a class=\"aira-inline-link\" href=\"" + attr(base + "/invite?campaign="
+                            + summary.campaign().getEsSmallGroupCampaignId()) + "\">Add people</a></td>" : "")
+                    + "</tr>");
+        }
+        out.println("          </tbody></table></div>");
     }
 
     /** Section 5.5: a link that opens the participation page as one person, without signing in. */

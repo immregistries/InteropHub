@@ -52,6 +52,18 @@ public class UserDao extends GenericDao<User, Long> {
         }
     }
 
+    /** Accounts for any of these normalized emails. */
+    public List<User> findByEmailsNormalized(java.util.Collection<String> emailsNormalized) {
+        if (emailsNormalized == null || emailsNormalized.isEmpty()) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery("from User u where u.emailNormalized in (:emails)", User.class)
+                    .setParameterList("emails", emailsNormalized)
+                    .getResultList();
+        }
+    }
+
     public List<User> findRecentRegistrations(int limit) {
         try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
             return session.createQuery("from User u order by u.createdAt desc", User.class)

@@ -42,6 +42,17 @@ class SmallGroupInvitationActionSourceTest {
     }
 
     @Test
+    void onlyInvitationsACampaignSentAndNoOneAnsweredAreWaiting() {
+        org.airahub.interophub.model.EsSmallGroupInvitation invitation =
+                new org.airahub.interophub.model.EsSmallGroupInvitation();
+        assertFalse(SmallGroupInvitationActionSource.waiting(invitation));
+        invitation.setInvitedAt(java.time.LocalDateTime.now());
+        assertTrue(SmallGroupInvitationActionSource.waiting(invitation));
+        invitation.setAnswer(org.airahub.interophub.model.EsSmallGroupInvitation.Answer.FOLLOWING);
+        assertFalse(SmallGroupInvitationActionSource.waiting(invitation));
+    }
+
+    @Test
     void keysAreSmallGroupIds() {
         assertEquals(7L, SmallGroupInvitationActionSource.parse(" 7 "));
         assertNull(SmallGroupInvitationActionSource.parse("7:3"));

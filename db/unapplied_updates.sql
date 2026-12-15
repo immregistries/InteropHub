@@ -107,3 +107,38 @@ CREATE TABLE es_small_group_invitation (
   CONSTRAINT fk_es_small_group_invitation_member FOREIGN KEY (es_initiative_member_id)
     REFERENCES es_initiative_member (es_initiative_member_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Small Group invitation campaigns (Small Group design, Sections 8.1 and 9;
+-- piece 5a). One row per Invite people send: who was chosen (audience_json:
+-- topic ids, roster statuses and individual emails, kept as chosen), the
+-- organizer's note above the standard invitation, and when it goes. send_at is
+-- when the emails are due (now, or later in piece 5b); sent_at is when the
+-- first send finished. reminder_at and reminder_sent_at are for the one
+-- reminder (piece 5b). The people are the invitations that name the campaign:
+-- an invitation with invited_at still empty is waiting to be sent, which is
+-- also how people added to a campaign later get the same email.
+CREATE TABLE es_small_group_campaign (
+  es_small_group_campaign_id BIGINT NOT NULL AUTO_INCREMENT,
+  es_small_group_id BIGINT NOT NULL,
+  audience_json TEXT NOT NULL,
+  organizer_note TEXT NULL,
+  send_at DATETIME(6) NOT NULL,
+  reminder_at DATETIME(6) NULL,
+  sent_at DATETIME(6) NULL,
+  reminder_sent_at DATETIME(6) NULL,
+  created_by_user_id BIGINT NOT NULL,
+  created_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (es_small_group_campaign_id),
+  KEY idx_es_small_group_campaign_group (es_small_group_id),
+  CONSTRAINT fk_es_small_group_campaign_group FOREIGN KEY (es_small_group_id)
+    REFERENCES es_small_group (es_small_group_id),
+  CONSTRAINT fk_es_small_group_campaign_user FOREIGN KEY (created_by_user_id) REFERENCES auth_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- The campaign that invited the person (the latest, if more than one did).
+ALTER TABLE es_small_group_invitation
+  ADD COLUMN es_small_group_campaign_id BIGINT NULL AFTER es_initiative_member_id,
+  ADD KEY idx_es_small_group_invitation_campaign (es_small_group_campaign_id),
+  ADD CONSTRAINT fk_es_small_group_invitation_campaign FOREIGN KEY (es_small_group_campaign_id)
+    REFERENCES es_small_group_campaign (es_small_group_campaign_id);

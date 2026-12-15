@@ -42,6 +42,94 @@ public final class EmailTemplates {
     }
 
     // -------------------------------------------------------------------------
+    // SMALL_GROUP_INVITATION — a campaign's invitation to a Small Group (Small
+    // Group design, Sections 5.2 and 8.1; email template design wave 2)
+    // -------------------------------------------------------------------------
+
+    /**
+     * What a Small Group invitation says. {@code pageUrl} is the person's own
+     * participation page link (with their token); each button adds a
+     * pre-selected answer that the page asks them to confirm. {@code closesText}:
+     * when Group registration closes, in the recipient's zone, or null.
+     * {@code groupOpen}: false once Group registration has closed, so the Group
+     * choice is left out.
+     */
+    public record SmallGroupInvite(String to, String firstName, String groupName, String initiativeName,
+            String description, String cycleStartText, String closesText, String pageUrl, boolean groupOpen,
+            String organizerNote, String senderName, String senderEmail) {
+    }
+
+    public static EmailMessage smallGroupInvitationMessage(SmallGroupInvite invite) {
+        String group = invite.groupName();
+        String subject = "Join the " + group + " work group?"
+                + (invite.closesText() != null && invite.groupOpen() ? " Answer by " + dayOf(invite.closesText()) : "");
+        String sender = invite.senderName() == null || invite.senderName().isBlank() ? null : invite.senderName().trim();
+        EmailMessage.Builder builder = EmailMessage.builder(EmailReason.SMALL_GROUP_INVITATION, invite.to(), subject)
+                .preheader(invite.initiativeName() + ": tell us whether you'd like to join the group, review its"
+                        + " work, or just follow along.")
+                .contextLine(invite.initiativeName() + " \u00b7 " + group)
+                .heading("Would you like to join the " + group + " work group?");
+        if (invite.firstName() != null && !invite.firstName().isBlank()) {
+            builder.paragraph("Hi " + invite.firstName().trim() + ",");
+        }
+        for (String paragraph : EmailMessage.splitParagraphs(invite.organizerNote())) {
+            builder.paragraph(paragraph);
+        }
+        if (invite.description() != null && !invite.description().isBlank()) {
+            builder.paragraph(invite.description().trim());
+        }
+        if (invite.groupOpen()) {
+            builder.paragraph("Group members attend the group's meetings and take on its assignments. Reviewers"
+                    + " don't attend; they review what the group produces. You can also just follow along, or let"
+                    + " us know it isn't for you.");
+        } else {
+            builder.paragraph("Registration for the group itself has closed, but you can still review what the"
+                    + " group produces without attending its meetings, or just follow along.");
+        }
+        if (invite.cycleStartText() != null) {
+            builder.detail("Starts", invite.cycleStartText());
+        }
+        if (invite.closesText() != null && invite.groupOpen()) {
+            builder.detail("Group registration closes", invite.closesText());
+        }
+        String url = invite.pageUrl();
+        String join = url.contains("?") ? "&" : "?";
+        if (invite.groupOpen()) {
+            builder.primaryAction("Join the group", url + join + "answer=GROUP")
+                    .secondaryAction("Be a reviewer", url + join + "answer=REVIEWER");
+        } else {
+            builder.primaryAction("Be a reviewer", url + join + "answer=REVIEWER");
+        }
+        builder.secondaryAction("Just follow along", url + join + "answer=FOLLOWING")
+                .secondaryAction("Other choices", url)
+                .closingParagraph("Each choice opens your page for this work group, where you confirm your answer."
+                        + " You can come back to it later to see where you stand or change your answer.")
+                .signature(sender == null ? "InteropHub" : sender)
+                .footerReason("You got this email because " + (sender == null ? "the people who run it" : sender)
+                        + " invited you to the " + group + " work group of " + invite.initiativeName() + ".")
+                .optOut(EmailMessage.OptOut.all());
+        if (sender != null) {
+            builder.fromName(sender + " via InteropHub");
+        }
+        if (invite.senderEmail() != null && !invite.senderEmail().isBlank()) {
+            builder.replyTo(invite.senderEmail().trim());
+        }
+        return builder.build();
+    }
+
+    /** "Friday, 15 January 2027, 5:00 PM EST" to "15 January". */
+    static String dayOf(String fullText) {
+        String[] parts = fullText.split(",");
+        if (parts.length >= 2) {
+            String[] dayMonthYear = parts[1].trim().split(" ");
+            if (dayMonthYear.length >= 2) {
+                return dayMonthYear[0] + " " + dayMonthYear[1];
+            }
+        }
+        return fullText;
+    }
+
+    // -------------------------------------------------------------------------
     // PRESENTER_INVITATION — notify a newly-added presenter
     // -------------------------------------------------------------------------
 

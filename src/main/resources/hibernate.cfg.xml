@@ -114,6 +114,7 @@
     <mapping class="org.airahub.interophub.model.EsSmallGroup"/>
     <mapping class="org.airahub.interophub.model.EsSmallGroupParticipant"/>
     <mapping class="org.airahub.interophub.model.EsSmallGroupInvitation"/>
+    <mapping class="org.airahub.interophub.model.EsSmallGroupCampaign"/>
     <mapping class="org.airahub.interophub.model.EsChecklist"/>
     <mapping class="org.airahub.interophub.model.EsChecklistItem"/>
     <mapping class="org.airahub.interophub.model.Supporter"/>

@@ -725,6 +725,26 @@ public class EsSubscriptionDao extends GenericDao<EsSubscription, Long> {
     }
 
     /**
+     * Topic follows of any of the given topics in any status (active or
+     * unsubscribed). Used by Small Group invitation campaigns, which invite the
+     * active followers and count the ones who unfollowed.
+     */
+    public List<EsSubscription> findTopicFollowsByTopicIds(java.util.Collection<Long> topicIds) {
+        if (topicIds == null || topicIds.isEmpty()) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "from EsSubscription s where s.esTopicId in :ids and s.subscriptionType = :type"
+                            + " order by s.createdAt asc, s.esSubscriptionId asc",
+                    EsSubscription.class)
+                    .setParameterList("ids", topicIds)
+                    .setParameter("type", EsSubscription.SubscriptionType.TOPIC)
+                    .getResultList();
+        }
+    }
+
+    /**
      * Returns a map of topic ID to active (SUBSCRIBED, CHAMPION, or SUPPORT)
      * follower count for each of the given topic IDs. Topics with no followers are
      * omitted.

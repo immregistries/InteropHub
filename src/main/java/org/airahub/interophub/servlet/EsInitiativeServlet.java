@@ -13,6 +13,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +31,7 @@ import org.airahub.interophub.model.EsInitiativeMember;
 import org.airahub.interophub.model.EsInitiativeOrganization;
 import org.airahub.interophub.model.EsInitiativeTimelineEntry;
 import org.airahub.interophub.model.EsSmallGroup;
+import org.airahub.interophub.model.EsSmallGroupCampaign;
 import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.EsSubscription;
 import org.airahub.interophub.model.EsTopic;
@@ -51,6 +53,8 @@ import org.airahub.interophub.service.PeopleDirectory;
 import org.airahub.interophub.service.PeopleSearch;
 import org.airahub.interophub.service.PeopleToBringIn;
 import org.airahub.interophub.service.PublicUrlService;
+import org.airahub.interophub.service.SmallGroupCampaignAudience;
+import org.airahub.interophub.service.SmallGroupCampaignService;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
 import org.airahub.interophub.service.SmallGroupParticipantRules;
 import org.airahub.interophub.service.ReviewTimes;
@@ -190,6 +194,10 @@ public class EsInitiativeServlet extends HttpServlet {
             if ("small-groups".equals(section)) {
                 if (!InitiativeAccess.canEditSmallGroup(level)) {
                     throw new IllegalArgumentException("You don't have permission to change this Small Group.");
+                }
+                if (parts.length == 4 && "invite".equals(parts[3])) {
+                    postInvite(request, response, user, initiative, level, parts, action);
+                    return;
                 }
                 String warning = dispatchSmallGroup(request, user, initiative, parts, action);
                 if (wantsJson(request)) {
@@ -1314,6 +1322,10 @@ public class EsInitiativeServlet extends HttpServlet {
             renderSmallGroupUpgrade(request, response, initiative, group, level, input);
             return;
         }
+        if (parts.length == 4 && "invite".equals(parts[3])) {
+            renderInvite(request, response, initiative, group, level, input, null);
+            return;
+        }
         if (parts.length != 3) {
             renderMissing(request, response);
             return;
@@ -1401,7 +1413,8 @@ public class EsInitiativeServlet extends HttpServlet {
                         checklistEntries, groupEntries, user, facts, upgrade, availableVersion,
                         "1".equals(param(request, "removed")), "1".equals(param(request, "hideDone")),
                         authFlowService.isAdminUser(user), publicUrls.resolveExternalUrl(
-                                SmallGroupParticipationServlet.PATH + group.getEsSmallGroupId()), input));
+                                SmallGroupParticipationServlet.PATH + group.getEsSmallGroupId()),
+                        canEdit ? new SmallGroupCampaignService().summaries(group) : List.of(), input));
     }
 
     private void renderSmallGroupUpgrade(HttpServletRequest request, HttpServletResponse response,
@@ -1425,6 +1438,144 @@ public class EsInitiativeServlet extends HttpServlet {
         page(request, response, "Template upgrade - InteropHub", initiative, "small-groups", input,
                 out -> SmallGroupPageRenderer.upgrade(out, base, fromVersion, next, result,
                         group.acceptsTemplateUpgrade()));
+    }
+
+    /** Small Group design, Section 8.1: preview or send an invitation campaign, or add people to one. */
+    private void postInvite(HttpServletRequest request, HttpServletResponse response, User user,
+            EsInitiative initiative, InitiativeAccess.Level level, String[] parts, String action) throws IOException {
+        EsSmallGroup group = smallGroup(initiative, parts[2]);
+        if (group == null) {
+            throw new IllegalArgumentException("That Small Group was not found.");
+        }
+        SmallGroupCampaignService campaigns = new SmallGroupCampaignService();
+        Long campaignId = longParam(request, "campaign");
+        List<String> emails = SmallGroupCampaignAudience.parseEmails(param(request, "emails"));
+        if (SmallGroupInvitePageRenderer.PREVIEW.equals(action)) {
+            SmallGroupCampaignService.Preview preview = campaignId != null
+                    ? campaigns.previewAdd(user, initiative, group, campaignId, emails)
+                    : campaigns.preview(user, initiative, group, inviteChoice(request, emails), param(request, "note"));
+            renderInvite(request, response, initiative, group, level, FormInput.none(), preview);
+            return;
+        }
+        if (!SmallGroupInvitePageRenderer.SEND.equals(action)) {
+            throw new IllegalArgumentException("That action is not recognized.");
+        }
+        int count = campaignId != null ? campaigns.addPeople(user, initiative, group, campaignId, emails)
+                : campaigns.send(user, initiative, group, inviteChoice(request, emails), param(request, "note"));
+        flash(request, "success", "Sending the invitation to " + ReviewTimes.count(count, "person", "people")
+                + ". Each gets their own link; the list below shows how far it has got.");
+        redirect(response, request, initiative, "/small-groups/" + group.getEsSmallGroupId());
+    }
+
+    private SmallGroupCampaignAudience.Choice inviteChoice(HttpServletRequest request, List<String> emails) {
+        Set<EsInitiativeMember.MemberStatus> statuses = new LinkedHashSet<>();
+        for (String status : values(request, "statuses")) {
+            statuses.add(enumParam(EsInitiativeMember.MemberStatus.class, status));
+        }
+        return new SmallGroupCampaignAudience.Choice(inviteTopicIds(request), statuses, emails);
+    }
+
+    private List<Long> inviteTopicIds(HttpServletRequest request) {
+        List<Long> ids = new ArrayList<>();
+        for (String value : values(request, "topicIds")) {
+            try {
+                Long id = Long.valueOf(value.trim());
+                if (!ids.contains(id)) {
+                    ids.add(id);
+                }
+            } catch (NumberFormatException ignored) {
+                // "None" in the extra topic list.
+            }
+        }
+        return ids;
+    }
+
+    private static List<String> values(HttpServletRequest request, String name) {
+        String[] raw = request.getParameterValues(name);
+        List<String> list = new ArrayList<>();
+        if (raw != null) {
+            for (String value : raw) {
+                if (value != null && !value.isBlank()) {
+                    list.add(value.trim());
+                }
+            }
+        }
+        return list;
+    }
+
+    private void renderInvite(HttpServletRequest request, HttpServletResponse response, EsInitiative initiative,
+            EsSmallGroup group, InitiativeAccess.Level level, FormInput input,
+            SmallGroupCampaignService.Preview preview) throws IOException {
+        String back = "/small-groups/" + group.getEsSmallGroupId();
+        if (!InitiativeAccess.canEditSmallGroup(level)) {
+            redirect(response, request, initiative, back);
+            return;
+        }
+        SmallGroupCampaignService campaigns = new SmallGroupCampaignService();
+        EsSmallGroupCampaign campaign = campaigns.campaign(group, longParam(request, "campaign")).orElse(null);
+        boolean posted = "POST".equalsIgnoreCase(request.getMethod());
+        EsTopic groupTopic = group.getEsTopicId() == null ? null : initiatives.findTopic(group.getEsTopicId()).orElse(null);
+        EsTopic primaryTopic = initiative.getPrimaryEsTopicId() == null ? null
+                : initiatives.findTopic(initiative.getPrimaryEsTopicId()).orElse(null);
+        List<Long> topicIds;
+        List<String> statuses;
+        String note;
+        if (campaign != null) {
+            SmallGroupCampaignAudience.Choice stored = SmallGroupCampaignAudience.Choice.fromJson(
+                    campaign.getAudienceJson());
+            topicIds = stored.topicIds();
+            statuses = new ArrayList<>();
+            for (EsInitiativeMember.MemberStatus status : EsInitiativeMember.MemberStatus.values()) {
+                if (stored.statuses().contains(status)) {
+                    statuses.add(status.name());
+                }
+            }
+            note = campaign.getOrganizerNote();
+        } else if (posted) {
+            topicIds = inviteTopicIds(request);
+            statuses = values(request, "statuses");
+            note = param(request, "note");
+        } else {
+            topicIds = new ArrayList<>();
+            if (groupTopic != null) {
+                topicIds.add(groupTopic.getEsTopicId());
+            }
+            if (primaryTopic != null && !topicIds.contains(primaryTopic.getEsTopicId())) {
+                topicIds.add(primaryTopic.getEsTopicId());
+            }
+            statuses = List.of();
+            note = "";
+        }
+        List<EsTopic> otherTopics = new ArrayList<>();
+        Map<Long, String> topicNames = new HashMap<>();
+        for (EsTopic topic : topicChoices(initiative, null)) {
+            topicNames.put(topic.getEsTopicId(), topic.getTopicName());
+            if ((groupTopic == null || !topic.getEsTopicId().equals(groupTopic.getEsTopicId()))
+                    && (primaryTopic == null || !topic.getEsTopicId().equals(primaryTopic.getEsTopicId()))) {
+                otherTopics.add(topic);
+            }
+        }
+        if (groupTopic != null) {
+            topicNames.put(groupTopic.getEsTopicId(), groupTopic.getTopicName());
+        }
+        otherTopics.sort(java.util.Comparator.comparing(topic -> topic.getTopicName() == null ? ""
+                : topic.getTopicName().toLowerCase(java.util.Locale.ROOT)));
+        String sentBy = null;
+        if (campaign != null) {
+            for (SmallGroupCampaignService.Summary summary : campaigns.summaries(group)) {
+                if (summary.campaign().getEsSmallGroupCampaignId().equals(campaign.getEsSmallGroupCampaignId())) {
+                    sentBy = summary.createdBy();
+                }
+            }
+        }
+        SmallGroupInvitePageRenderer.Form form = new SmallGroupInvitePageRenderer.Form(topicIds, statuses,
+                posted ? (param(request, "emails") == null ? "" : param(request, "emails")) : "",
+                note == null ? "" : note, campaign);
+        String base = request.getContextPath() + "/es/initiatives/" + initiative.getInitiativeCode() + back;
+        String smallSentBy = sentBy;
+        page(request, response, "Invite people - " + group.getSmallGroupName() + " - InteropHub", initiative,
+                "small-groups", input, out -> SmallGroupInvitePageRenderer.page(out, base, initiative, group,
+                        groupTopic, primaryTopic, otherTopics, topicNames, form, preview, smallSentBy, input));
     }
 
     /** A datetime-local value read in the zone, as a stored time; null when blank. */

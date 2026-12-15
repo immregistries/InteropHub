@@ -110,6 +110,9 @@ public final class EmailReason {
     /** A signed link to the email preferences page, sent when someone asks for one. */
     public static final String PREFERENCES_LINK = "PREFERENCES_LINK";
 
+    /** Small Group invitation campaign: the invitation (Small Group design, Section 8.1). */
+    public static final String SMALL_GROUP_INVITATION = "SMALL_GROUP_INVITATION";
+
     private EmailReason() {
     }
 }

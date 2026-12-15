@@ -76,6 +76,10 @@ public class EsSmallGroupInvitation {
     @Column(name = "es_initiative_member_id")
     private Long esInitiativeMemberId;
 
+    /** The campaign that invited the person, the latest if more than one did (piece 5). */
+    @Column(name = "es_small_group_campaign_id")
+    private Long esSmallGroupCampaignId;
+
     @Column(name = "token", length = 64)
     private String token;
 
@@ -123,6 +127,14 @@ public class EsSmallGroupInvitation {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    public Long getEsSmallGroupCampaignId() {
+        return esSmallGroupCampaignId;
+    }
+
+    public void setEsSmallGroupCampaignId(Long esSmallGroupCampaignId) {
+        this.esSmallGroupCampaignId = esSmallGroupCampaignId;
     }
 
     public Long getEsSmallGroupInvitationId() {

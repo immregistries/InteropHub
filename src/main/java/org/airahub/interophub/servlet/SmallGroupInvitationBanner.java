@@ -11,9 +11,9 @@ import org.airahub.interophub.service.SmallGroupInvitationActionSource;
 import org.airahub.interophub.service.UserActionQueueService;
 
 /**
- * Small Group design, Section 5.2: the banner a signed-in follower of an invited
- * topic sees until they answer or snooze the invitation. The same item is in their
- * Action needed queue.
+ * Small Group design, Sections 5.2 and 8.1: the banner a signed-in person a campaign
+ * invited sees on the group topic and the initiative's primary topic, until they
+ * answer or snooze the invitation. The same item is in their Action needed queue.
  */
 final class SmallGroupInvitationBanner {
 
