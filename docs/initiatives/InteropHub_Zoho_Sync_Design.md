@@ -207,5 +207,5 @@ Either way, changes InteropHub is the authority for (Emerging Standards, Attenda
 ## Open questions
 
 - Can Zoho Attendance link individual contacts, and does Rebecca want the attendees recorded there?
-- How should Partner Engagement records be split between InteropHub-proposed and staff-owned? Which InteropHub Topic Space is the Partner Engagement space? There's no space by that name today.
+- How should Partner Engagement records be split between InteropHub-proposed and staff-owned? Which InteropHub Topic Space is the Partner Engagement space? There's no space by that name today. Probably Building Bridges, and the Zoho module may need changes to fit. Not settled yet; to discuss.
 - Should InteropHub meeting-series membership set Zoho's participation checkboxes?
