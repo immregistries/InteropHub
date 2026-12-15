@@ -1,9 +1,9 @@
 # Small Group Self-Service: Design Addendum
 
-**Status:** Draft for Nathan's review. First draft 14 December 2026; revised the same day with Nathan's first feedback. Nothing here is scheduled or built yet.
+**Status:** Approved without changes at the 14 December 2026 afternoon meeting. The email template work (piece 0) is under way: wave 1 is built. The rest isn't built yet. Work goes ahead one Dandelion action at a time, in the order in Section 12.
 **Adds to:** `InteropHub_Initiatives_Design.md` (Phases 1–3 built; Phase 4 not built), `../topic-reference-review-rounds-design.md` (released in 0.13.0) and `../tasks/topic-reference-private-hosting.md`.
 **Sources:** the 3 December 2026 meeting with Melissa, Sabrina and Nick, and Nathan's follow-up decisions on 14 December 2026 (Dandelion action 798807).
-**Pilots:** the Pfizer Risk-Based Forecasting proof of concept (primary topic #141) and the Indiana School Immunization Interoperability Project (primary topic #77). Both start their first Small Group in January 2027; exact dates to be confirmed the week of 14 December.
+**Pilots:** the Pfizer Risk-Based Forecasting proof of concept (primary topic #141) and the Indiana School Immunization Interoperability Project (primary topic #77). Indiana goes first: its first Small Group meets for the first time on Tuesday, 12 January 2027 (the full schedule is in Section 13). Risk-Based Forecasting follows; its dates aren't set yet.
 
 ## 1. Purpose
 
@@ -30,7 +30,7 @@ A Small Group is **focused and asks everyone to commit their time and be present
 6. **Agreeing to a level is agreeing to review.** Group and Reviewer people are added to review rounds already confirmed. They are not asked again, and they can still step out of any round (Section 6).
 7. **"Everyone who is a reviewer" is one choice when setting up a round.** A round can draw on a Small Group's Group people, its Reviewers, or both, and people who join later are added automatically (Section 6).
 8. **Calendar invites are a general meeting feature, not a Small Group one.** Each meeting's calendar is either **managed outside InteropHub** (how all meetings work today, and the default) or **managed by InteropHub**, never both. Existing meetings and series are unchanged. InteropHub-managed meetings send each person their own invite, track what was sent, and send updates and cancellations. Every meeting page offers an "Add to my calendar" download (Section 7).
-9. **For Small Groups, only Group participants get meeting invites,** and only for the meetings they said they can attend (Sections 5.3 and 7.5). Invites come from `meetings@immregistries.org` if it can be set up, otherwise from `informatics-noreply@immregistries.org` (Section 7.6).
+9. **For Small Groups, only Group participants get meeting invites,** and only for the meetings they said they can attend (Sections 5.3 and 7.5). For now, invites come from `informatics-noreply@immregistries.org`, today's sender. `meetings@immregistries.org` may replace it later (Section 7.6).
 9a. **The viewer's time zone is visible on every meeting page and can be changed in place.** The change is saved to their profile, and the meetings are relisted in the new time zone (Section 7A).
 10. **An invitation campaign with a coverage view**, so staff know everyone has been reached and what they chose (Section 8).
 11. **A separate task makes InteropHub's emails look better overall,** with one template and a coherent strategy. The emails in this design are written to that template once it exists (Section 11).
@@ -294,9 +294,11 @@ The invite's ORGANIZER and the email's From must be the same address, or Outlook
 
 **Decided (14 December 2026):** try to set up `meetings@immregistries.org` first, and fall back to `informatics-noreply@immregistries.org` if it can't be done in time. A switch later is a small job: these meetings aren't scheduled far ahead, so only a few open invites would need to be cancelled and re-sent.
 
+**Updated (15 December 2026):** use `informatics-noreply@immregistries.org`, the current sender, for the pilots. There's no news on `meetings@immregistries.org`, and the setup step below is on hold. Invites are sent with `RSVP=FALSE`, so few replies are expected and InteropHub doesn't read them. Any that come in are kept on that account and can be read there if needed, so the "nobody reads it" point above matters less. The organizer address stays a setting.
+
 The original recommendation, kept for the record: a dedicated meetings address, with the organizer's name in the display name ("Sabrina via InteropHub" or "AIRA Meetings"). To start, its incoming mail can simply be kept and not read. Attendee entries are sent with `RSVP=FALSE`, which tells most clients not to send a reply at all. If the dedicated address can't be set up in time for January, `informatics-noreply@` with `RSVP=FALSE` works for the pilots. The organizer address is a setting, not hard-coded, and the invite log records which address each invite was sent from, so a switch is handled by cancelling and re-sending from the new address.
 
-**Setup step:** ask whoever runs AIRA's email to create `meetings@immregistries.org` (a shared mailbox, or an alias whose mail is kept), and confirm InteropHub's mail server is allowed to send as it (SPF and DKIM for immregistries.org). Send test invites from it to Outlook, Gmail and Apple Calendar.
+**Setup step (on hold):** ask whoever runs AIRA's email to create `meetings@immregistries.org` (a shared mailbox, or an alias whose mail is kept), and confirm InteropHub's mail server is allowed to send as it (SPF and DKIM for immregistries.org). Send test invites from it to Outlook, Gmail and Apple Calendar.
 
 ### 7.7 What has to be built
 
@@ -393,14 +395,14 @@ The task's scope, to be designed on its own:
 - Moving existing emails (sign-in, welcome, meeting notices, review rounds, digests) onto the template.
 - The multipart support it needs is the same as calendar invites need (Section 7.7), so `EmailService` changes once.
 
-## 12. Proposed Order of Work
+## 12. Order of Work
 
-These are estimates to review, not scheduled actions. Both pilots start in January, and the holidays fall in between, so what's needed to **start recruiting** comes first.
+Approved 14 December 2026. The work is done in this order, as one open Dandelion action at a time. Each action ends by updating this section and proposing the next one. The sizes are still estimates. Indiana's first meeting is on 12 January 2027 and the holidays fall in between, so what's needed to **start recruiting** comes first.
 
 | # | Piece | Depends on | Rough size |
 |---|---|---|---|
-| 0 | **Email template and strategy** (separate task, Section 11): template, multipart `EmailService`, strategy note. **Starting 14 December 2026**, ahead of the rest of the plan's approval. | — | 2–3 days |
-| 0a | **Set up `meetings@immregistries.org`** with whoever runs AIRA's email, or confirm the fallback to `informatics-noreply@` | — | Outside the code; ask early |
+| 0 | **Email template and strategy** (separate task, Section 11): template, multipart `EmailService`, strategy note. Started 14 December 2026; design approved and wave 1 built (`InteropHub_Email_Template_Design.md`). | — | 2–3 days |
+| 0a | ~~**Set up `meetings@immregistries.org`**~~ On hold (15 December 2026): the pilots use `informatics-noreply@` (Section 7.6) | — | — |
 | 1 | **Small Group Topic Reference type**: template, sections, marker, kickoff question set (`content-publishing-templates` release), guide link on the Small Group | — | 1–2 days |
 | 2 | **Group-only guide access**: `audience` on the guide document, checks on serving and comments | 1 | 1 day |
 | 3 | **Participation levels**: `participation_level`, the Level column, copying levels into new groups | — | 0.5–1 day |
@@ -415,13 +417,48 @@ These are estimates to review, not scheduled actions. Both pilots start in Janua
 
 That totals roughly 17–23 days. A pilot can start recruiting once 1–5 are in (0 can be cut down to "the new emails use the template" if time is short). The kickoff round needs 6. Pieces 7–10 can follow while the group is recruiting, as long as they're ready before the cycle's first meeting, because Group members can download invites (7) in the meantime.
 
+**Working back from Indiana's dates (Section 13):**
+
+- **Recruiting opens** as soon as 1–5 are in. That's about 8–11 days of work from 15 December, with the holidays in between, so roughly the turn of the year. Recruiting starts while fewer than three weeks of working time remain, so it is the date to watch. If it slips, a cut-down 5 (one invitation email and the Coverage tab, with the reminder and export later) gets recruiting going sooner.
+- **Group members registered and confirmed by Tuesday, 5 January 2027**, a week before the first meeting. The kickoff round (6) should be ready to start then.
+- **Calendar invites (7–10) and time zones (6a)** should be ready before 5 January too, so confirmed Group members get their invites that week. If 9–10 aren't ready, Add to my calendar (7) covers the first meeting.
+- **Group registration closes** at the end of the first week, around Friday, 15 January 2027 (Section 5.4). This is the first real use of the close date in piece 4.
+
 Phase 4 of the initiative design (the public Initiatives menu, initiative-level apply and join, and the primary topic banner) is not required for the pilots. The group topic's **Take part** button and the participation page are the way in. Only the confirmation when unfollowing the primary topic is worth doing alongside piece 4.
 
-## 13. Open Questions
+## 13. Pilot Schedule and Open Questions
 
-1. **Pilot dates.** Recruiting start, cycle start and the meeting dates for each pilot's first Small Group, expected the week of 14 December.
-2. **Email task scope.** The email task starts first (14 December). Does it move every existing email onto the template before the pilots, or the new emails first and the rest afterward? To be settled in that task's own design.
-3. **Approval.** The rest of this plan goes to the afternoon meeting on 14 December for approval.
+### 13.1 Indiana: the first Small Group
+
+Indiana (primary topic #77) is the first pilot. The meetings are set (all times Eastern):
+
+| Date | Meeting | Time (ET) |
+|---|---|---|
+| Tuesday, 12 January 2027 | Week 1 meeting | 1:00 PM |
+| Tuesday, 19 January 2027 | Week 2 meeting | 1:00 PM |
+| (week 3, 26 January) | No meeting | — |
+| Tuesday, 2 February 2027 | Week 4 intensive, part 1 | 1:00–5:00 PM |
+| Wednesday, 3 February 2027 | Week 4 intensive, part 2 | 9:00 AM–1:00 PM |
+| Tuesday, 9 February 2027 | Week 5 wrap-up | 1:00 PM |
+
+The second intensive day was given as "Wednesday, February 2". 2 February 2027 is a Tuesday, so this records it as Wednesday, 3 February. The end times of the weekly meetings and the wrap-up aren't set yet.
+
+Not set yet, but expected:
+
+- **Registered and confirmed** a week before the first meeting, so by Tuesday, 5 January 2027.
+- **Group registration closes** at the end of the first week, around Friday, 15 January 2027. The exact time isn't set.
+- **The Small Group finishes** after the wrap-up meeting on 9 February 2027. After that, Reviewer sign-up closes too.
+- The date recruiting opens isn't set. Section 12 shows when the software allows it.
+
+### 13.2 Risk-Based Forecasting
+
+Follows Indiana. No dates yet.
+
+### 13.3 Open questions
+
+1. ~~**Pilot dates.**~~ Indiana's meeting dates are set (13.1). Still open: the recruiting start, the exact registration close time, and all of Risk-Based Forecasting's dates.
+2. ~~**Email task scope.**~~ Settled 14 December 2026 in `InteropHub_Email_Template_Design.md`: the new emails first, with a generic wrapper on all the others until they move over.
+3. ~~**Approval.**~~ Approved without changes at the 14 December 2026 afternoon meeting.
 
 ## 14. Decisions Log
 
@@ -440,3 +477,7 @@ Phase 4 of the initiative design (the public Initiatives menu, initiative-level 
 | 2026-12-14 | Group registration closes at a date and time the Small Group sets, not by default. After it, only the Group option goes away and people are told to contact the organizer. Reviewers can sign up until the Small Group is finished. |
 | 2026-12-14 | The viewer's time zone is shown on meeting pages and can be changed there; the change is saved to their profile and the meetings are relisted in it. |
 | 2026-12-14 | Chat, a pre-meeting checklist and reading invite replies are deferred until needed. |
+| 2026-12-14 | The plan was approved without changes at the afternoon meeting. |
+| 2026-12-15 | Indiana is the first pilot. Its meetings are 12 and 19 January, 2–3 February (the intensive) and 9 February 2027 (Section 13.1). Group members are to be confirmed a week before the first meeting. Group registration closes at the end of the first week, and the Small Group finishes after the last meeting. Risk-Based Forecasting follows, with no dates yet. |
+| 2026-12-15 | Invites come from `informatics-noreply@immregistries.org`, the current sender. `meetings@immregistries.org` is on hold. InteropHub doesn't read replies; any that come in can be seen on that account. |
+| 2026-12-15 | The order of work is run one Dandelion action at a time. Each action updates this plan and proposes the next. |
