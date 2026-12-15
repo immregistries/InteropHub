@@ -1000,6 +1000,15 @@
     <url-pattern>/es/initiatives/*</url-pattern>
   </servlet-mapping>
 
+  <servlet>
+    <servlet-name>SmallGroupParticipationServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.SmallGroupParticipationServlet</servlet-class>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>SmallGroupParticipationServlet</servlet-name>
+    <url-pattern>/es/work-group/*</url-pattern>
+  </servlet-mapping>
+
   <servlet-mapping>
     <servlet-name>EsTopicsServlet</servlet-name>
     <url-pattern>/es/topics</url-pattern>

@@ -61,3 +61,49 @@ ALTER TABLE es_guide_document
 -- become GROUP through the default.
 ALTER TABLE es_small_group_participant
   ADD COLUMN participation_level VARCHAR(16) NOT NULL DEFAULT 'GROUP' AFTER participant_role;
+
+-- Small Group participation page, step 1 (Small Group design, Sections 5.1,
+-- 5.4, 8.3 and 9; piece 4). participation_open: the organizer has opened the
+-- participation page (set when recruiting starts). group_registration_closes_at:
+-- after this time only the Group choice goes away; empty means it never closes.
+-- Times are stored the way review round times are (the server's zone, UTC in
+-- production).
+ALTER TABLE es_small_group
+  ADD COLUMN participation_open TINYINT(1) NOT NULL DEFAULT 0 AFTER guide_document_id,
+  ADD COLUMN group_registration_closes_at DATETIME(6) NULL AFTER participation_open;
+
+-- One row per person per Small Group: how they were reached and what they
+-- answered (GROUP, REVIEWER, FOLLOWING, DECLINED, STOPPED_FOLLOWING, OPTED_OUT).
+-- Group and Reviewer answers also make the person a participant; every answer
+-- change goes on the initiative timeline, so the history is kept there. token is
+-- for the per-person email links (piece 4b); the reach columns are filled by
+-- campaigns (piece 5). es_initiative_member.member_source gains INVITATION
+-- (a VARCHAR, so no change here).
+CREATE TABLE es_small_group_invitation (
+  es_small_group_invitation_id BIGINT NOT NULL AUTO_INCREMENT,
+  es_small_group_id BIGINT NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  email_normalized VARCHAR(254) NOT NULL,
+  user_id BIGINT NULL,
+  es_initiative_member_id BIGINT NULL,
+  token VARCHAR(64) NULL,
+  source VARCHAR(16) NOT NULL,
+  invited_at DATETIME(6) NULL,
+  reminded_at DATETIME(6) NULL,
+  bounced_at DATETIME(6) NULL,
+  first_seen_at DATETIME(6) NULL,
+  answer VARCHAR(24) NULL,
+  answered_at DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (es_small_group_invitation_id),
+  UNIQUE KEY uq_es_small_group_invitation_email (es_small_group_id, email_normalized),
+  UNIQUE KEY uq_es_small_group_invitation_token (token),
+  KEY idx_es_small_group_invitation_user (user_id),
+  KEY idx_es_small_group_invitation_member (es_initiative_member_id),
+  CONSTRAINT fk_es_small_group_invitation_group FOREIGN KEY (es_small_group_id)
+    REFERENCES es_small_group (es_small_group_id),
+  CONSTRAINT fk_es_small_group_invitation_user FOREIGN KEY (user_id) REFERENCES auth_user (user_id),
+  CONSTRAINT fk_es_small_group_invitation_member FOREIGN KEY (es_initiative_member_id)
+    REFERENCES es_initiative_member (es_initiative_member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

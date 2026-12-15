@@ -1,6 +1,7 @@
 package org.airahub.interophub.servlet;
 
 import java.io.PrintWriter;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,7 +20,9 @@ import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.ChecklistDueDates;
 import org.airahub.interophub.service.ChecklistHints;
 import org.airahub.interophub.service.PeopleToBringIn;
+import org.airahub.interophub.service.ReviewTimes;
 import org.airahub.interophub.service.SmallGroupParticipantRules;
+import org.airahub.interophub.service.SmallGroupParticipationRules;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
 
 final class SmallGroupPageRenderer {
@@ -84,8 +87,9 @@ final class SmallGroupPageRenderer {
             Map<Long, List<EsInitiativeTimelineEntry>> itemTimeline, List<EsInitiativeTimelineEntry> checklistTimeline,
             List<EsInitiativeTimelineEntry> groupTimeline, User viewer, ChecklistHints.Facts facts,
             boolean upgradeAvailable, int availableVersion, boolean showRemoved, boolean hideDone, boolean templateAdmin,
-            FormInput input) {
+            String participationUrl, FormInput input) {
         header(out, contextPath, base, group, topic, topics, seriesChoices, guideChoices, linkedGuide, canEdit, input);
+        participation(out, group, participationUrl, ReviewTimes.zone(viewer), canEdit, input);
         participants(out, contextPath, base, initiative, participants, users, organizationNames, registeredIds,
                 followingIds, registrationUrl, earlierGroups, canEdit, input);
         bringIn(out, base, initiative, bringIn, bringFilter, canEdit);
@@ -497,6 +501,81 @@ final class SmallGroupPageRenderer {
         textField(out, "removeNote", "note", "Note", input.value("remove-participant", "note", ""), 500, false);
         out.println("          <p class=\"aira-meta\">Removing someone leaves their topic follows as they are.</p>");
         InitiativePageRenderer.dialogActions(out, id, "Remove");
+        out.println("        </form></dialog>");
+    }
+
+    /**
+     * Small Group design, Sections 5.1 and 5.4: whether people can answer on the
+     * participation page, its link, and when Group registration closes.
+     */
+    private static void participation(PrintWriter out, EsSmallGroup group, String participationUrl, ZoneId zone,
+            boolean canEdit, FormInput input) {
+        boolean accepting = SmallGroupParticipationRules.accepting(group.isParticipationOpen(), group.getStatus());
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"participation-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"participation-title\">Participation page</h2>");
+        if (canEdit) {
+            out.println("          <div class=\"aira-cluster\">");
+            out.println("            <button class=\"aira-button aira-button--small aira-button--secondary\" type=\"button\""
+                    + " data-dialog-open=\"participation\">Change</button>");
+            out.println("          </div>");
+        }
+        out.println("        </div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
+        String state;
+        if (accepting) {
+            state = "Open: anyone with the link, or who sees Take part on the group's topic, can say whether they"
+                    + " want to be in the Group, review, keep following, or decline.";
+        } else if (group.isParticipationOpen()) {
+            state = "Closed, because the Small Group is " + group.getStatus().getLabel().toLowerCase(java.util.Locale.ROOT)
+                    + ".";
+        } else {
+            state = "Not open yet. Only the people who run this Small Group can see the page.";
+        }
+        out.println("          <p>" + InitiativePageRenderer.badge(accepting ? "ACTIVE" : "PLANNING",
+                accepting ? "Open" : "Not open") + " " + InitiativeHtml.esc(state) + "</p>");
+        if (participationUrl != null) {
+            out.println("          <p><a class=\"aira-inline-link\" href=\"" + attr(participationUrl) + "\">"
+                    + InitiativeHtml.esc(participationUrl) + "</a> <button class=\"aira-button aira-button--small"
+                    + " aira-button--ghost\" type=\"button\" data-copy-value=\"" + attr(participationUrl)
+                    + "\">Copy link</button></p>");
+        }
+        out.println("          <p>" + InitiativeHtml.esc(group.getGroupRegistrationClosesAt() == null
+                ? "Group registration has no close date, so it stays open. Reviewers can sign up until the Small"
+                        + " Group is closed."
+                : "Group registration " + (SmallGroupParticipationRules.groupClosed(group.getGroupRegistrationClosesAt(),
+                        java.time.LocalDateTime.now()) ? "closed " : "closes ")
+                        + ReviewTimes.full(group.getGroupRegistrationClosesAt(), zone)
+                        + ". After that, only the Group choice goes away; you can still add people to the Group here.")
+                + "</p>");
+        out.println("        </div>");
+        out.println("      </section>");
+        if (canEdit) {
+            participationDialog(out, group, zone, input);
+        }
+    }
+
+    private static void participationDialog(PrintWriter out, EsSmallGroup group, ZoneId zone, FormInput input) {
+        String id = "participation";
+        String action = "save-participation";
+        InitiativePageRenderer.dialogStart(out, id, "Participation page", input);
+        out.println("        <h3 class=\"aira-dialog__title\" id=\"" + id + "-title\">Participation page</h3>");
+        out.println("        <form class=\"aira-form\" method=\"post\" action=\"\">");
+        InitiativePageRenderer.formError(out, input, action);
+        out.println("          <input type=\"hidden\" name=\"action\" value=\"" + action + "\" />");
+        boolean open = "1".equals(input.value(action, "participationOpen", group.isParticipationOpen() ? "1" : ""));
+        out.println("          <label class=\"aira-check\" for=\"participationOpen\"><input type=\"checkbox\""
+                + " id=\"participationOpen\" name=\"participationOpen\" value=\"1\"" + (open ? " checked" : "")
+                + "> <span>Open the participation page, so people can answer</span></label>");
+        out.println("          <div class=\"aira-field\"><label for=\"groupRegistrationClosesAt\">Group registration"
+                + " closes</label>");
+        out.println("            <input class=\"aira-input\" type=\"datetime-local\" id=\"groupRegistrationClosesAt\""
+                + " name=\"groupRegistrationClosesAt\" value=\"" + attr(input.value(action, "groupRegistrationClosesAt",
+                        ReviewTimes.inputValue(group.getGroupRegistrationClosesAt(), zone))) + "\">");
+        out.println("            <p class=\"aira-field-help\">In your time zone, " + InitiativeHtml.esc(zone.getId())
+                + ". Leave it empty and Group registration never closes. Reviewers can sign up until the Small Group"
+                + " is closed either way.</p></div>");
+        InitiativePageRenderer.dialogActions(out, id, "Save");
         out.println("        </form></dialog>");
     }
 

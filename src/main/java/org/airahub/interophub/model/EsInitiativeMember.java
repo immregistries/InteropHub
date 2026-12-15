@@ -45,7 +45,8 @@ public class EsInitiativeMember {
         APPLIED("Applied"),
         FOLLOWER_IMPORT("Imported from followers"),
         SPREADSHEET_IMPORT("Imported from a spreadsheet"),
-        SMALL_GROUP("Added from a Small Group");
+        SMALL_GROUP("Added from a Small Group"),
+        INVITATION("Answered a Small Group invitation");
 
         private final String label;
 

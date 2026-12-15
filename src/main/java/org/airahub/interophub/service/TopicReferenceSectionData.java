@@ -54,7 +54,7 @@ public final class TopicReferenceSectionData {
         }
         GuideCommentService comments = new GuideCommentService();
         List<Candidate> candidates = new ArrayList<>();
-        List<String> groupOnly = new ArrayList<>();
+        List<GroupOnly> groupOnly = new ArrayList<>();
         for (DocumentRow document : new GuideRegistrationService().documentsForTopic(topic.getEsTopicId())) {
             if (document == null || !document.active || document.id == null) {
                 continue;
@@ -69,8 +69,8 @@ public final class TopicReferenceSectionData {
             }
             if (!editor && GuideAudience.groupOnly(document) && !GuideAudience.inSmallGroup(viewer, document)) {
                 // Small Group design 3.3: others see that the group has a guide, not the guide.
-                groupOnly.add(document.title == null || document.title.isBlank() ? document.documentKey
-                        : document.title);
+                groupOnly.add(new GroupOnly(document.title == null || document.title.isBlank()
+                        ? document.documentKey : document.title, joinHref(contextPath, document.id)));
                 continue;
             }
             candidates.add(new Candidate(document, uploads, labels, forReaders, facts));
@@ -128,9 +128,23 @@ public final class TopicReferenceSectionData {
         return view(topicId, editor, contextPath, guides, extraGuides, readersSee, List.of());
     }
 
-    /** {@code groupOnly}: titles of guides kept for the topic's Small Group that this reader cannot open. */
+    /**
+     * The participation page of an open Small Group that keeps this guide, or null
+     * (Small Group design 3.3: others are pointed to the page instead of the guide).
+     */
+    static String joinHref(String contextPath, Long guideDocumentId) {
+        for (org.airahub.interophub.model.EsSmallGroup group : new org.airahub.interophub.dao.EsSmallGroupDao()
+                .findByGuideDocumentId(guideDocumentId)) {
+            if (SmallGroupParticipationRules.accepting(group.isParticipationOpen(), group.getStatus())) {
+                return context(contextPath) + "/es/work-group/" + group.getEsSmallGroupId();
+            }
+        }
+        return null;
+    }
+
+    /** {@code groupOnly}: guides kept for the topic's Small Group that this reader cannot open. */
     public static View view(long topicId, boolean editor, String contextPath, List<Guide> guides, int extraGuides,
-            boolean readersSee, List<String> groupOnly) {
+            boolean readersSee, List<GroupOnly> groupOnly) {
         String context = context(contextPath);
         return new View(topicId, editor, context + "/es/topic-guide-comments/" + topicId,
                 context + "/es/topic-guide/" + topicId, guides, extraGuides, readersSee, groupOnly);
@@ -505,9 +519,13 @@ public final class TopicReferenceSectionData {
         }
     }
 
+    /** A guide kept for a Small Group; {@code joinHref} is its participation page, or null when not open. */
+    public record GroupOnly(String title, String joinHref) {
+    }
+
     /** {@code readersSee}: readers who can view the topic see at least one guide, so "Editors only" marks items, not the section. */
     public record View(long topicId, boolean editor, String commentsHref, String settingsHref, List<Guide> guides,
-            int extraGuides, boolean readersSee, List<String> groupOnly) {
+            int extraGuides, boolean readersSee, List<GroupOnly> groupOnly) {
         public View {
             guides = List.copyOf(guides == null ? List.of() : guides);
             groupOnly = List.copyOf(groupOnly == null ? List.of() : groupOnly);

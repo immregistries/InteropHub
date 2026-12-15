@@ -13,6 +13,7 @@ import org.airahub.interophub.dao.EsCampaignDao;
 import org.airahub.interophub.dao.EsCampaignMeetingBrowseRow;
 import org.airahub.interophub.dao.EsCampaignTopicBrowseRow;
 import org.airahub.interophub.dao.EsCampaignTopicDao;
+import org.airahub.interophub.dao.EsSmallGroupDao;
 import org.airahub.interophub.dao.EsSubscriptionDao;
 import org.airahub.interophub.dao.EsTopicDao;
 import org.airahub.interophub.dao.EsTopicSpaceDao;
@@ -48,6 +49,7 @@ import org.airahub.interophub.model.EsAgendaItemPresenter;
 import org.airahub.interophub.model.EsMeeting;
 import org.airahub.interophub.model.EsMeetingAgendaItem;
 import org.airahub.interophub.model.EsRecordedOutcome;
+import org.airahub.interophub.model.EsSmallGroup;
 import org.airahub.interophub.model.EsSubscription;
 import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.EsTopicCuration;
@@ -403,6 +405,16 @@ public class EsTopicDetailServlet extends HttpServlet {
                                         + "</p>");
                         out.println("              </div>");
                         out.println("              <div class=\"aira-topic-actions\">");
+                        // Small Group design 5.2: the group topic's way in to the participation page.
+                        List<EsSmallGroup> openGroups = new EsSmallGroupDao().findOpenByTopicId(topicId);
+                        for (EsSmallGroup openGroup : openGroups) {
+                                out.println("                <a class=\"aira-button aira-button--primary\" href=\""
+                                                + SmallGroupParticipationServlet.href(contextPath,
+                                                                openGroup.getEsSmallGroupId())
+                                                + "\">" + (openGroups.size() == 1 ? "Take part"
+                                                                : "Take part: " + escapeHtml(openGroup.getSmallGroupName()))
+                                                + "</a>");
+                        }
                         if (canInteract) {
                                 out.println(
                                                 "                <span class=\"aira-badge aira-badge--success\" id=\"topic-follow-status\" style=\""

@@ -85,6 +85,12 @@ public class EsSmallGroup {
     @Column(name = "guide_document_id")
     private Long guideDocumentId;
 
+    @Column(name = "participation_open", nullable = false)
+    private boolean participationOpen;
+
+    @Column(name = "group_registration_closes_at")
+    private LocalDateTime groupRegistrationClosesAt;
+
     @Column(name = "created_by_user_id")
     private Long createdByUserId;
 
@@ -221,6 +227,22 @@ public class EsSmallGroup {
 
     public void setGuideDocumentId(Long guideDocumentId) {
         this.guideDocumentId = guideDocumentId;
+    }
+
+    public boolean isParticipationOpen() {
+        return participationOpen;
+    }
+
+    public void setParticipationOpen(boolean participationOpen) {
+        this.participationOpen = participationOpen;
+    }
+
+    public LocalDateTime getGroupRegistrationClosesAt() {
+        return groupRegistrationClosesAt;
+    }
+
+    public void setGroupRegistrationClosesAt(LocalDateTime groupRegistrationClosesAt) {
+        this.groupRegistrationClosesAt = groupRegistrationClosesAt;
     }
 
     public Long getCreatedByUserId() {

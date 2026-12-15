@@ -53,4 +53,35 @@ public class EsSmallGroupDao extends GenericDao<EsSmallGroup, Long> {
                     .getResultList();
         }
     }
+
+    /** Small Groups on a topic whose participation page is open. */
+    public List<EsSmallGroup> findOpenByTopicId(Long topicId) {
+        if (topicId == null) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "from EsSmallGroup g where g.esTopicId = :topicId and g.participationOpen = true"
+                            + " and g.status not in (:closed, :cancelled) order by g.esSmallGroupId",
+                    EsSmallGroup.class)
+                    .setParameter("topicId", topicId)
+                    .setParameter("closed", EsSmallGroup.Status.CLOSED)
+                    .setParameter("cancelled", EsSmallGroup.Status.CANCELLED)
+                    .getResultList();
+        }
+    }
+
+    /** Small Groups that keep the given guide document as theirs. */
+    public List<EsSmallGroup> findByGuideDocumentId(Long guideDocumentId) {
+        if (guideDocumentId == null) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "from EsSmallGroup g where g.guideDocumentId = :doc order by g.esSmallGroupId",
+                    EsSmallGroup.class)
+                    .setParameter("doc", guideDocumentId)
+                    .getResultList();
+        }
+    }
 }

@@ -213,6 +213,26 @@ public class SmallGroupService {
         groupDao.save(current);
     }
 
+    /**
+     * Opens or closes the participation page and sets when Group registration closes
+     * (null: never). Changes go on the initiative timeline.
+     */
+    public void updateParticipation(User actor, EsInitiative initiative, EsSmallGroup group, boolean open,
+            java.time.LocalDateTime groupRegistrationClosesAt, java.time.ZoneId zone) {
+        EsSmallGroup current = requireGroup(initiative, group);
+        recordField(initiative, current, actor, "Participation page", current.isParticipationOpen() ? "Open" : "Not open",
+                open ? "Open" : "Not open");
+        recordField(initiative, current, actor, "Group registration closes",
+                closeText(current.getGroupRegistrationClosesAt(), zone), closeText(groupRegistrationClosesAt, zone));
+        current.setParticipationOpen(open);
+        current.setGroupRegistrationClosesAt(groupRegistrationClosesAt);
+        groupDao.save(current);
+    }
+
+    private static String closeText(java.time.LocalDateTime value, java.time.ZoneId zone) {
+        return value == null ? null : ReviewTimes.full(value, zone);
+    }
+
     public void changeStatus(User actor, EsInitiative initiative, EsSmallGroup group, EsSmallGroup.Status status,
             String note) {
         EsSmallGroup current = requireGroup(initiative, group);
@@ -245,6 +265,18 @@ public class SmallGroupService {
     /** @return a warning when the person was saved but a topic follow did not */
     public String addParticipant(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, String role,
             EsSmallGroupParticipant.Level level) {
+        return addParticipant(actor, initiative, group, memberId, role, level, null, true);
+    }
+
+    /**
+     * {@code joinedNote}: the roster note when this marks the person Joined (null for
+     * the staff wording). {@code record}: false when the caller writes its own
+     * timeline entry, as the participation page does.
+     *
+     * @return a warning when the person was saved but a topic follow did not
+     */
+    public String addParticipant(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, String role,
+            EsSmallGroupParticipant.Level level, String joinedNote, boolean record) {
         EsSmallGroupParticipant.Level chosen = SmallGroupParticipantRules.levelOf(level);
         EsSmallGroup current = requireGroup(initiative, group);
         EsInitiativeMember member = requireMember(initiative, memberId);
@@ -253,7 +285,7 @@ public class SmallGroupService {
         if (existing != null && existing.getParticipantStatus() == EsSmallGroupParticipant.Status.ACTIVE) {
             throw new IllegalArgumentException(member.displayName() + " is already a participant.");
         }
-        String warning = markJoinedIfNeeded(actor, initiative, current, member);
+        String warning = markJoinedIfNeeded(actor, initiative, current, member, joinedNote);
         if (existing == null) {
             EsSmallGroupParticipant participant = new EsSmallGroupParticipant();
             participant.setEsSmallGroupId(current.getEsSmallGroupId());
@@ -269,8 +301,10 @@ public class SmallGroupService {
             existing.setParticipationLevel(chosen);
             participantDao.save(existing);
         }
-        comment(actor, initiative, current,
-                SmallGroupParticipantRules.addedText(member.displayName(), clean(role, 200), chosen));
+        if (record) {
+            comment(actor, initiative, current,
+                    SmallGroupParticipantRules.addedText(member.displayName(), clean(role, 200), chosen));
+        }
         return joinWarnings(warning, followTopic(actor, current, member));
     }
 
@@ -310,6 +344,12 @@ public class SmallGroupService {
 
     public void removeParticipant(User actor, EsInitiative initiative, EsSmallGroup group, Long participantId,
             String note) {
+        removeParticipant(actor, initiative, group, participantId, note, true);
+    }
+
+    /** {@code record}: false when the caller writes its own timeline entry. */
+    public void removeParticipant(User actor, EsInitiative initiative, EsSmallGroup group, Long participantId,
+            String note, boolean record) {
         EsSmallGroup current = requireGroup(initiative, group);
         EsSmallGroupParticipant participant = participantDao.findById(participantId)
                 .filter(row -> current.getEsSmallGroupId().equals(row.getEsSmallGroupId()))
@@ -319,6 +359,9 @@ public class SmallGroupService {
         }
         participant.setParticipantStatus(EsSmallGroupParticipant.Status.REMOVED);
         participantDao.save(participant);
+        if (!record) {
+            return;
+        }
         EsInitiativeMember member = initiatives.members(initiative.getEsInitiativeId()).stream()
                 .filter(row -> participant.getEsInitiativeMemberId().equals(row.getEsInitiativeMemberId()))
                 .findFirst().orElse(null);
@@ -347,6 +390,12 @@ public class SmallGroupService {
     /** Changes a participant's level; the change goes on the initiative timeline. */
     public void updateLevel(User actor, EsInitiative initiative, EsSmallGroup group, Long participantId,
             EsSmallGroupParticipant.Level level) {
+        updateLevel(actor, initiative, group, participantId, level, true);
+    }
+
+    /** {@code record}: false when the caller writes its own timeline entry. */
+    public void updateLevel(User actor, EsInitiative initiative, EsSmallGroup group, Long participantId,
+            EsSmallGroupParticipant.Level level, boolean record) {
         EsSmallGroup current = requireGroup(initiative, group);
         EsSmallGroupParticipant participant = participantDao.findById(participantId)
                 .filter(row -> current.getEsSmallGroupId().equals(row.getEsSmallGroupId()))
@@ -361,6 +410,9 @@ public class SmallGroupService {
         }
         participant.setParticipationLevel(to);
         participantDao.save(participant);
+        if (!record) {
+            return;
+        }
         EsInitiativeMember member = initiatives.members(initiative.getEsInitiativeId()).stream()
                 .filter(row -> participant.getEsInitiativeMemberId().equals(row.getEsInitiativeMemberId()))
                 .findFirst().orElse(null);
@@ -750,13 +802,13 @@ public class SmallGroupService {
     }
 
     private String markJoinedIfNeeded(User actor, EsInitiative initiative, EsSmallGroup group,
-            EsInitiativeMember member) {
+            EsInitiativeMember member, String note) {
         if (!SmallGroupParticipantRules.needsJoined(member.getMemberStatus().name())) {
             return null;
         }
         return initiatives.changeMemberStatus(actor, initiative, member.getEsInitiativeMemberId(),
                 EsInitiativeMember.MemberStatus.JOINED,
-                "Added to the " + group.getSmallGroupName() + " small group.");
+                note != null ? note : "Added to the " + group.getSmallGroupName() + " small group.");
     }
 
     private String followTopic(User actor, EsSmallGroup group, EsInitiativeMember member) {
@@ -767,12 +819,22 @@ public class SmallGroupService {
                 email = linked.getEmail();
             }
         }
+        return followGroupTopic(actor, group, email, member.getUserId(), member.getContactFirstName(),
+                member.getContactLastName(), organizationName(member));
+    }
+
+    /**
+     * Follows the Small Group's topic for a person, unless they already follow it.
+     *
+     * @return a warning when the follow could not be saved
+     */
+    public String followGroupTopic(User actor, EsSmallGroup group, String email, Long userId, String firstName,
+            String lastName, String organization) {
         String normalized = EsNormalizer.normalizeEmail(email);
         EsSubscription existing = subscriptionDao
-                .findByUserOrEmailAndTopic(member.getUserId(), normalized, group.getEsTopicId()).orElse(null);
+                .findByUserOrEmailAndTopic(userId, normalized, group.getEsTopicId()).orElse(null);
         Optional<InitiativeFollowRules.FollowRequest> request = SmallGroupParticipantRules.topicFollow(
-                group.getSmallGroupName(), group.getEsTopicId(), email, member.getContactFirstName(),
-                member.getContactLastName(), organizationName(member),
+                group.getSmallGroupName(), group.getEsTopicId(), email, firstName, lastName, organization,
                 existing == null ? null : existing.getStatus());
         if (request.isEmpty()) {
             return null;
@@ -787,8 +849,7 @@ public class SmallGroupService {
                         + outcome.getErrorMessage();
             }
         } catch (RuntimeException ex) {
-            LOGGER.log(Level.WARNING, "Could not follow the Small Group topic for member "
-                    + member.getEsInitiativeMemberId(), ex);
+            LOGGER.log(Level.WARNING, "Could not follow the Small Group topic " + group.getEsTopicId(), ex);
             return "Saved the participant, but could not follow the Small Group topic.";
         }
         return null;

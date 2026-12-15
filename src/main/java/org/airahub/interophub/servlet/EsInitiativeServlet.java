@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,6 +53,7 @@ import org.airahub.interophub.service.PeopleToBringIn;
 import org.airahub.interophub.service.PublicUrlService;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
 import org.airahub.interophub.service.SmallGroupParticipantRules;
+import org.airahub.interophub.service.ReviewTimes;
 import org.airahub.interophub.service.SmallGroupService;
 import org.immregistries.aira.web.AiraPage;
 
@@ -932,6 +935,7 @@ public class EsInitiativeServlet extends HttpServlet {
             case "add-participant", "add-registrant", "add-new-participant" -> "add-participant";
             case "remove-participant" -> "remove-participant";
             case "group-status" -> "group-status";
+            case "save-participation" -> "participation";
             case "save-small-group" -> "edit-details";
             default -> null;
         };
@@ -1394,7 +1398,8 @@ public class EsInitiativeServlet extends HttpServlet {
                         canEdit, smallGroups.anchors(initiative, group), checklist, items, managers, names, itemTimeline,
                         checklistEntries, groupEntries, user, facts, upgrade, availableVersion,
                         "1".equals(param(request, "removed")), "1".equals(param(request, "hideDone")),
-                        authFlowService.isAdminUser(user), input));
+                        authFlowService.isAdminUser(user), publicUrls.resolveExternalUrl(
+                                SmallGroupParticipationServlet.PATH + group.getEsSmallGroupId()), input));
     }
 
     private void renderSmallGroupUpgrade(HttpServletRequest request, HttpServletResponse response,
@@ -1418,6 +1423,20 @@ public class EsInitiativeServlet extends HttpServlet {
         page(request, response, "Template upgrade - InteropHub", initiative, "small-groups", input,
                 out -> SmallGroupPageRenderer.upgrade(out, base, fromVersion, next, result,
                         group.acceptsTemplateUpgrade()));
+    }
+
+    /** A datetime-local value read in the zone, as a stored time; null when blank. */
+    static LocalDateTime localTime(String value, ZoneId zone) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            String text = value.trim();
+            return LocalDateTime.parse(text.length() > 16 ? text.substring(0, 16) : text).atZone(zone)
+                    .withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new IllegalArgumentException("\"" + value.trim() + "\" is not a date and time.");
+        }
     }
 
     private String dispatchSmallGroup(HttpServletRequest request, User user, EsInitiative initiative, String[] parts,
@@ -1445,6 +1464,12 @@ public class EsInitiativeServlet extends HttpServlet {
                         dateParam(request, "cycleStartDate"), dateParam(request, "workingDayDate"),
                         dateParam(request, "closeoutDate"), param(request, "breakNote"), productAreas(request),
                         param(request, "charterUrl"), longParam(request, "guideDocumentId"));
+                yield null;
+            }
+            case "save-participation" -> {
+                smallGroups.updateParticipation(user, initiative, group, "1".equals(param(request, "participationOpen")),
+                        localTime(param(request, "groupRegistrationClosesAt"), ReviewTimes.zone(user)),
+                        ReviewTimes.zone(user));
                 yield null;
             }
             case "group-status" -> {

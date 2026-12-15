@@ -79,8 +79,8 @@ final class TopicReferenceSection {
         for (Guide guide : view.guides()) {
             guide(out, guide);
         }
-        for (String title : view.groupOnly()) {
-            groupOnly(out, title);
+        for (TopicReferenceSectionData.GroupOnly entry : view.groupOnly()) {
+            groupOnly(out, entry);
         }
         out.println("            </div>");
         out.println("          </section>");
@@ -88,9 +88,10 @@ final class TopicReferenceSection {
 
     /**
      * Small Group design 3.3: a guide kept for the work group, shown to a reader who
-     * isn't in it. The participation page (piece 4) will be linked from here.
+     * isn't in it, with a link to the group's participation page while it is open.
      */
-    private static void groupOnly(PrintWriter out, String title) {
+    private static void groupOnly(PrintWriter out, TopicReferenceSectionData.GroupOnly entry) {
+        String title = entry.title();
         out.println("              <div class=\"aira-stack aira-stack--compact topic-reference-guide\">");
         out.println("                <div class=\"aira-cluster\">");
         out.println("                  <h3 class=\"aira-subsection-title\">" + escape(title) + "</h3>");
@@ -98,6 +99,10 @@ final class TopicReferenceSection {
         out.println("                </div>");
         out.println("                <p class=\"aira-meta\">This Topic Reference is kept for the members of the work"
                 + " group. Members can read it and comment once they have joined.</p>");
+        if (entry.joinHref() != null) {
+            out.println("                <p><a class=\"aira-inline-link\" href=\"" + escape(entry.joinHref())
+                    + "\">Take part in the work group</a></p>");
+        }
         out.println("              </div>");
     }
 

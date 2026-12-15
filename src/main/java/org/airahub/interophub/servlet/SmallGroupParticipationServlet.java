@@ -1,0 +1,358 @@
+package org.airahub.interophub.servlet;
+
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.Optional;
+import org.airahub.interophub.model.EsSmallGroup;
+import org.airahub.interophub.model.EsSmallGroupInvitation.Answer;
+import org.airahub.interophub.model.EsSmallGroupParticipant;
+import org.airahub.interophub.model.User;
+import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.ReviewTimes;
+import org.airahub.interophub.service.SmallGroupParticipationRules;
+import org.airahub.interophub.service.SmallGroupParticipationService;
+import org.airahub.interophub.service.SmallGroupParticipationService.View;
+import org.immregistries.aira.web.AiraPage;
+
+/**
+ * A Small Group's participation page (Small Group design, Section 5): "Join the
+ * work group." Step 1 for signed-in people: Group, Reviewer, Following or Declined.
+ * {@code ?answer=REVIEWER} pre-selects a choice; nothing is saved until the person
+ * presses the button. Route: /es/work-group/{smallGroupId}
+ */
+public class SmallGroupParticipationServlet extends HttpServlet {
+    public static final String PATH = "/es/work-group/";
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US);
+
+    private final AuthFlowService authFlowService = new AuthFlowService();
+    private final SmallGroupParticipationService participation = new SmallGroupParticipationService();
+
+    /** The participation page's path for a Small Group. */
+    public static String href(String contextPath, Long smallGroupId) {
+        return (contextPath == null ? "" : contextPath) + PATH + smallGroupId;
+    }
+
+    @Override
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        User user = user(request, response);
+        if (user == null) {
+            return;
+        }
+        Optional<View> view = participation.view(user, groupId(request));
+        if (view.isEmpty()) {
+            missing(request, response);
+            return;
+        }
+        participation.seen(user, view.get());
+        render(request, response, user, view.get(), null);
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        request.setCharacterEncoding("UTF-8");
+        if (!CsrfTokenSupport.isValid(request)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid request token. Reload the page and try again.");
+            return;
+        }
+        User user = user(request, response);
+        if (user == null) {
+            return;
+        }
+        Long groupId = groupId(request);
+        try {
+            String notice = participation.answer(user, groupId,
+                    SmallGroupParticipationRules.parseChoice(request.getParameter("answer")));
+            response.sendRedirect(href(request.getContextPath(), groupId) + "?notice="
+                    + URLEncoder.encode(notice, StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException ex) {
+            Optional<View> view = participation.view(user, groupId);
+            if (view.isEmpty()) {
+                missing(request, response);
+                return;
+            }
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            render(request, response, user, view.get(), ex.getMessage());
+        }
+    }
+
+    private User user(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Optional<User> user = authFlowService.findAuthenticatedUser(request);
+        if (user.isEmpty()) {
+            authFlowService.rememberInternalRequestedUrl(request);
+            response.sendRedirect(request.getContextPath() + "/home");
+            return null;
+        }
+        return user.get();
+    }
+
+    private static Long groupId(HttpServletRequest request) {
+        String path = request.getPathInfo();
+        if (path == null) {
+            return null;
+        }
+        String id = path.startsWith("/") ? path.substring(1) : path;
+        int slash = id.indexOf('/');
+        if (slash >= 0) {
+            id = id.substring(0, slash);
+        }
+        try {
+            return Long.parseLong(id);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private void render(HttpServletRequest request, HttpServletResponse response, User user, View view, String error)
+            throws IOException {
+        String contextPath = request.getContextPath();
+        ZoneId zone = ReviewTimes.zone(user);
+        EsSmallGroup group = view.group();
+        Answer preselect = SmallGroupParticipationRules.parseChoice(request.getParameter("answer"));
+        if (preselect != null && !view.offered().contains(preselect)) {
+            preselect = view.offered().contains(Answer.REVIEWER) ? Answer.REVIEWER : null;
+        }
+        Answer selected = preselect != null ? preselect : view.current();
+        AiraPage page = InteropAiraPageFactory.base(request, group.getSmallGroupName() + " - InteropHub")
+                .applicationSubtitle("Work group")
+                .mainClass("aira-main")
+                .build();
+        response.setContentType("text/html;charset=UTF-8");
+        response.setHeader("Cache-Control", "private, no-store");
+        try (PrintWriter out = response.getWriter()) {
+            page.writeStart(out);
+            out.println("    <div class=\"aira-container--standard aira-stack\">");
+            out.println("      <div class=\"aira-page-header\"><div>");
+            out.println("        <p class=\"aira-meta\">" + esc(view.initiative().getInitiativeName()) + "</p>");
+            out.println("        <h1 class=\"aira-page-title\">Join the " + esc(group.getSmallGroupName()) + "</h1>");
+            out.println("        <p class=\"aira-page-intro\">Tell us whether you'd like to take part. You can come back"
+                    + " to this page at any time to see where you stand or change your answer.</p>");
+            out.println("      </div></div>");
+            String notice = trim(request.getParameter("notice"));
+            if (notice != null && error == null) {
+                out.println("      <div class=\"aira-alert aira-alert--success\" role=\"status\"><p>" + esc(notice)
+                        + "</p></div>");
+            }
+            if (error != null) {
+                out.println("      <div class=\"aira-alert aira-alert--error\" role=\"alert\"><p>" + esc(error)
+                        + "</p></div>");
+            }
+            if (view.canManage()) {
+                out.println("      <div class=\"aira-alert aira-alert--info\" role=\"status\"><p>"
+                        + (view.accepting() ? "You run this work group. This is the page people use to answer."
+                                : "Participation is not open, so only the people who run this work group can see"
+                                        + " this page. Open it from the Small Group page.")
+                        + " <a class=\"aira-inline-link\" href=\"" + esc(contextPath + "/es/initiatives/"
+                                + view.initiative().getInitiativeCode() + "/small-groups/" + group.getEsSmallGroupId())
+                        + "\">Manage this Small Group</a></p></div>");
+            }
+            about(out, contextPath, view, zone);
+            if (view.accepting()) {
+                stepOne(out, contextPath, CsrfTokenSupport.getOrCreateToken(request), view, selected,
+                        preselect != null && preselect != view.current(), zone);
+                if (view.level() == EsSmallGroupParticipant.Level.GROUP) {
+                    stepTwo(out, contextPath, view);
+                }
+                if (view.level() != null) {
+                    stepThree(out, contextPath, view);
+                }
+            } else if (group.getStatus() == EsSmallGroup.Status.CLOSED
+                    || group.getStatus() == EsSmallGroup.Status.CANCELLED) {
+                out.println("      <div class=\"aira-alert aira-alert--info\" role=\"status\"><p>This work group has"
+                        + " finished and isn't taking new members.</p></div>");
+            }
+            out.println("    </div>");
+            out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
+            page.writeEnd(out);
+        }
+    }
+
+    private void about(PrintWriter out, String contextPath, View view, ZoneId zone) {
+        EsSmallGroup group = view.group();
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"about-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"about-title\">About this work group</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack\">");
+        if (group.getDescription() != null && !group.getDescription().isBlank()) {
+            out.println("          <p>" + esc(group.getDescription()) + "</p>");
+        }
+        String dates = dates(group);
+        if (dates != null) {
+            out.println("          <p>" + esc(dates) + "</p>");
+        }
+        if (view.topic() != null) {
+            out.println("          <p>The group's meetings and notes are on its topic, <a class=\"aira-inline-link\""
+                    + " href=\"" + esc(contextPath + "/es/topic/" + view.topic().getEsTopicId()) + "\">"
+                    + esc(view.topic().getTopicName()) + "</a>.</p>");
+        }
+        out.println("          <h3 class=\"aira-subsection-title\">What the Group asks of you</h3>");
+        out.println("          <p>The Group is focused and asks everyone to commit their time and be present. It works"
+                + " because the same people are in the room each time. Missing one meeting is fine. If you can't"
+                + " attend most of the meetings, please choose Reviewer instead: your expertise still counts, and you'll"
+                + " review everything the group produces without needing to attend.</p>");
+        if (group.getGroupRegistrationClosesAt() != null) {
+            out.println("          <p><strong>" + (view.groupClosed() ? "Group registration closed " : "Group registration"
+                    + " closes ") + esc(ReviewTimes.full(group.getGroupRegistrationClosesAt(), zone))
+                    + ".</strong> Reviewers can sign up until the work group is finished.</p>");
+        }
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    private void stepOne(PrintWriter out, String contextPath, String csrf, View view, Answer selected,
+            boolean confirming, ZoneId zone) {
+        out.println("      <section class=\"aira-section-card\" id=\"step-1\" aria-labelledby=\"step-1-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"step-1-title\">Step 1. Tell us what you'd like to do</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack\">");
+        out.println("          <p><strong>" + esc(SmallGroupParticipationRules.standing(view.current()))
+                + "</strong></p>");
+        if (confirming) {
+            out.println("          <p class=\"aira-alert aira-alert--info\">Please confirm your answer: check the"
+                    + " choice below and press Save my answer.</p>");
+        }
+        out.println("          <form method=\"post\" action=\"" + esc(href(contextPath, view.group().getEsSmallGroupId()))
+                + "\" class=\"aira-stack\">");
+        out.println("            <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+        out.println("            <fieldset class=\"aira-fieldset\">");
+        out.println("              <legend class=\"aira-label\">Your answer</legend>");
+        if (!view.offered().contains(Answer.GROUP)) {
+            out.println("              <p class=\"aira-field-help\">"
+                    + esc(SmallGroupParticipationService.closedText(view, zone)) + "</p>");
+        }
+        for (Answer choice : view.offered()) {
+            String id = "answer-" + choice.name().toLowerCase(Locale.ROOT);
+            out.println("              <label class=\"aira-radio\" for=\"" + id + "\"><input type=\"radio\""
+                    + " name=\"answer\" id=\"" + id + "\" value=\"" + choice.name() + "\""
+                    + (choice == selected ? " checked" : "") + " required> <span><strong>" + esc(title(choice))
+                    + "</strong> " + esc(explanation(choice)) + "</span></label>");
+        }
+        out.println("            </fieldset>");
+        out.println("            <p><button type=\"submit\" class=\"aira-button aira-button--primary\">Save my answer"
+                + "</button></p>");
+        out.println("          </form>");
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    private void stepTwo(PrintWriter out, String contextPath, View view) {
+        out.println("      <section class=\"aira-section-card\" id=\"step-2\" aria-labelledby=\"step-2-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"step-2-title\">Step 2. Your meetings</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack\">");
+        out.println("          <p>Soon you'll be able to say here which of the group's meetings you can attend and get"
+                + " the calendar invites. Until then, the meetings are listed on the group's topic"
+                + (view.topic() == null ? "." : ", <a class=\"aira-inline-link\" href=\"" + esc(contextPath
+                        + "/es/topic/" + view.topic().getEsTopicId()) + "\">" + esc(view.topic().getTopicName())
+                        + "</a>.") + "</p>");
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    private void stepThree(PrintWriter out, String contextPath, View view) {
+        out.println("      <section class=\"aira-section-card\" id=\"step-3\" aria-labelledby=\"step-3-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"step-3-title\">Step 3. Your assignments</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack\">");
+        if (view.guide() != null) {
+            out.println("          <p>Start by reading the group's plan in its Topic Reference.</p>");
+            out.println("          <p><a class=\"aira-button aira-button--primary\" href=\""
+                    + esc(SmallGroupPageRenderer.guideHref(contextPath, view.guide())) + "\">Open "
+                    + esc(view.guide().title()) + "</a></p>");
+            out.println("          <p class=\"aira-meta\">When the group's review round opens, its questions will"
+                    + " appear here and in <a class=\"aira-inline-link\" href=\"" + esc(contextPath
+                            + MyReviewsPageServlet.PATH) + "\">My reviews</a>.</p>");
+        } else {
+            out.println("          <p>Nothing to do yet. When the group's plan and first review round are ready, they"
+                    + " will appear here.</p>");
+        }
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    static String title(Answer choice) {
+        return switch (choice) {
+            case GROUP -> "Group:";
+            case REVIEWER -> "Reviewer:";
+            case FOLLOWING -> "Just keep following:";
+            case DECLINED -> "No thanks:";
+            default -> choice.getLabel() + ":";
+        };
+    }
+
+    static String explanation(Answer choice) {
+        return switch (choice) {
+            case GROUP -> "I can commit to the cycle and attend the meetings.";
+            case REVIEWER -> "I can't commit that much time, but I will review the outputs.";
+            case FOLLOWING -> "I can't commit to attend or review, but I'd like to stay informed.";
+            case DECLINED -> "Not for this group.";
+            default -> "";
+        };
+    }
+
+    private static String dates(EsSmallGroup group) {
+        StringBuilder text = new StringBuilder();
+        if (group.getCycleStartDate() != null) {
+            text.append("The cycle starts ").append(day(group.getCycleStartDate()));
+            if (group.getCloseoutDate() != null) {
+                text.append(" and ends ").append(day(group.getCloseoutDate()));
+            }
+            text.append(".");
+        } else if (group.getCloseoutDate() != null) {
+            text.append("The cycle ends ").append(day(group.getCloseoutDate())).append(".");
+        }
+        if (group.getWorkingDayDate() != null) {
+            text.append(text.length() == 0 ? "" : " ").append("The working day is ")
+                    .append(day(group.getWorkingDayDate())).append(".");
+        }
+        return text.length() == 0 ? null : text.toString();
+    }
+
+    private static String day(LocalDate date) {
+        return date.format(DAY);
+    }
+
+    private void missing(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+        AiraPage page = InteropAiraPageFactory.base(request, "Work group not found - InteropHub")
+                .applicationSubtitle("Work group")
+                .mainClass("aira-main")
+                .build();
+        response.setContentType("text/html;charset=UTF-8");
+        try (PrintWriter out = response.getWriter()) {
+            page.writeStart(out);
+            out.println("    <div class=\"aira-container--narrow aira-stack\">");
+            out.println("      <h1 class=\"aira-page-title\">Work group not found</h1>");
+            out.println("      <p>This work group isn't taking sign-ups, or the link is wrong. If someone sent you"
+                    + " this link, please ask them about it.</p>");
+            out.println("    </div>");
+            out.println(InteropAiraPageFactory.headerSearchScriptTag(request.getContextPath()));
+            page.writeEnd(out);
+        }
+    }
+
+    private static String trim(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String esc(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+}
