@@ -625,6 +625,11 @@ class GuideLabelsTest {
     /** One hosted guide (document 11, topic 189) behind the comment, label, and hosting stores. */
     private static final class World implements GuideCommentService.Store, GuideLabelService.Store,
             GuideHostingService.Store, GuideHostingService.Files {
+        @Override
+        public boolean inAudience(User user, DocumentRow document) {
+            return false;
+        }
+
         final GuideCommentService comments = new GuideCommentService(this);
         final GuideLabelService labels = new GuideLabelService(this);
         final GuideHostingService hosting = new GuideHostingService(this, this);

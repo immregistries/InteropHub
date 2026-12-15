@@ -66,6 +66,8 @@ public final class GuideRows {
         public String repositoryUrl;
         public boolean active;
         public String hosting = "EXTERNAL";
+        /** {@link GuideAudience#TOPIC} or {@link GuideAudience#SMALL_GROUP}. */
+        public String audience = GuideAudience.TOPIC;
         long createdByUserId;
         LocalDateTime createdAt;
         LocalDateTime updatedAt;

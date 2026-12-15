@@ -254,6 +254,47 @@ class GuideHostingTest {
     }
 
     @Test
+    void aGroupOnlyGuideServesItsSmallGroupAndEditorsAndTellsOtherReadersItIsForTheGroup() throws Exception {
+        Memory memory = hosted();
+        memory.service.upload(user(5), 1L, "API", "guide-hosted-test", "latest", FIRST, "text/html");
+        memory.documents.get("guide-hosted-test").audience = GuideAudience.SMALL_GROUP;
+        memory.view(2);
+        memory.view(6);
+        memory.view(7);
+        memory.group.add(6L);
+        FakeAuth auth = new FakeAuth();
+        GuideViewServlet servlet = new GuideViewServlet(memory.service, auth, () -> false);
+
+        auth.user = Optional.of(user(2));
+        Captured outsider = exchange(servlet, "/guide-hosted-test/latest/", auth);
+        assertEquals(403, outsider.status);
+        assertTrue(outsider.body().contains("for its work group"));
+        assertTrue(outsider.body().contains("/hub/es/topic/8"));
+        assertFalse(outsider.body().contains("first"));
+        assertThrows(GuideApiException.class, () -> memory.service.list(user(2), "guide-hosted-test"));
+
+        auth.user = Optional.of(user(6));
+        assertArrayEquals(FIRST, exchange(servlet, "/guide-hosted-test/latest/", auth).bytes.toByteArray());
+        auth.user = Optional.of(user(5));
+        assertArrayEquals(FIRST, exchange(servlet, "/guide-hosted-test/latest/", auth).bytes.toByteArray());
+
+        // A participant who leaves the group loses access.
+        memory.group.remove(6L);
+        auth.user = Optional.of(user(6));
+        assertEquals(403, exchange(servlet, "/guide-hosted-test/latest/", auth).status);
+
+        // Without topic access the refusal still does not reveal the guide.
+        auth.user = Optional.of(user(9));
+        memory.group.add(9L);
+        assertEquals(404, exchange(servlet, "/guide-hosted-test/latest/", auth).status);
+
+        // TOPIC, the default, keeps today's behavior.
+        memory.documents.get("guide-hosted-test").audience = GuideAudience.TOPIC;
+        auth.user = Optional.of(user(7));
+        assertArrayEquals(FIRST, exchange(servlet, "/guide-hosted-test/latest/", auth).bytes.toByteArray());
+    }
+
+    @Test
     void uploadWithAManifestRecordsABuildLinkedToTheVersion() {
         Memory memory = hosted();
         String manifest = "{\"schema\":1,\"generator\":\"content-publishing-templates\",\"processVersion\":\"v0.21.0\","
@@ -522,6 +563,7 @@ class GuideHostingTest {
         final Map<Long, byte[]> bytes = new HashMap<>();
         final Set<String> viewers = new HashSet<>();
         final Set<String> editors = new HashSet<>();
+        final Set<Long> group = new HashSet<>();
         final List<String> changes = new ArrayList<>();
         final List<BuildRow> builds = new ArrayList<>();
         int stores;
@@ -567,6 +609,11 @@ class GuideHostingTest {
         @Override
         public boolean canEdit(User user, TopicRow topic) {
             return user != null && editors.contains(user.getUserId() + ":" + topic.id);
+        }
+
+        @Override
+        public boolean inAudience(User user, DocumentRow document) {
+            return user != null && group.contains(user.getUserId());
         }
 
         @Override

@@ -661,7 +661,7 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
             }
             DocumentRow document = store.documentById(round.documentId);
             TopicRow topic = document == null ? null : store.topic(document.topicId);
-            if (document == null || topic == null || !store.canView(user, topic)) {
+            if (document == null || topic == null || !canRead(user, topic, document)) {
                 continue;
             }
             RoundData data = data(round, store.rounds(round.documentId));
@@ -1740,6 +1740,16 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
             roster.skipped.put(skip);
             return;
         }
+        if (GuideAudience.groupOnly(loaded.document)
+                && (person == null || !canRead(person, loaded.topic, loaded.document))) {
+            // A group-only guide (Small Group design 3.3): only its readers can review it.
+            JSONObject skip = new JSONObject();
+            skip.put("userId", person == null ? JSONObject.NULL : person.getUserId());
+            skip.put("displayName", person == null ? candidate.email() : displayName(person));
+            skip.put("reason", "not_in_group");
+            roster.skipped.put(skip);
+            return;
+        }
         if (person == null && !dryRun) {
             person = store.createAccount(candidate.email());
             if (person == null) {
@@ -2439,9 +2449,16 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
             throw GuideApiException.notFound("That guide was not found.");
         }
         TopicRow topic = store.topic(document.topicId);
-        boolean canView = topic != null && store.canView(user, topic);
+        boolean canView = topic != null && canRead(user, topic, document);
         boolean canEdit = canView && store.canEdit(user, topic);
         return new Loaded(document, topic, canView, canEdit);
+    }
+
+    /** Topic view access, narrowed by the guide's audience (Small Group design, Section 3.3). */
+    private boolean canRead(User user, TopicRow topic, DocumentRow document) {
+        return GuideAudience.canRead(document, store.canView(user, topic),
+                GuideAudience.groupOnly(document) && store.canEdit(user, topic),
+                () -> store.inAudience(user, document));
     }
 
     private Change change(Loaded loaded, String kind, JSONObject detail, RoundRow round, User user, Long tokenId) {
@@ -2533,6 +2550,11 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         boolean canView(User user, TopicRow topic);
 
         boolean canEdit(User user, TopicRow topic);
+
+        /** A reader of a group-only guide through its Small Group ({@link GuideAudience#inSmallGroup}). */
+        default boolean inAudience(User user, DocumentRow document) {
+            return false;
+        }
 
         /** Space admin of the topic's space, or a global admin. */
         boolean canAdministerSpace(User user, TopicRow topic);

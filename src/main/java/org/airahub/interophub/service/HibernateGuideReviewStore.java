@@ -77,6 +77,11 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
     }
 
     @Override
+    public boolean inAudience(User user, DocumentRow document) {
+        return comments.inAudience(user, document);
+    }
+
+    @Override
     public boolean canAdministerSpace(User user, TopicRow topic) {
         EsTopic entity = topicDao.findById(topic.id).orElse(null);
         return entity != null && accessService.canAdministerSpace(user, entity.getEsTopicSpaceId());

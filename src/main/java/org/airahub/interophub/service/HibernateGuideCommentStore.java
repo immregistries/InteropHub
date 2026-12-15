@@ -76,6 +76,11 @@ final class HibernateGuideCommentStore implements GuideCommentService.Store {
     }
 
     @Override
+    public boolean inAudience(User user, DocumentRow document) {
+        return GuideAudience.inSmallGroup(user, document);
+    }
+
+    @Override
     public boolean canEdit(User user, TopicRow topic) {
         EsTopic entity = topicDao.findById(topic.id).orElse(null);
         return accessService.canEditTopic(user, entity);
@@ -329,6 +334,7 @@ final class HibernateGuideCommentStore implements GuideCommentService.Store {
         row.active = Boolean.TRUE.equals(entity.getActive());
         row.hosting = entity.getHosting() == null || entity.getHosting().isBlank()
                 ? GuideHtmlRules.EXTERNAL : entity.getHosting();
+        row.audience = GuideAudience.of(entity.getAudience());
         row.createdByUserId = entity.getCreatedByUserId();
         row.createdAt = entity.getCreatedAt();
         row.updatedAt = entity.getUpdatedAt();

@@ -1004,8 +1004,10 @@ public class GuideCommentService {
 
     private Loaded access(User user, DocumentRow document) {
         TopicRow topic = store.topic(document.topicId);
-        boolean canView = topic != null && store.canView(user, topic);
         boolean canEdit = topic != null && store.canEdit(user, topic);
+        // Small Group design 3.3: a group-only guide's comments follow its readers.
+        boolean canView = topic != null && GuideAudience.canRead(document, store.canView(user, topic), canEdit,
+                () -> store.inAudience(user, document));
         return new Loaded(document, topic, canView, canEdit);
     }
 
@@ -1291,6 +1293,11 @@ public class GuideCommentService {
         boolean canView(User user, TopicRow topic);
 
         boolean canEdit(User user, TopicRow topic);
+
+        /** A reader of a group-only guide through its Small Group ({@link GuideAudience#inSmallGroup}). */
+        default boolean inAudience(User user, DocumentRow document) {
+            return false;
+        }
 
         Person personOf(User user);
 

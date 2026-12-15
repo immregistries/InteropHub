@@ -97,6 +97,10 @@ public class GuideViewServlet extends HttpServlet {
             refuse(request, response);
             return;
         }
+        if (viewed.groupOnly()) {
+            groupOnly(request, response, viewed);
+            return;
+        }
         if (viewed.retired()) {
             retired(request, response, viewed);
             return;
@@ -136,6 +140,40 @@ public class GuideViewServlet extends HttpServlet {
                         + "/guide/view/" + escape(encode(viewed.documentKey())) + "/"
                         + escape(encode(viewed.currentLabel())) + "/\">Read the current version ("
                         + escape(viewed.currentLabel()) + ")</a></p>");
+            }
+            out.println("      </section>");
+            out.println("    </div>");
+            out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
+            page.writeEnd(out);
+        }
+    }
+
+    /**
+     * Small Group design, Section 3.3: a reader who can see the topic, but is not in
+     * the Small Group the guide is kept for (or has left it). Does not name the guide.
+     */
+    private void groupOnly(HttpServletRequest request, HttpServletResponse response,
+            GuideHostingService.Viewed viewed) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("text/html;charset=UTF-8");
+        response.setHeader("Cache-Control", "private, no-store");
+        response.setHeader("X-Robots-Tag", "noindex");
+        AiraPage page = InteropAiraPageFactory.base(request, "Work Group Topic Reference - InteropHub",
+                        localhostMode.getAsBoolean())
+                .applicationSubtitle("Topic Reference")
+                .pageHeading("Work Group Topic Reference")
+                .mainClass("aira-main")
+                .build();
+        String contextPath = request.getContextPath();
+        try (var out = response.getWriter()) {
+            page.writeStart(out);
+            out.println("    <div class=\"aira-container--narrow aira-stack aira-stack--compact\">");
+            out.println("      <section class=\"aira-alert aira-alert--info\" role=\"status\" aria-live=\"polite\">");
+            out.println("        <p class=\"aira-alert__title\">This Topic Reference is for its work group</p>");
+            out.println("        <p>Only the members of the work group, and the people who run it, can read it.</p>");
+            if (viewed.topicId() != null) {
+                out.println("        <p><a class=\"aira-inline-link\" href=\"" + contextPath + "/es/topic/"
+                        + viewed.topicId() + "\">See the work group's topic</a></p>");
             }
             out.println("      </section>");
             out.println("    </div>");

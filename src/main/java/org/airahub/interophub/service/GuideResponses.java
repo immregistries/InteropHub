@@ -25,6 +25,7 @@ final class GuideResponses {
         json.put("title", document.title);
         json.put("isActive", document.active);
         json.put("hosting", document.hosting == null || document.hosting.isBlank() ? "EXTERNAL" : document.hosting);
+        json.put("audience", GuideAudience.of(document.audience));
         if (canView && topic != null) {
             JSONObject topicJson = new JSONObject();
             topicJson.put("topicId", topic.id);

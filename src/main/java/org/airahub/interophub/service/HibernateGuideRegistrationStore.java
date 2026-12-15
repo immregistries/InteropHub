@@ -161,6 +161,7 @@ final class HibernateGuideRegistrationStore implements GuideRegistrationService.
             document.setActive(plan.document.active);
             document.setHosting(plan.document.hosting == null || plan.document.hosting.isBlank()
                     ? GuideHtmlRules.EXTERNAL : plan.document.hosting);
+            document.setAudience(GuideAudience.of(plan.document.audience));
             document.setCreatedByUserId(plan.document.createdByUserId);
             document.setCreatedAt(plan.document.createdAt);
             document.setUpdatedAt(plan.document.updatedAt == null ? LocalDateTime.now() : plan.document.updatedAt);
@@ -255,6 +256,7 @@ final class HibernateGuideRegistrationStore implements GuideRegistrationService.
         row.active = Boolean.TRUE.equals(entity.getActive());
         row.hosting = entity.getHosting() == null || entity.getHosting().isBlank()
                 ? GuideHtmlRules.EXTERNAL : entity.getHosting();
+        row.audience = GuideAudience.of(entity.getAudience());
         row.createdByUserId = entity.getCreatedByUserId();
         row.createdAt = entity.getCreatedAt();
         row.updatedAt = entity.getUpdatedAt();

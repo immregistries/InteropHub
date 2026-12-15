@@ -36,7 +36,8 @@ public class GuideApiServlet extends HttpServlet {
     private static final Logger LOGGER = Logger.getLogger(GuideApiServlet.class.getName());
     private static final String ROUND_NOT_FOUND = "That review round was not found.";
     private static final String QUESTION_NOT_FOUND = "That question was not found.";
-    private static final Set<String> REGISTRATION_FIELDS = Set.of("title", "repositoryUrl", "urls", "isActive", "hosting");
+    private static final Set<String> REGISTRATION_FIELDS = Set.of("title", "repositoryUrl", "urls", "isActive", "hosting",
+            "audience");
 
     private final GuideCommentService comments;
     private final GuideRegistrationService registration;
@@ -370,7 +371,8 @@ public class GuideApiServlet extends HttpServlet {
                     body.has("repositoryUrl"), body.isNull("repositoryUrl") ? null : text(body, "repositoryUrl"),
                     body.has("urls"), body.has("urls") ? urlInputs(body, false) : List.of(),
                     body.has("isActive"), active(body),
-                    body.has("hosting"), body.has("hosting") ? text(body, "hosting") : null);
+                    body.has("hosting"), body.has("hosting") ? text(body, "hosting") : null,
+                    body.has("audience"), body.has("audience") && !body.isNull("audience") ? text(body, "audience") : null);
             write(response, HttpServletResponse.SC_OK, result);
             return;
         }

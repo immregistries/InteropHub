@@ -18,6 +18,7 @@ import org.airahub.interophub.service.GuideApiException;
 import org.airahub.interophub.service.GuideDisplayDates;
 import org.airahub.interophub.service.GuideHelp;
 import org.airahub.interophub.service.GuideHostingService;
+import org.airahub.interophub.service.GuideAudience;
 import org.airahub.interophub.service.GuideHtmlRules;
 import org.airahub.interophub.service.GuideLabelService;
 import org.airahub.interophub.service.GuideLabels;
@@ -82,7 +83,7 @@ public class GuideRegistrationPageServlet extends HttpServlet {
             } else {
                 result = registration.update(viewer.user, null, "WEB", dryRun, posted.documentKey,
                         true, posted.title, true, posted.repositoryUrl, !hub, hub ? List.of() : urls,
-                        true, posted.active, true, posted.hosting);
+                        true, posted.active, true, posted.hosting, posted.audience != null, posted.audience);
             }
             String notice = dryRun
                     ? "Check passed. Nothing was saved."
@@ -184,6 +185,17 @@ public class GuideRegistrationPageServlet extends HttpServlet {
             out.println("          </select>");
             out.println("          <p class=\"aira-field-help\">Hosted replaces the published URLs with this hub's latest and main view URLs. Switching back to external removes those view URLs; fill in the published URLs in the same save if you have them.</p>");
             out.println("        </div>");
+            if (!creating) {
+                String shownAudience = posted != null ? posted.audience : GuideAudience.of(editing.audience);
+                out.println("        <div class=\"aira-field\">");
+                out.println("          <label class=\"aira-label\" for=\"audience\">Who can read it</label>");
+                out.println("          <select class=\"aira-select\" id=\"audience\" name=\"audience\">");
+                option(out, GuideAudience.TOPIC, "Everyone who can see the topic", shownAudience);
+                option(out, GuideAudience.SMALL_GROUP, "Only its Small Group (work group only)", shownAudience);
+                out.println("          </select>");
+                out.println("          <p class=\"aira-field-help\">Only its Small Group: the Small Group whose Topic Reference this is (set on the Small Group's Edit details), meaning its active participants, the initiative's managers, this topic's editors, and admins. Comments follow the same rule. Others who see the topic are told the guide is for the work group. Needs hosting on InteropHub.</p>");
+                out.println("        </div>");
+            }
             out.println("        <fieldset class=\"aira-stack\">");
             out.println("          <legend class=\"aira-label\">Published URLs</legend>");
             out.println("          <p class=\"aira-field-help\">The first URL is the one /guide/open uses. Leave unused rows blank. These rows are ignored while hosting is Hosted on InteropHub.</p>");
@@ -498,6 +510,8 @@ public class GuideRegistrationPageServlet extends HttpServlet {
         posted.title = emptyIfNull(trim(request.getParameter("title")));
         posted.repositoryUrl = emptyIfNull(trim(request.getParameter("repositoryUrl")));
         posted.hosting = GuideHtmlRules.hosting(request.getParameter("hosting"));
+        String audience = request.getParameter("audience");
+        posted.audience = audience == null || posted.creating ? null : GuideAudience.parse(audience);
         posted.active = request.getParameter("active") != null;
         for (int i = 0; i < URL_ROWS; i++) {
             posted.labels[i] = emptyIfNull(trim(request.getParameter("label" + i)));
@@ -576,6 +590,8 @@ public class GuideRegistrationPageServlet extends HttpServlet {
         String title;
         String repositoryUrl;
         String hosting = GuideHtmlRules.EXTERNAL;
+        /** Null when the form did not send it (creating a guide). */
+        String audience;
         boolean active;
         final String[] labels = new String[URL_ROWS];
         final String[] urls = new String[URL_ROWS];

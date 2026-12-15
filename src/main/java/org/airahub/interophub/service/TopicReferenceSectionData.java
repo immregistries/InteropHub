@@ -54,6 +54,7 @@ public final class TopicReferenceSectionData {
         }
         GuideCommentService comments = new GuideCommentService();
         List<Candidate> candidates = new ArrayList<>();
+        List<String> groupOnly = new ArrayList<>();
         for (DocumentRow document : new GuideRegistrationService().documentsForTopic(topic.getEsTopicId())) {
             if (document == null || !document.active || document.id == null) {
                 continue;
@@ -66,9 +67,15 @@ public final class TopicReferenceSectionData {
             if (!editor && !forReaders) {
                 continue;
             }
+            if (!editor && GuideAudience.groupOnly(document) && !GuideAudience.inSmallGroup(viewer, document)) {
+                // Small Group design 3.3: others see that the group has a guide, not the guide.
+                groupOnly.add(document.title == null || document.title.isBlank() ? document.documentKey
+                        : document.title);
+                continue;
+            }
             candidates.add(new Candidate(document, uploads, labels, forReaders, facts));
         }
-        if (candidates.isEmpty()) {
+        if (candidates.isEmpty() && groupOnly.isEmpty()) {
             return null;
         }
         boolean privateSpace = space != null && space.getVisibility() == EsTopicSpace.Visibility.PRIVATE;
@@ -103,7 +110,13 @@ public final class TopicReferenceSectionData {
                 }
             }
         }
-        return view(topic.getEsTopicId(), editor, contextPath, guides, candidates.size() - shown, readersSee);
+        for (int i = 0; i < guides.size(); i++) {
+            if (GuideAudience.groupOnly(candidates.get(i).document)) {
+                guides.set(i, guides.get(i).asGroupOnly());
+            }
+        }
+        return view(topic.getEsTopicId(), editor, contextPath, guides, candidates.size() - shown, readersSee,
+                groupOnly);
     }
 
     public static View view(long topicId, boolean editor, String contextPath, List<Guide> guides, int extraGuides) {
@@ -112,9 +125,15 @@ public final class TopicReferenceSectionData {
 
     public static View view(long topicId, boolean editor, String contextPath, List<Guide> guides, int extraGuides,
             boolean readersSee) {
+        return view(topicId, editor, contextPath, guides, extraGuides, readersSee, List.of());
+    }
+
+    /** {@code groupOnly}: titles of guides kept for the topic's Small Group that this reader cannot open. */
+    public static View view(long topicId, boolean editor, String contextPath, List<Guide> guides, int extraGuides,
+            boolean readersSee, List<String> groupOnly) {
         String context = context(contextPath);
         return new View(topicId, editor, context + "/es/topic-guide-comments/" + topicId,
-                context + "/es/topic-guide/" + topicId, guides, extraGuides, readersSee);
+                context + "/es/topic-guide/" + topicId, guides, extraGuides, readersSee, groupOnly);
     }
 
     /** Editors' view of a guide whose labels have no settings: every label as it was before labels had states. */
@@ -477,13 +496,21 @@ public final class TopicReferenceSectionData {
                     needsAttention, openTotal, flagged, flagTotal, manageHref, otherVersions, retired, reader,
                     commentsHidden, true);
         }
+
+        /** Marks a guide kept for the topic's Small Group (audience SMALL_GROUP). */
+        public Guide asGroupOnly() {
+            return new Guide(title, hostingBadge + " · Work group only", externalOnPrivate, links, open, disposed,
+                    closed, flags, activity, needsAttention, openTotal, flagged, flagTotal, manageHref, otherVersions,
+                    retired, reader, commentsHidden, editorsOnly);
+        }
     }
 
     /** {@code readersSee}: readers who can view the topic see at least one guide, so "Editors only" marks items, not the section. */
     public record View(long topicId, boolean editor, String commentsHref, String settingsHref, List<Guide> guides,
-            int extraGuides, boolean readersSee) {
+            int extraGuides, boolean readersSee, List<String> groupOnly) {
         public View {
             guides = List.copyOf(guides == null ? List.of() : guides);
+            groupOnly = List.copyOf(groupOnly == null ? List.of() : groupOnly);
             commentsHref = commentsHref == null ? "" : commentsHref;
             settingsHref = settingsHref == null ? "" : settingsHref;
         }

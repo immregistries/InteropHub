@@ -105,6 +105,19 @@ public class GuideRegistrationService {
     public JSONObject update(User user, Long tokenId, String source, boolean dryRun, String documentKey,
             boolean hasTitle, String title, boolean hasRepository, String repositoryUrl, boolean hasUrls,
             List<UrlInput> urls, boolean hasActive, Boolean active, boolean hasHosting, String hosting) {
+        return update(user, tokenId, source, dryRun, documentKey, hasTitle, title, hasRepository, repositoryUrl,
+                hasUrls, urls, hasActive, active, hasHosting, hosting, false, null);
+    }
+
+    /**
+     * {@code audience}: {@link GuideAudience#TOPIC} or {@link GuideAudience#SMALL_GROUP}
+     * (Small Group design 3.3). A group-only guide must be hosted on InteropHub,
+     * because only InteropHub can hold it to its readers.
+     */
+    public JSONObject update(User user, Long tokenId, String source, boolean dryRun, String documentKey,
+            boolean hasTitle, String title, boolean hasRepository, String repositoryUrl, boolean hasUrls,
+            List<UrlInput> urls, boolean hasActive, Boolean active, boolean hasHosting, String hosting,
+            boolean hasAudience, String audience) {
         requireSource(source);
         String key = GuideUrlRules.documentKey(documentKey);
         DocumentRow current = store.documentByKey(key);
@@ -136,6 +149,13 @@ public class GuideRegistrationService {
         }
         if (next.hosting == null || next.hosting.isBlank()) {
             next.hosting = GuideHtmlRules.EXTERNAL;
+        }
+        if (hasAudience) {
+            next.audience = GuideAudience.parse(audience);
+        }
+        if (GuideAudience.groupOnly(next) && !GuideHtmlRules.HUB.equals(next.hosting)) {
+            throw GuideApiException.invalidField("audience",
+                    "Only a guide hosted on InteropHub can be kept for its Small Group.");
         }
         RegistrationPlan plan = new RegistrationPlan();
         plan.creating = false;
@@ -321,6 +341,7 @@ public class GuideRegistrationService {
         diff(changes, "repositoryUrl", before.repositoryUrl, after.repositoryUrl);
         diff(changes, "isActive", before.active, after.active);
         diff(changes, "hosting", before.hosting, after.hosting);
+        diff(changes, "audience", before.audience, after.audience);
         if (urlsReplaced && !sameUrls(before.urls, after.urls)) {
             diff(changes, "urls", urlArray(before.urls), urlArray(after.urls));
         }
@@ -368,6 +389,7 @@ public class GuideRegistrationService {
         copy.repositoryUrl = current.repositoryUrl;
         copy.active = current.active;
         copy.hosting = current.hosting;
+        copy.audience = current.audience;
         copy.createdByUserId = current.createdByUserId;
         copy.createdAt = current.createdAt;
         copy.updatedAt = current.updatedAt;

@@ -83,6 +83,35 @@ class GuideCommentsAndRegistrationTest {
     }
 
     @Test
+    void aGroupOnlyGuideKeepsCommentsToItsReadersAndARemovedParticipantsCommentsStay() {
+        MemoryComments comments = guide();
+        comments.documents.get(0).audience = GuideAudience.SMALL_GROUP;
+        User member = user(2, false);
+        User outsider = user(3, false);
+        User editor = user(5, false);
+        comments.view(2, 7);
+        comments.view(3, 7);
+        comments.view(5, 7);
+        comments.edit(5, 7);
+        comments.group.add(2L);
+
+        long id = comments.service.post(member, 9L, "contextual-conditions", comment("from the group")).thread()
+                .getLong("id");
+        assertTrue(comments.service.document(member, "contextual-conditions").getJSONObject("permissions")
+                .getBoolean("canView"));
+        JSONObject hidden = comments.service.document(outsider, "contextual-conditions");
+        assertFalse(hidden.getJSONObject("permissions").getBoolean("canView"));
+        assertFalse(hidden.getJSONObject("permissions").getBoolean("canComment"));
+        assertEquals("forbidden", assertThrows(GuideApiException.class,
+                () -> comments.service.post(outsider, 9L, "contextual-conditions", comment("no"))).getError());
+
+        comments.group.remove(2L);
+        assertEquals("forbidden", assertThrows(GuideApiException.class,
+                () -> comments.service.post(member, 9L, "contextual-conditions", comment("again"))).getError());
+        find(comments.service.list(editor, "contextual-conditions", null, null, null), id);
+    }
+
+    @Test
     void commentRulesCoverRepliesEditsWindowAndSomeoneElsesText() {
         MemoryComments comments = new MemoryComments();
         comments.addTopic(7, "CONTEXTUAL-CONDITIONS", "PUBLIC");
@@ -857,6 +886,7 @@ class GuideCommentsAndRegistrationTest {
         final List<FlagRow> flags = new ArrayList<>();
         final Set<String> viewable = new java.util.HashSet<>();
         final Set<String> editors = new java.util.HashSet<>();
+        final Set<Long> group = new java.util.HashSet<>();
         long nextId = 1;
         GuideCommentService.Store store() {
             return this;
@@ -917,6 +947,11 @@ class GuideCommentsAndRegistrationTest {
         public boolean canEdit(User user, TopicRow topic) {
             return user != null && (Boolean.TRUE.equals(user.getIsAdmin())
                     || editors.contains(user.getUserId() + ":" + topic.id));
+        }
+
+        @Override
+        public boolean inAudience(User user, DocumentRow document) {
+            return user != null && group.contains(user.getUserId());
         }
 
         @Override

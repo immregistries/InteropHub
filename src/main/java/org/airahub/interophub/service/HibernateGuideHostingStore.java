@@ -55,6 +55,11 @@ final class HibernateGuideHostingStore implements GuideHostingService.Store {
     }
 
     @Override
+    public boolean inAudience(User user, DocumentRow document) {
+        return GuideAudience.inSmallGroup(user, document);
+    }
+
+    @Override
     public String displayName(long userId) {
         User user = userDao.findById(userId).orElse(null);
         if (user == null) {
@@ -167,6 +172,7 @@ final class HibernateGuideHostingStore implements GuideHostingService.Store {
         row.active = Boolean.TRUE.equals(entity.getActive());
         row.hosting = entity.getHosting() == null || entity.getHosting().isBlank()
                 ? GuideHtmlRules.EXTERNAL : entity.getHosting();
+        row.audience = GuideAudience.of(entity.getAudience());
         return row;
     }
 

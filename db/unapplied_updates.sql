@@ -44,3 +44,12 @@ ALTER TABLE es_small_group
   ADD COLUMN guide_document_id BIGINT NULL AFTER charter_url,
   ADD CONSTRAINT fk_es_small_group_guide_document
     FOREIGN KEY (guide_document_id) REFERENCES es_guide_document (guide_document_id);
+
+-- Group-only guide access (Small Group design, Section 3.3; piece 2). Who can
+-- read a guide document and its comments: TOPIC (signed-in users who can view
+-- the topic, as before) or SMALL_GROUP (active participants of the Small
+-- Group linked through es_small_group.guide_document_id, the initiative's
+-- managers, the topic's editors, and global admins). Applies only to guides
+-- hosted on InteropHub.
+ALTER TABLE es_guide_document
+  ADD COLUMN audience VARCHAR(16) NOT NULL DEFAULT 'TOPIC' AFTER hosting;

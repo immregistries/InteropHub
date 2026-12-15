@@ -274,6 +274,19 @@ class GuideReviewRoundsTest {
     }
 
     @Test
+    void aGroupOnlyGuideIsReviewedOnlyByItsReaders() {
+        world.document.audience = GuideAudience.SMALL_GROUP;
+        world.group.add(lee.getUserId());
+        JSONObject planned = createDryRun(new JSONObject().put("reviewers", reviewers(lee, pat)));
+        JSONArray skipped = planned.getJSONArray("skipped");
+        assertEquals(1, skipped.length());
+        assertEquals(pat.getUserId(), skipped.getJSONObject(0).getLong("userId"));
+        assertEquals("not_in_group", skipped.getJSONObject(0).getString("reason"));
+        assertEquals("forbidden", assertThrows(GuideApiException.class,
+                () -> world.reviews.review(pat, KEY, null, null)).getError());
+    }
+
+    @Test
     void theSchedulerOpensRemindsAndMovesRoundsPastDue() {
         long roundId = world.reviews.createRound(author, 5L, KEY, roundBody()
                 .put("startsAt", world.iso(Duration.ofHours(1)))
@@ -571,6 +584,13 @@ class GuideReviewRoundsTest {
 
     /** One in-memory guide with comments, labels, and review rounds, behind both services. */
     static final class World implements GuideCommentService.Store, GuideReviewService.Store {
+        @Override
+        public boolean inAudience(User user, DocumentRow document) {
+            return user != null && group.contains(user.getUserId());
+        }
+
+        final java.util.Set<Long> group = new java.util.HashSet<>();
+
         final MovableClock clock = new MovableClock();
         final Notices notices = new Notices();
         final GuideReviewService reviews;

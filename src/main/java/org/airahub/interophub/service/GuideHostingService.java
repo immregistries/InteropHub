@@ -110,7 +110,7 @@ public class GuideHostingService {
             throw GuideApiException.notFound("That guide was not found.");
         }
         TopicRow topic = store.topicById(document.topicId);
-        if (topic == null || !store.canView(user, topic)) {
+        if (topic == null || !canRead(user, topic, document)) {
             throw GuideApiException.forbidden("You cannot view this guide.");
         }
         JSONObject json = new JSONObject();
@@ -151,6 +151,9 @@ public class GuideHostingService {
         if (topic == null || !store.canView(user, topic)) {
             return null;
         }
+        if (!canRead(user, topic, document)) {
+            return Viewed.groupOnly(key, versionLabel, topic.id);
+        }
         List<HostedVersion> versions = store.versions(document.id);
         HostedVersion current = newest(versions, versionLabel);
         if (current == null) {
@@ -182,6 +185,13 @@ public class GuideHostingService {
         }
     }
 
+    /** Topic view access, narrowed by the guide's audience (Small Group design, Section 3.3). */
+    private boolean canRead(User user, TopicRow topic, DocumentRow document) {
+        return GuideAudience.canRead(document, store.canView(user, topic),
+                GuideAudience.groupOnly(document) && store.canEdit(user, topic),
+                () -> store.inAudience(user, document));
+    }
+
     private static HostedVersion newest(List<HostedVersion> versions, String label) {
         HostedVersion current = null;
         for (HostedVersion version : versions) {
@@ -192,8 +202,20 @@ public class GuideHostingService {
         return current;
     }
 
-    /** {@code html} is null when {@code retired} is true. */
-    public record Viewed(byte[] html, boolean retired, String documentKey, String label, String currentLabel) {
+    /**
+     * {@code html} is null when {@code retired} or {@code groupOnly} is true.
+     * {@code groupOnly}: the viewer can see the topic but the guide is kept for its
+     * Small Group; {@code topicId} is then the topic to send them back to.
+     */
+    public record Viewed(byte[] html, boolean retired, String documentKey, String label, String currentLabel,
+            boolean groupOnly, Long topicId) {
+        public Viewed(byte[] html, boolean retired, String documentKey, String label, String currentLabel) {
+            this(html, retired, documentKey, label, currentLabel, false, null);
+        }
+
+        static Viewed groupOnly(String documentKey, String label, long topicId) {
+            return new Viewed(null, false, documentKey, label, null, true, topicId);
+        }
     }
 
     private JSONArray versionList(String documentKey, List<HostedVersion> versions) {
@@ -283,6 +305,11 @@ public class GuideHostingService {
         boolean canView(User user, TopicRow topic);
 
         boolean canEdit(User user, TopicRow topic);
+
+        /** A reader of a group-only guide through its Small Group ({@link GuideAudience#inSmallGroup}). */
+        default boolean inAudience(User user, DocumentRow document) {
+            return false;
+        }
 
         String displayName(long userId);
 

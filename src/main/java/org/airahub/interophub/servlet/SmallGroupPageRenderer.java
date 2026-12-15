@@ -126,7 +126,9 @@ final class SmallGroupPageRenderer {
         out.println("        <p>" + InitiativeHtml.esc(summaryLine(group)));
         if (linkedGuide != null) {
             out.println("          · Topic Reference: <a href=\"" + InitiativeHtml.esc(guideHref(contextPath, linkedGuide))
-                    + "\">" + InitiativeHtml.esc(linkedGuide.title()) + "</a>");
+                    + "\">" + InitiativeHtml.esc(linkedGuide.title()) + "</a>"
+                    + (linkedGuide.groupOnly() ? " (work group only)"
+                            : " (anyone who can see the topic; set \"Who can read it\" in its Guide settings)"));
         }
         if (group.getCharterUrl() != null && !group.getCharterUrl().isBlank()) {
             out.println("          · <a href=\"" + InitiativeHtml.esc(group.getCharterUrl()) + "\">Charter</a>");

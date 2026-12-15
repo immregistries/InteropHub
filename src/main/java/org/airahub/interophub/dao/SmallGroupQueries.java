@@ -12,6 +12,7 @@ import org.airahub.interophub.config.HibernateUtil;
 import org.airahub.interophub.model.EsCommunicationBundle;
 import org.airahub.interophub.model.EsGuideBuild;
 import org.airahub.interophub.model.EsGuideDocument;
+import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.EsTopicMeeting;
 
 /**
@@ -94,7 +95,11 @@ public final class SmallGroupQueries {
      * when the guide's newest build says it is a Small Group Topic Reference.
      */
     public record GuideChoice(Long guideDocumentId, String documentKey, String title, Long topicId,
-            boolean smallGroupType) {
+            boolean smallGroupType, boolean groupOnly) {
+        public GuideChoice(Long guideDocumentId, String documentKey, String title, Long topicId,
+                boolean smallGroupType) {
+            this(guideDocumentId, documentKey, title, topicId, smallGroupType, false);
+        }
     }
 
     /** The active guide documents on these topics, Small Group guides first, then by title. */
@@ -128,9 +133,49 @@ public final class SmallGroupQueries {
         }
     }
 
+    /**
+     * Whether this person reads a group-only guide as a Small Group member: an
+     * active participant (matched by account, or by email for a member row not yet
+     * tied to an account) or a manager of the initiative, of any Small Group that
+     * links to the guide. A removed participant is not a reader.
+     */
+    public static boolean isGuideReader(Long guideDocumentId, Long userId, String emailNormalized) {
+        if (guideDocumentId == null || userId == null) {
+            return false;
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            Long participants = session.createQuery(
+                    "select count(p.esSmallGroupParticipantId) from EsSmallGroup g, EsSmallGroupParticipant p,"
+                            + " EsInitiativeMember m"
+                            + " where g.guideDocumentId = :doc and p.esSmallGroupId = g.esSmallGroupId"
+                            + " and p.participantStatus = :active"
+                            + " and m.esInitiativeMemberId = p.esInitiativeMemberId"
+                            + " and (m.userId = :userId or (m.userId is null and m.emailNormalized = :email))",
+                    Long.class)
+                    .setParameter("doc", guideDocumentId)
+                    .setParameter("active", EsSmallGroupParticipant.Status.ACTIVE)
+                    .setParameter("userId", userId)
+                    .setParameter("email", emailNormalized == null ? "" : emailNormalized)
+                    .uniqueResult();
+            if (participants != null && participants > 0) {
+                return true;
+            }
+            Long managers = session.createQuery(
+                    "select count(r.esInitiativeManagerId) from EsSmallGroup g, EsInitiativeManager r"
+                            + " where g.guideDocumentId = :doc and r.esInitiativeId = g.esInitiativeId"
+                            + " and r.userId = :userId",
+                    Long.class)
+                    .setParameter("doc", guideDocumentId)
+                    .setParameter("userId", userId)
+                    .uniqueResult();
+            return managers != null && managers > 0;
+        }
+    }
+
     private static GuideChoice choice(org.hibernate.Session session, EsGuideDocument document) {
         return new GuideChoice(document.getGuideDocumentId(), document.getDocumentKey(), document.getTitle(),
-                document.getEsTopicId(), SMALL_GROUP_REFERENCE_TYPE.equals(referenceType(session, document)));
+                document.getEsTopicId(), SMALL_GROUP_REFERENCE_TYPE.equals(referenceType(session, document)),
+                "SMALL_GROUP".equals(document.getAudience()));
     }
 
     /** {@code document.referenceType} from the guide's newest readable build manifest, or null. */

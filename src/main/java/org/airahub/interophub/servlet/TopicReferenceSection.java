@@ -36,7 +36,7 @@ final class TopicReferenceSection {
         }
         try {
             View view = loader.load(viewer, topic, space, contextPath);
-            if (view == null || view.guides().isEmpty()) {
+            if (view == null || (view.guides().isEmpty() && view.groupOnly().isEmpty())) {
                 return;
             }
             write(out, view);
@@ -47,14 +47,14 @@ final class TopicReferenceSection {
     }
 
     static void write(PrintWriter out, View view) {
-        if (out == null || view == null || view.guides().isEmpty()) {
+        if (out == null || view == null || (view.guides().isEmpty() && view.groupOnly().isEmpty())) {
             return;
         }
         out.println("          <section class=\"aira-section-card\" aria-labelledby=\"topic-reference-title\">");
         out.println("            <div class=\"aira-section-card__header\">");
         out.println("              <div class=\"aira-cluster\">");
         out.println("                <h2 class=\"aira-section-card__title\" id=\"topic-reference-title\">Topic Reference</h2>");
-        if (!view.readersSee()) {
+        if (!view.readersSee() && view.groupOnly().isEmpty()) {
             out.println("                <span class=\"aira-badge aira-badge--subtle\">Editors only</span>");
         }
         out.println("              </div>");
@@ -79,8 +79,26 @@ final class TopicReferenceSection {
         for (Guide guide : view.guides()) {
             guide(out, guide);
         }
+        for (String title : view.groupOnly()) {
+            groupOnly(out, title);
+        }
         out.println("            </div>");
         out.println("          </section>");
+    }
+
+    /**
+     * Small Group design 3.3: a guide kept for the work group, shown to a reader who
+     * isn't in it. The participation page (piece 4) will be linked from here.
+     */
+    private static void groupOnly(PrintWriter out, String title) {
+        out.println("              <div class=\"aira-stack aira-stack--compact topic-reference-guide\">");
+        out.println("                <div class=\"aira-cluster\">");
+        out.println("                  <h3 class=\"aira-subsection-title\">" + escape(title) + "</h3>");
+        out.println("                  <span class=\"aira-badge aira-badge--subtle\">Work group only</span>");
+        out.println("                </div>");
+        out.println("                <p class=\"aira-meta\">This Topic Reference is kept for the members of the work"
+                + " group. Members can read it and comment once they have joined.</p>");
+        out.println("              </div>");
     }
 
     private static void guide(PrintWriter out, Guide guide) {

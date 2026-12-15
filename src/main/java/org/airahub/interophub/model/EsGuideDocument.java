@@ -36,6 +36,10 @@ public class EsGuideDocument {
     @Column(name = "hosting", nullable = false, length = 16)
     private String hosting;
 
+    /** TOPIC (anyone who can view the topic) or SMALL_GROUP (the linked Small Group); see GuideAudience. */
+    @Column(name = "audience", nullable = false, length = 16)
+    private String audience = "TOPIC";
+
     @Column(name = "created_by_user_id", nullable = false)
     private Long createdByUserId;
 
@@ -99,6 +103,14 @@ public class EsGuideDocument {
 
     public void setHosting(String hosting) {
         this.hosting = hosting;
+    }
+
+    public String getAudience() {
+        return audience;
+    }
+
+    public void setAudience(String audience) {
+        this.audience = audience;
     }
 
     public Long getCreatedByUserId() {
