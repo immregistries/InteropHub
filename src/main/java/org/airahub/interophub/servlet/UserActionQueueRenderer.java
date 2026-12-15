@@ -127,6 +127,9 @@ final class UserActionQueueRenderer {
             return "<span class=\"aira-badge aira-badge--danger\">Overdue since " + formatDate(action.getDueAt())
                     + "</span>";
         }
+        if (action.getDueAt() == null) {
+            return "<span class=\"aira-badge aira-badge--info\">Waiting for you</span>";
+        }
         return "<span class=\"aira-badge aira-badge--info\">Due " + formatDate(action.getDueAt()) + "</span>";
     }
 

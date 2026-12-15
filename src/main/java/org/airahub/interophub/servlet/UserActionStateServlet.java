@@ -66,6 +66,12 @@ public class UserActionStateServlet extends HttpServlet {
             default -> { }
         }
 
+        String back = trimToNull(request.getParameter("return"));
+        if (back != null && back.matches("/es/topic/[0-9]+")) {
+            // A banner's snooze (Small Group design 5.2) returns to the topic page it was on.
+            response.sendRedirect(contextPath + back);
+            return;
+        }
         response.sendRedirect(contextPath + "/welcome#" + UserActionQueueRenderer.SECTION_ID);
     }
 

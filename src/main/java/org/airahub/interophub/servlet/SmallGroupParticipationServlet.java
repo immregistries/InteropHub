@@ -166,7 +166,9 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         }
         if (signedIn != null) {
             return new Who(signedIn, Visitor.signedIn(signedIn), token, tokenInvitation,
-                    tokenInvitation != null ? tokenInvitation.getSource() : EsSmallGroupInvitation.Source.TOPIC_PAGE);
+                    tokenInvitation != null ? tokenInvitation.getSource()
+                            : "banner".equals(request.getParameter("via")) ? EsSmallGroupInvitation.Source.BANNER
+                                    : EsSmallGroupInvitation.Source.TOPIC_PAGE);
         }
         if (tokenInvitation != null) {
             return new Who(null, participation.visitorFor(tokenInvitation, true), token, tokenInvitation,

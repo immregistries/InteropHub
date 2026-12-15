@@ -390,6 +390,7 @@ public class EsTopicDetailServlet extends HttpServlet {
                                 out.println("          </section>");
                         }
 
+                        SmallGroupInvitationBanner.render(out, contextPath, viewer, topicId);
                         out.println("          <header class=\"aira-topic-header\">");
                         out.println("            <div class=\"aira-topic-header__top\">");
                         out.println("              <div>");
