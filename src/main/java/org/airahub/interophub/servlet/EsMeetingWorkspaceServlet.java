@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import org.airahub.interophub.service.MeetingTimeFormatter;
+import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -66,8 +68,9 @@ public class EsMeetingWorkspaceServlet extends HttpServlet {
 
     public static final String WORKSPACE_PATH = "/es/meeting-workspace";
 
-    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy h:mm a");
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("h:mm a");
+    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter ZONE_FMT = DateTimeFormatter.ofPattern("zzz", Locale.ENGLISH);
 
     private final AuthFlowService authFlowService;
     private final MeetingAuthorizationService meetingAuthorizationService;
@@ -663,7 +666,7 @@ public class EsMeetingWorkspaceServlet extends HttpServlet {
                 .distinct()
                 .toList();
         Map<Long, String> topicNames = topicDao.findTopicNamesByTopicIds(topicIds);
-        Map<Long, AgendaTimeRange> agendaTimes = computeAgendaTimes(agendaItems, meeting);
+        Map<Long, AgendaTimeRange> agendaTimes = computeAgendaTimes(agendaItems, meeting, MeetingTimeFormatter.resolveViewerZone(user));
 
         Map<Long, EsTopicNote> notesByAgendaItemId = new LinkedHashMap<>();
         for (Long agendaItemId : agendaItemIds) {
@@ -773,7 +776,7 @@ public class EsMeetingWorkspaceServlet extends HttpServlet {
         EsTopicMeeting topicMeeting = topicMeetingDao.findById(meeting.getEsTopicMeetingId()).orElse(null);
         String seriesName = topicMeeting != null ? topicMeeting.getMeetingName() : "Meeting";
         String seriesDescription = topicMeeting != null ? topicMeeting.getMeetingDescription() : null;
-        String scheduleText = formatMeetingSchedule(meeting);
+        String scheduleText = formatMeetingSchedule(meeting, MeetingTimeFormatter.resolveViewerZone(user));
         String meetingStatusLabel = meetingStatusLabel(meeting.getStatus());
         String meetingStatusClass = meetingStatusClass(meeting.getStatus());
         boolean canStartSession = (meeting.getStatus() == EsMeeting.MeetingStatus.FINALIZED
@@ -1214,19 +1217,24 @@ public class EsMeetingWorkspaceServlet extends HttpServlet {
         return result.toString();
     }
 
-    private static String formatMeetingSchedule(EsMeeting meeting) {
+    static String formatMeetingSchedule(EsMeeting meeting, ZoneId viewerZone) {
         if (meeting == null || meeting.getScheduledStart() == null) {
             return "Schedule not set";
         }
-        ZoneId zone = meeting.getTimezoneId() != null && !meeting.getTimezoneId().isBlank()
-                ? ZoneId.of(meeting.getTimezoneId())
-                : ZoneId.systemDefault();
-        ZonedDateTime start = ZonedDateTime.of(meeting.getScheduledStart(), zone);
+        ZonedDateTime start = MeetingTimeFormatter.toViewerZone(meeting.getScheduledStart(),
+                meetingZoneId(meeting), viewerZone);
         if (meeting.getScheduledEnd() != null) {
-            ZonedDateTime end = ZonedDateTime.of(meeting.getScheduledEnd(), zone);
-            return DATE_TIME_FMT.format(start) + " - " + TIME_FMT.format(end) + " " + zone.getId();
+            ZonedDateTime end = MeetingTimeFormatter.toViewerZone(meeting.getScheduledEnd(),
+                    meetingZoneId(meeting), viewerZone);
+            return DATE_TIME_FMT.format(start) + " - " + TIME_FMT.format(end) + " " + ZONE_FMT.format(end);
         }
-        return DATE_TIME_FMT.format(start) + " " + zone.getId();
+        return DATE_TIME_FMT.format(start) + " " + ZONE_FMT.format(start);
+    }
+
+    /** The meeting's own zone, or the InteropHub default when it has none. */
+    private static String meetingZoneId(EsMeeting meeting) {
+        return ViewerTimeZones.isValid(meeting.getTimezoneId()) ? meeting.getTimezoneId().trim()
+                : MeetingTimeFormatter.DEFAULT_TIMEZONE;
     }
 
     private NotePanelView buildNotePanelView(EsMeeting meeting, EsTopicMeeting topicMeeting,
@@ -1618,15 +1626,13 @@ public class EsMeetingWorkspaceServlet extends HttpServlet {
     }
 
     private static Map<Long, AgendaTimeRange> computeAgendaTimes(List<EsMeetingAgendaItem> agendaItems,
-            EsMeeting meeting) {
+            EsMeeting meeting, ZoneId viewerZone) {
         if (agendaItems == null || agendaItems.isEmpty() || meeting == null || meeting.getScheduledStart() == null) {
             return Map.of();
         }
-        ZoneId zone = meeting.getTimezoneId() != null && !meeting.getTimezoneId().isBlank()
-                ? ZoneId.of(meeting.getTimezoneId())
-                : ZoneId.systemDefault();
         Map<Long, AgendaTimeRange> times = new LinkedHashMap<>();
-        ZonedDateTime cursor = ZonedDateTime.of(meeting.getScheduledStart(), zone);
+        ZonedDateTime cursor = MeetingTimeFormatter.toViewerZone(meeting.getScheduledStart(),
+                meetingZoneId(meeting), viewerZone);
         for (EsMeetingAgendaItem item : agendaItems) {
             if (item == null || item.getEsMeetingAgendaItemId() == null) {
                 continue;

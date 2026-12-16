@@ -19,6 +19,7 @@ import org.airahub.interophub.model.EsSmallGroupInvitation;
 import org.airahub.interophub.model.EsSmallGroupInvitation.Answer;
 import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.User;
+import org.airahub.interophub.service.ViewerTimeZones;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.EsNormalizer;
 import org.airahub.interophub.service.ReviewTimes;
@@ -217,8 +218,8 @@ public class SmallGroupParticipationServlet extends HttpServlet {
     private void render(HttpServletRequest request, HttpServletResponse response, Who who, View view, String error,
             String signInEmail) throws IOException {
         String contextPath = request.getContextPath();
-        ZoneId zone = ReviewTimes.zone(who.signedIn() != null ? who.signedIn()
-                : view.visitor() == null ? null : view.visitor().account());
+        ViewerTimeZones.Choice timeZone = TimeZoneLine.resolve(request, who.signedIn());
+        ZoneId zone = timeZone.zone();
         EsSmallGroup group = view.group();
         String csrf = CsrfTokenSupport.getOrCreateToken(request);
         Answer preselect = SmallGroupParticipationRules.parseChoice(request.getParameter("answer"));
@@ -244,6 +245,7 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             out.println("        <p class=\"aira-page-intro\">Tell us whether you'd like to take part. You can come back"
                     + " to this page at any time to see where you stand or change your answer.</p>");
             out.println("      </div></div>");
+            TimeZoneLine.write(out, request, timeZone, who.signedIn() != null);
             String notice = trim(request.getParameter("notice"));
             if (notice != null && error == null) {
                 out.println("      <div class=\"aira-alert aira-alert--success\" role=\"status\"><p>" + esc(notice)

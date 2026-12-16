@@ -18,6 +18,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import org.airahub.interophub.service.MeetingTimeFormatter;
+import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -81,21 +84,12 @@ public class EsAgendaServlet extends HttpServlet {
     private static final Logger LOGGER = Logger.getLogger(EsAgendaServlet.class.getName());
     private static final DateTimeFormatter DATE_PARSE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_PARSE_FMT = DateTimeFormatter.ofPattern("HH:mm");
-    private static final DateTimeFormatter DISPLAY_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy");
-    private static final DateTimeFormatter DISPLAY_TIME_FMT = DateTimeFormatter.ofPattern("h:mm a");
+    private static final DateTimeFormatter DISPLAY_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DISPLAY_TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
+    private static final DateTimeFormatter DISPLAY_ZONE_FMT = DateTimeFormatter.ofPattern("zzz", Locale.ENGLISH);
     private static final DateTimeFormatter INPUT_DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter INPUT_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final int RECENTLY_VIEWED_LIMIT = 8;
-
-    private static final Set<String> ALLOWED_TIMEZONES = Set.of(
-            "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
-            "America/Phoenix", "America/Anchorage", "Pacific/Honolulu",
-            "America/Sao_Paulo", "America/Santiago",
-            "Europe/London", "Europe/Paris",
-            "Africa/Johannesburg",
-            "Asia/Kolkata", "Asia/Tokyo",
-            "Australia/Sydney",
-            "Pacific/Auckland");
 
     private final AuthFlowService authFlowService;
     private final EsMeetingDao meetingDao;
@@ -637,7 +631,7 @@ public class EsAgendaServlet extends HttpServlet {
     private void handleUpdateMeetingTimezone(HttpServletRequest request, HttpServletResponse response,
             String contextPath, EsMeeting meeting, boolean editOverride) throws IOException {
         String tz = trimToNull(request.getParameter("timezoneId"));
-        if (tz == null || !ALLOWED_TIMEZONES.contains(tz)) {
+        if (tz == null || !ViewerTimeZones.isValid(tz)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
                     "Invalid or unsupported timezone.");
             return;
@@ -651,7 +645,7 @@ public class EsAgendaServlet extends HttpServlet {
             String contextPath, EsMeeting meeting, User user, boolean editOverride) throws IOException {
         // 1. Meeting timezone (set first; times are entered relative to this zone)
         String meetingTzRaw = trimToNull(request.getParameter("meetingTimezone"));
-        if (meetingTzRaw != null && ALLOWED_TIMEZONES.contains(meetingTzRaw)) {
+        if (meetingTzRaw != null && ViewerTimeZones.isValid(meetingTzRaw)) {
             meeting.setTimezoneId(meetingTzRaw);
         }
         // 2. Start time (required)
@@ -696,7 +690,7 @@ public class EsAgendaServlet extends HttpServlet {
         meetingDao.saveOrUpdate(meeting);
         // 4. Viewer (My) timezone
         String viewerTzRaw = trimToNull(request.getParameter("viewerTimezone"));
-        if (viewerTzRaw != null && ALLOWED_TIMEZONES.contains(viewerTzRaw)) {
+        if (viewerTzRaw != null && ViewerTimeZones.isValid(viewerTzRaw)) {
             user.setTimezoneId(viewerTzRaw);
             userDao.saveOrUpdate(user);
         }
@@ -730,7 +724,7 @@ public class EsAgendaServlet extends HttpServlet {
     private void handleUpdateViewerTimezone(HttpServletRequest request, HttpServletResponse response,
             String contextPath, User user, Long meetingId, boolean editOverride) throws IOException {
         String tz = trimToNull(request.getParameter("timezoneId"));
-        if (tz == null || !ALLOWED_TIMEZONES.contains(tz)) {
+        if (tz == null || !ViewerTimeZones.isValid(tz)) {
             redirectBackWithError(response, contextPath, meetingId, editOverride, "Invalid or unsupported timezone.");
             return;
         }
@@ -1701,9 +1695,9 @@ public class EsAgendaServlet extends HttpServlet {
         var attachmentsByItem = new org.airahub.interophub.dao.EsMeetingAgendaAttachmentDao()
                 .findActiveByMeetingId(meeting.getEsMeetingId());
 
-        String effectiveTz = resolveEffectiveTz(user, meeting);
-        ZoneId meetingZone = safeZoneId(meeting.getTimezoneId(), effectiveTz);
-        ZoneId viewerZone = safeZoneId(effectiveTz, "America/New_York");
+        ViewerTimeZones.Choice timeZone = TimeZoneLine.resolve(request, user);
+        ZoneId viewerZone = timeZone.zone();
+        ZoneId meetingZone = safeZoneId(meeting.getTimezoneId(), MeetingTimeFormatter.DEFAULT_TIMEZONE);
 
         // Convert meeting times to viewer's timezone for display
         ZonedDateTime displayStart = meeting.getScheduledStart() != null
@@ -1716,7 +1710,7 @@ public class EsAgendaServlet extends HttpServlet {
         String dateDisplay = displayStart != null ? DISPLAY_DATE_FMT.format(displayStart) : "";
         String startTimeDisplay = displayStart != null ? DISPLAY_TIME_FMT.format(displayStart) : "";
         String endTimeDisplay = displayEnd != null ? DISPLAY_TIME_FMT.format(displayEnd) : "";
-        String tzAbbr = displayStart != null ? displayStart.getZone().getId() : effectiveTz;
+        String tzAbbr = displayStart != null ? DISPLAY_ZONE_FMT.format(displayStart) : "";
         String meetingTzDisplay = orEmpty(meeting.getTimezoneId()).isEmpty() ? "America/New_York"
                 : meeting.getTimezoneId();
 
@@ -2223,6 +2217,7 @@ public class EsAgendaServlet extends HttpServlet {
                 out.println("            </div>");
             }
             out.println("          </div>");
+            TimeZoneLine.write(out, request, timeZone, user != null);
 
             // --- METADATA BLOCK ---
             out.println("          <section class=\"aira-panel\">");
@@ -2297,12 +2292,16 @@ public class EsAgendaServlet extends HttpServlet {
                     : (endTimeDisplay.isEmpty() ? startTimeDisplay + " " + tzAbbr
                             : startTimeDisplay + " – " + endTimeDisplay + " " + tzAbbr);
             {
-                String timeClickTitle = canEdit ? "Click to edit time or timezones" : "Click to set My Timezone";
                 out.println("            <div class=\"aira-field\">");
                 out.println("              <span class=\"aira-label\">Time</span>");
-                out.println("              <div id=\"meeting-time-display\" class=\"click-to-edit\""
-                        + " onclick=\"esShowEdit('meeting-time')\" title=\"" + escapeHtml(timeClickTitle) + "\">"
-                        + escapeHtml(timeDisplay.isEmpty() ? "Not set" : timeDisplay) + "</div>");
+                if (canEdit) {
+                    out.println("              <div id=\"meeting-time-display\" class=\"click-to-edit\""
+                            + " onclick=\"esShowEdit('meeting-time')\" title=\"Click to edit the time or the meeting's time zone\">"
+                            + escapeHtml(timeDisplay.isEmpty() ? "Not set" : timeDisplay) + "</div>");
+                } else {
+                    out.println("              <div id=\"meeting-time-display\">"
+                            + escapeHtml(timeDisplay.isEmpty() ? "Not set" : timeDisplay) + "</div>");
+                }
                 if (canEdit) {
                     String startInput = meeting.getScheduledStart() != null
                             ? INPUT_TIME_FMT.format(meeting.getScheduledStart().toLocalTime())
@@ -2318,8 +2317,8 @@ public class EsAgendaServlet extends HttpServlet {
                             "                <input type=\"hidden\" name=\"action\" value=\"updateMeetingTimeAndTimezone\">");
                     if (editOverride)
                         out.println("                <input type=\"hidden\" name=\"edit\" value=\"true\">");
-                    out.println("                <span class=\"aira-field-help\">Times are in meeting timezone: "
-                            + escapeHtml(meetingTzDisplay) + "</span>");
+                    out.println("                <span class=\"aira-field-help\">Start and end are in the meeting's time zone, "
+                            + escapeHtml(ViewerTimeZones.label(meetingTzDisplay)) + "." + "</span>");
                     out.println("                <div class=\"aira-field-row\">");
                     out.println(
                             "                  <label>Start <input class=\"aira-input\" type=\"time\" name=\"startTime\" value=\""
@@ -2329,8 +2328,6 @@ public class EsAgendaServlet extends HttpServlet {
                                     + escapeHtml(endInput) + "\"></label>");
                     out.println("                  <label>Meeting Timezone "
                             + renderTimezoneSelect("meetingTimezone", meetingTzDisplay) + "</label>");
-                    out.println("                  <label>My Timezone "
-                            + renderTimezoneSelect("viewerTimezone", effectiveTz) + "</label>");
                     out.println("                </div>");
                     out.println("                <div class=\"aira-action-group\">");
                     out.println(
@@ -2338,24 +2335,6 @@ public class EsAgendaServlet extends HttpServlet {
                     out.println(
                             "                  <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"button\" onclick=\"esHideEdit('meeting-time')\">Cancel</button>");
                     out.println("                </div>");
-                    out.println("              </form>");
-                } else {
-                    out.println(
-                            "              <form id=\"meeting-time-form\" class=\"aira-inline-form aira-no-print\""
-                                    + " method=\"post\" action=\"" + contextPath
-                                    + "/es/agenda\" style=\"display:none\">");
-                    out.println("                <input type=\"hidden\" name=\"meetingId\" value=\""
-                            + meeting.getEsMeetingId() + "\">");
-                    out.println(
-                            "                <input type=\"hidden\" name=\"action\" value=\"updateViewerTimezone\">");
-                    if (editOverride)
-                        out.println("                <input type=\"hidden\" name=\"edit\" value=\"true\">");
-                    out.println("                <label>My Timezone "
-                            + renderTimezoneSelect("timezoneId", effectiveTz) + "</label>");
-                    out.println(
-                            "                <button class=\"aira-button aira-button--primary aira-button--small\" type=\"submit\">Save</button>");
-                    out.println(
-                            "                <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"button\" onclick=\"esHideEdit('meeting-time')\">Cancel</button>");
                     out.println("              </form>");
                 }
                 out.println("            </div>");
@@ -3954,16 +3933,6 @@ public class EsAgendaServlet extends HttpServlet {
     // Helpers
     // =========================================================================
 
-    private String resolveEffectiveTz(User user, EsMeeting meeting) {
-        if (user != null && user.getTimezoneId() != null && !user.getTimezoneId().isBlank()) {
-            return user.getTimezoneId();
-        }
-        if (meeting.getTimezoneId() != null && !meeting.getTimezoneId().isBlank()) {
-            return meeting.getTimezoneId();
-        }
-        return "America/New_York";
-    }
-
     private boolean isInPast(LocalDateTime candidateStart, EsMeeting meeting) {
         ZoneId zone = safeZoneId(meeting.getTimezoneId(), "America/New_York");
         return candidateStart.atZone(zone).isBefore(ZonedDateTime.now(zone));
@@ -4016,12 +3985,16 @@ public class EsAgendaServlet extends HttpServlet {
 
     private String renderTimezoneSelect(String name, String selected) {
         StringBuilder sb = new StringBuilder();
-        sb.append("<select name=\"").append(escapeHtml(name)).append("\">");
-        for (String tz : ALLOWED_TIMEZONES.stream().sorted().collect(Collectors.toList())) {
-            sb.append("<option value=\"").append(escapeHtml(tz)).append("\"");
-            if (tz.equals(selected))
+        sb.append("<select class=\"aira-select\" name=\"").append(escapeHtml(name)).append("\">");
+        Map<String, String> zones = new LinkedHashMap<>(ViewerTimeZones.common());
+        if (ViewerTimeZones.isValid(selected) && !zones.containsKey(selected)) {
+            zones.put(selected, ViewerTimeZones.label(selected));
+        }
+        for (Map.Entry<String, String> zone : zones.entrySet()) {
+            sb.append("<option value=\"").append(escapeHtml(zone.getKey())).append("\"");
+            if (zone.getKey().equals(selected))
                 sb.append(" selected");
-            sb.append(">").append(escapeHtml(tz)).append("</option>");
+            sb.append(">").append(escapeHtml(zone.getValue())).append("</option>");
         }
         sb.append("</select>");
         return sb.toString();

@@ -1420,7 +1420,8 @@ public class EsInitiativeServlet extends HttpServlet {
                         "1".equals(param(request, "removed")), "1".equals(param(request, "hideDone")),
                         authFlowService.isAdminUser(user), publicUrls.resolveExternalUrl(
                                 SmallGroupParticipationServlet.PATH + group.getEsSmallGroupId()),
-                        canEdit ? new SmallGroupCampaignService().summaries(group) : List.of(), input));
+                        canEdit ? new SmallGroupCampaignService().summaries(group) : List.of(), input,
+                        request, TimeZoneLine.resolve(request, user)));
     }
 
     private void renderSmallGroupUpgrade(HttpServletRequest request, HttpServletResponse response,

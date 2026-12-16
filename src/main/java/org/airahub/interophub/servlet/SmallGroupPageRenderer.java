@@ -3,6 +3,8 @@ package org.airahub.interophub.servlet;
 import java.io.PrintWriter;
 import java.time.ZoneId;
 import java.util.List;
+import jakarta.servlet.http.HttpServletRequest;
+import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Map;
 import java.util.Set;
 import org.airahub.interophub.dao.SmallGroupQueries;
@@ -89,9 +91,11 @@ final class SmallGroupPageRenderer {
             Map<Long, List<EsInitiativeTimelineEntry>> itemTimeline, List<EsInitiativeTimelineEntry> checklistTimeline,
             List<EsInitiativeTimelineEntry> groupTimeline, User viewer, ChecklistHints.Facts facts,
             boolean upgradeAvailable, int availableVersion, boolean showRemoved, boolean hideDone, boolean templateAdmin,
-            String participationUrl, List<SmallGroupCampaignService.Summary> campaigns, FormInput input) {
+            String participationUrl, List<SmallGroupCampaignService.Summary> campaigns, FormInput input,
+            HttpServletRequest request, ViewerTimeZones.Choice timeZone) {
         header(out, contextPath, base, group, topic, topics, seriesChoices, guideChoices, linkedGuide, canEdit, input);
-        participation(out, base, group, participationUrl, campaigns, ReviewTimes.zone(viewer), canEdit, input);
+        TimeZoneLine.write(out, request, timeZone, viewer != null);
+        participation(out, base, group, participationUrl, campaigns, timeZone.zone(), canEdit, input);
         participants(out, contextPath, base, initiative, participants, users, organizationNames, registeredIds,
                 followingIds, registrationUrl, earlierGroups, canEdit, input);
         bringIn(out, base, initiative, bringIn, bringFilter, canEdit);
@@ -655,7 +659,7 @@ final class SmallGroupPageRenderer {
         out.println("            <input class=\"aira-input\" type=\"datetime-local\" id=\"groupRegistrationClosesAt\""
                 + " name=\"groupRegistrationClosesAt\" value=\"" + attr(input.value(action, "groupRegistrationClosesAt",
                         ReviewTimes.inputValue(group.getGroupRegistrationClosesAt(), zone))) + "\">");
-        out.println("            <p class=\"aira-field-help\">In your time zone, " + InitiativeHtml.esc(zone.getId())
+        out.println("            <p class=\"aira-field-help\">In your time zone, " + InitiativeHtml.esc(ViewerTimeZones.label(zone.getId()))
                 + ". Leave it empty and Group registration never closes. Reviewers can sign up until the Small Group"
                 + " is closed either way.</p></div>");
         InitiativePageRenderer.dialogActions(out, id, "Save");

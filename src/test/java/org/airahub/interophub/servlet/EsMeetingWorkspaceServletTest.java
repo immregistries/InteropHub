@@ -734,4 +734,18 @@ class EsMeetingWorkspaceServletTest {
                 out.flush();
                 return buffer.toString();
         }
+
+    @Test
+    void scheduleIsShownInTheViewersZone() {
+        EsMeeting meeting = new EsMeeting();
+        meeting.setScheduledStart(LocalDateTime.of(2027, 1, 12, 15, 0));
+        meeting.setScheduledEnd(LocalDateTime.of(2027, 1, 12, 16, 0));
+        meeting.setTimezoneId("America/New_York");
+        assertEquals("Tuesday, 12 January 2027, 1:00 PM - 2:00 PM MST",
+                EsMeetingWorkspaceServlet.formatMeetingSchedule(meeting, java.time.ZoneId.of("America/Denver")));
+        meeting.setTimezoneId(null);
+        meeting.setScheduledEnd(null);
+        assertEquals("Tuesday, 12 January 2027, 3:00 PM EST",
+                EsMeetingWorkspaceServlet.formatMeetingSchedule(meeting, java.time.ZoneId.of("America/New_York")));
+    }
 }
