@@ -12,6 +12,7 @@ import org.airahub.interophub.dao.EsMeetingCommunicationDao;
 import org.airahub.interophub.dao.EsMeetingDao;
 import org.airahub.interophub.dao.EsSubscriptionDao;
 import org.airahub.interophub.dao.HubSettingDao;
+import org.airahub.interophub.dao.UserDao;
 import org.airahub.interophub.model.CommunicationRecipientPreview;
 import org.airahub.interophub.model.CommunicationRenderedEmail;
 import org.airahub.interophub.model.EsMeeting;
@@ -124,6 +125,14 @@ public class MeetingCommunicationSendService {
                 .map(u -> u.endsWith("/") ? u.substring(0, u.length() - 1) : u)
                 .orElse("");
 
+        // Group members with meetings added or moved get a line about them
+        // (Small Group design, Section 5.3); not in a cancellation notice.
+        SmallGroupMeetingEmailLine meetingLine = new SmallGroupMeetingEmailLine();
+        boolean smallGroupSeries = communication.getCommunicationType()
+                != EsMeetingCommunication.CommunicationType.CANCELLED
+                && meetingLine.anyFor(meeting.getEsTopicMeetingId());
+        UserDao userDao = new UserDao();
+
         boolean localhostMode = new PublicUrlService().isLocalhostMode();
         Set<RecipientGroup> localhostSentGroups = localhostMode
                 ? EnumSet.noneOf(RecipientGroup.class)
@@ -165,8 +174,14 @@ public class MeetingCommunicationSendService {
 
                 // Staff-written text in the layout, with a signed opt-out link and
                 // one-click List-Unsubscribe (email template design, Section 2.2).
+                String bodyText = rendered.getBodyText();
+                if (smallGroupSeries && recipient.getUserId() != null) {
+                    bodyText = SmallGroupMeetingEmailLine.withLine(bodyText, meetingLine.lineFor(
+                            userDao.findById(recipient.getUserId()).orElse(null), meeting.getEsTopicMeetingId(),
+                            baseUrl));
+                }
                 EmailMessage message = EmailMessage.plainText(emailReason, recipient.getEmail(),
-                        rendered.getSubject(), rendered.getBodyText())
+                        rendered.getSubject(), bodyText)
                         .optOut(EmailMessage.OptOut.all())
                         .footerReason(footerReason(recipient.getPrimaryGroup()))
                         .build();
