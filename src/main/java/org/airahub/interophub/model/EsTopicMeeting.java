@@ -39,6 +39,10 @@ public class EsTopicMeeting {
     private Boolean joinRequiresApproval;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "default_calendar_managed_by", nullable = false, length = 16)
+    private CalendarManagement defaultCalendarManagedBy;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
     private MeetingStatus status;
 
@@ -72,6 +76,9 @@ public class EsTopicMeeting {
         }
         if (joinRequiresApproval == null) {
             joinRequiresApproval = Boolean.FALSE;
+        }
+        if (defaultCalendarManagedBy == null) {
+            defaultCalendarManagedBy = CalendarManagement.EXTERNAL;
         }
     }
 
@@ -174,5 +181,14 @@ public class EsTopicMeeting {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    /** What new meetings in this series take (Small Group design, Section 7.1). */
+    public CalendarManagement getDefaultCalendarManagedBy() {
+        return defaultCalendarManagedBy;
+    }
+
+    public void setDefaultCalendarManagedBy(CalendarManagement defaultCalendarManagedBy) {
+        this.defaultCalendarManagedBy = defaultCalendarManagedBy;
     }
 }

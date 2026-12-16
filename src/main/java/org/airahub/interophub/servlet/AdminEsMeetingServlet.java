@@ -16,6 +16,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.CalendarManagementService;
+import org.airahub.interophub.model.CalendarManagement;
 import org.airahub.interophub.service.MeetingTimeFormatter;
 import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Map;
@@ -105,8 +107,10 @@ public class AdminEsMeetingServlet extends HttpServlet {
                 return;
             }
 
+            String calendarSaved = trimToNull(request.getParameter("calendarSaved"));
             String savedMsg = request.getParameter("created") != null
                     ? "Meeting series created. Create its first agenda below."
+                    : calendarSaved != null ? calendarSavedMessage(meeting, calendarSaved)
                     : request.getParameter("saved") != null ? "Membership status updated." : null;
             renderDetail(request, response, meeting, savedMsg);
             return;
@@ -139,6 +143,11 @@ public class AdminEsMeetingServlet extends HttpServlet {
 
         if ("createAgenda".equals(action)) {
             handleCreateAgenda(request, response, meetingId, adminUser.get());
+            return;
+        }
+
+        if ("calendarDefault".equals(action)) {
+            handleCalendarDefault(request, response, meetingId);
             return;
         }
 
@@ -272,11 +281,60 @@ public class AdminEsMeetingServlet extends HttpServlet {
         newMeeting.setOnlineMeetingUrl(onlineMeetingUrl);
         newMeeting.setOnlineMeetingDetails(onlineMeetingDetails);
         newMeeting.setStatus(EsMeeting.MeetingStatus.DRAFT);
+        newMeeting.setCalendarManagedBy(topicMeeting.getDefaultCalendarManagedBy());
         newMeeting.setCreatedByUserId(adminUser.getUserId());
 
         esMeetingDao.save(newMeeting);
 
         response.sendRedirect(contextPath + "/admin/es/meetings?meetingId=" + meetingId + "&saved=1");
+    }
+
+    /**
+     * The series' calendar invites default (Small Group design, Section 7.1).
+     * When future meetings would change, the first post shows them for a
+     * confirming click; meetings that have happened keep what they had.
+     */
+    private void handleCalendarDefault(HttpServletRequest request, HttpServletResponse response, Long seriesId)
+            throws IOException {
+        EsTopicMeeting series = meetingDao.findById(seriesId).orElse(null);
+        if (series == null) {
+            renderList(request, response, "Meeting not found.");
+            return;
+        }
+        CalendarManagement next = CalendarManagement.parse(request.getParameter("calendarManagedBy"));
+        if (next == null) {
+            renderDetail(request, response, series, "Choose who sends the calendar invites.");
+            return;
+        }
+        CalendarManagementService calendars = new CalendarManagementService();
+        List<EsMeeting> changing = calendars.previewSeriesDefault(series, next);
+        if (!changing.isEmpty() && request.getParameter("confirm") == null) {
+            renderDetail(request, response, series, null, new CalendarPreview(next, changing));
+            return;
+        }
+        List<EsMeeting> changed = calendars.applySeriesDefault(series, next);
+        response.sendRedirect(request.getContextPath() + "/admin/es/meetings?meetingId=" + seriesId
+                + "&calendarSaved=" + changed.size());
+    }
+
+    private static String calendarSavedMessage(EsTopicMeeting series, String changedRaw) {
+        CalendarManagement value = series.getDefaultCalendarManagedBy() == null ? CalendarManagement.EXTERNAL
+                : series.getDefaultCalendarManagedBy();
+        int changed;
+        try {
+            changed = Integer.parseInt(changedRaw);
+        } catch (NumberFormatException ex) {
+            changed = 0;
+        }
+        String who = value == CalendarManagement.INTEROPHUB ? "InteropHub sends the calendar invites"
+                : "Calendar invites are sent outside InteropHub";
+        return who + " for new meetings in this series"
+                + (changed == 0 ? "." : changed == 1 ? ", and for 1 future meeting." 
+                        : ", and for " + changed + " future meetings.");
+    }
+
+    /** Future meetings a new series default would change, waiting for a confirming click. */
+    private record CalendarPreview(CalendarManagement next, List<EsMeeting> meetings) {
     }
 
     private void handleCreateSeries(HttpServletRequest request, HttpServletResponse response, User adminUser)
@@ -533,6 +591,11 @@ public class AdminEsMeetingServlet extends HttpServlet {
 
     private void renderDetail(HttpServletRequest request, HttpServletResponse response, EsTopicMeeting meeting,
             String message) throws IOException {
+        renderDetail(request, response, meeting, message, null);
+    }
+
+    private void renderDetail(HttpServletRequest request, HttpServletResponse response, EsTopicMeeting meeting,
+            String message, CalendarPreview calendarPreview) throws IOException {
         String contextPath = request.getContextPath();
 
         List<EsTopicMeetingMember> requested = memberDao.findByMeetingIdAndStatus(
@@ -592,6 +655,7 @@ public class AdminEsMeetingServlet extends HttpServlet {
                     }
 
                     renderAgendasSection(out, contextPath, meetingId, agendas, nextScheduledByMeetingId, timeZone.zone());
+                    renderCalendarSection(out, contextPath, meeting, calendarPreview, timeZone.zone());
 
                     if (!requested.isEmpty()) {
                         out.println("            <h3 class=\"aira-subsection-title\">Requested (" + requested.size()
@@ -648,6 +712,59 @@ public class AdminEsMeetingServlet extends HttpServlet {
                 });
     }
 
+    private void renderCalendarSection(PrintWriter out, String contextPath, EsTopicMeeting series,
+            CalendarPreview preview, ZoneId viewerZone) {
+        CalendarManagement current = series.getDefaultCalendarManagedBy() == null ? CalendarManagement.EXTERNAL
+                : series.getDefaultCalendarManagedBy();
+        String action = contextPath + "/admin/es/meetings";
+        out.println("            <h3 class=\"aira-subsection-title\" id=\"calendar-invites\">Calendar invites</h3>");
+        if (preview != null) {
+            int count = preview.meetings().size();
+            String what = preview.next() == CalendarManagement.INTEROPHUB
+                    ? "InteropHub will send the calendar invites for new meetings in this series, and for "
+                    : "Calendar invites will be sent outside InteropHub for new meetings in this series, and for ";
+            out.println("            <div class=\"aira-alert aira-alert--warning\">");
+            out.println("              <p>" + escapeHtml(what + (count == 1 ? "this future meeting:" 
+                    : "these " + count + " future meetings:")) + "</p>");
+            out.println("              <ul>");
+            for (EsMeeting m : preview.meetings()) {
+                out.println("                <li>" + escapeHtml(MeetingTimeFormatter.forViewer(m.getScheduledStart(),
+                        m.getScheduledEnd(), m.getTimezoneId(), viewerZone)) + "</li>");
+            }
+            out.println("              </ul>");
+            out.println("              <p>Meetings that have already happened keep their setting.</p>");
+            out.println("              <form method=\"post\" action=\"" + action + "\" class=\"aira-action-group\">");
+            out.println("                <input type=\"hidden\" name=\"action\" value=\"calendarDefault\">");
+            out.println("                <input type=\"hidden\" name=\"meetingId\" value=\"" + series.getEsTopicMeetingId() + "\">");
+            out.println("                <input type=\"hidden\" name=\"calendarManagedBy\" value=\"" + preview.next().name() + "\">");
+            out.println("                <input type=\"hidden\" name=\"confirm\" value=\"1\">");
+            out.println("                <button class=\"aira-button aira-button--primary\" type=\"submit\">Change "
+                    + (count == 1 ? "it" : "them") + "</button>");
+            out.println("                <a class=\"aira-button aira-button--secondary\" href=\"" + action + "?meetingId="
+                    + series.getEsTopicMeetingId() + "\">Cancel</a>");
+            out.println("              </form>");
+            out.println("            </div>");
+            return;
+        }
+        out.println("            <p class=\"aira-meta\">Who sends the calendar invites for new meetings in this series."
+                + " With InteropHub, nobody also sends one from Outlook: people get their invites by email from"
+                + " InteropHub. Each meeting can be changed on its own page.</p>");
+        out.println("            <form class=\"aira-form\" method=\"post\" action=\"" + action + "\">");
+        out.println("              <input type=\"hidden\" name=\"action\" value=\"calendarDefault\">");
+        out.println("              <input type=\"hidden\" name=\"meetingId\" value=\"" + series.getEsTopicMeetingId() + "\">");
+        for (CalendarManagement value : CalendarManagement.values()) {
+            String hint = value == CalendarManagement.INTEROPHUB ? " (InteropHub emails the invites)"
+                    : " (someone's Outlook or another tool; InteropHub sends none)";
+            out.println("              <label class=\"aira-radio\"><input type=\"radio\" name=\"calendarManagedBy\" value=\""
+                    + value.name() + "\"" + (value == current ? " checked" : "") + "> " + escapeHtml(value.label())
+                    + "<span class=\"aira-meta\">" + escapeHtml(hint) + "</span></label>");
+        }
+        out.println("              <div class=\"aira-action-group\">");
+        out.println("                <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"submit\">Save</button>");
+        out.println("              </div>");
+        out.println("            </form>");
+    }
+
     private void renderAgendasSection(PrintWriter out, String contextPath, Long meetingId,
             List<EsMeeting> agendas, Map<Long, EsMeetingCommunication> nextScheduledByMeetingId, ZoneId viewerZone) {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(14);
@@ -663,6 +780,7 @@ public class AdminEsMeetingServlet extends HttpServlet {
         out.println("                  <th>Meeting Name</th>");
         out.println("                  <th>Date and time</th>");
         out.println("                  <th>Communication</th>");
+        out.println("                  <th>Calendar invites</th>");
         out.println("                  <th>Status</th>");
         out.println("                  <th>Actions</th>");
         out.println("                </tr>");
@@ -679,6 +797,8 @@ public class AdminEsMeetingServlet extends HttpServlet {
             out.println("                  <td>" + escapeHtml(dateStr) + "</td>");
             renderCommunicationCell(out, contextPath, agenda,
                     nextScheduledByMeetingId.get(agenda.getEsMeetingId()));
+            out.println("                  <td>" + escapeHtml(
+                    org.airahub.interophub.service.CalendarManagementRules.of(agenda).label()) + "</td>");
             out.println("                  <td>" + escapeHtml(agenda.getStatus() != null ? agenda.getStatus().name() : "")
                     + "</td>");
             out.println("                  <td>&mdash;</td>");
@@ -686,7 +806,7 @@ public class AdminEsMeetingServlet extends HttpServlet {
         }
         if (visibleAgendas.isEmpty()) {
             out.println("                <tr>");
-            out.println("                  <td colspan=\"5\">No agendas yet.</td>");
+            out.println("                  <td colspan=\"6\">No agendas yet.</td>");
             out.println("                </tr>");
         }
         out.println("              </tbody>");

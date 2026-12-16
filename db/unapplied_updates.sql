@@ -415,3 +415,14 @@ CREATE TABLE es_meeting_availability (
 
 ALTER TABLE es_small_group_participant
   ADD COLUMN group_kept_at DATETIME(6) NULL AFTER participation_level;
+
+-- Calendar management (Small Group design, Sections 7.1 and 9; piece 9).
+-- Who sends a meeting's calendar invites: EXTERNAL (someone's Outlook or
+-- another tool, as today; the default for every existing meeting and series)
+-- or INTEROPHUB (InteropHub is the only source of invites). A series'
+-- default_calendar_managed_by is what its new meetings take.
+ALTER TABLE es_meeting
+  ADD COLUMN calendar_managed_by VARCHAR(16) NOT NULL DEFAULT 'EXTERNAL' AFTER timezone_id;
+
+ALTER TABLE es_topic_meeting
+  ADD COLUMN default_calendar_managed_by VARCHAR(16) NOT NULL DEFAULT 'EXTERNAL' AFTER join_requires_approval;

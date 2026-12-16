@@ -164,6 +164,7 @@ public class SmallGroupService {
         group.setCharterUrl(url(charterUrl));
         group.setCreatedByUserId(actor.getUserId());
         group = groupDao.save(group);
+        defaultSeriesCalendar(initiative, group, actor);
         checklists.startForSmallGroup(initiative, group.getEsSmallGroupId());
         record(initiative.getEsInitiativeId(), group.getEsSmallGroupId(), actor,
                 EsInitiativeTimelineEntry.EntryType.STATUS_CHANGE, null, group.getStatus().getLabel(), null);
@@ -199,6 +200,7 @@ public class SmallGroupService {
         recordField(initiative, current, actor, "Topic Reference", guideLabel(current.getGuideDocumentId()),
                 guide == null ? null : guide.title());
         recordField(initiative, current, actor, "Description", current.getDescription(), nextDescription);
+        Long previousSeriesId = current.getEsTopicMeetingId();
         current.setSmallGroupName(nextName);
         current.setEsTopicId(topic.getEsTopicId());
         current.setEsTopicMeetingId(series == null ? null : series.getEsTopicMeetingId());
@@ -211,6 +213,25 @@ public class SmallGroupService {
         current.setCharterUrl(nextCharter);
         current.setGuideDocumentId(guide == null ? null : guide.guideDocumentId());
         groupDao.save(current);
+        if (current.getEsTopicMeetingId() != null && !current.getEsTopicMeetingId().equals(previousSeriesId)) {
+            defaultSeriesCalendar(initiative, current, actor);
+        }
+    }
+
+    /**
+     * A series newly linked to a Small Group, with no meetings yet, has
+     * InteropHub send its invites (Small Group design, Section 7.1).
+     */
+    private void defaultSeriesCalendar(EsInitiative initiative, EsSmallGroup group, User actor) {
+        if (group.getEsTopicMeetingId() == null) {
+            return;
+        }
+        if (new CalendarManagementService().defaultNewSmallGroupSeries(group.getEsTopicMeetingId())) {
+            record(initiative.getEsInitiativeId(), group.getEsSmallGroupId(), actor,
+                    EsInitiativeTimelineEntry.EntryType.SYSTEM, null, null,
+                    "The meeting series " + seriesLabel(group.getEsTopicMeetingId())
+                            + " now has InteropHub send its calendar invites.");
+        }
     }
 
     /**

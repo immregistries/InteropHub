@@ -19,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.airahub.interophub.service.CalendarManagementRules;
+import org.airahub.interophub.service.CalendarManagementService;
 import org.airahub.interophub.service.MeetingTimeFormatter;
 import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Map;
@@ -49,6 +51,7 @@ import org.airahub.interophub.model.EsMeetingAttendance;
 import org.airahub.interophub.model.EsMeetingRsvp;
 import org.airahub.interophub.model.MeetingRsvpResponse;
 import org.airahub.interophub.model.EsAgendaItemPresenter;
+import org.airahub.interophub.model.CalendarManagement;
 import org.airahub.interophub.model.EsMeeting;
 import org.airahub.interophub.model.EsMeeting.MeetingStatus;
 import org.airahub.interophub.model.EsMeetingAgendaItem;
@@ -400,6 +403,18 @@ public class EsAgendaServlet extends HttpServlet {
             return;
         }
 
+        // Calendar management is a setting of a meeting that hasn't happened yet,
+        // not an agenda edit, so editors can change it on a finalized meeting too.
+        if ("updateCalendarManagement".equals(action)) {
+            if (!isEditor) {
+                redirectBackWithError(response, contextPath, meetingId, editOverride,
+                        "You do not have permission to edit this meeting.");
+                return;
+            }
+            handleUpdateCalendarManagement(request, response, contextPath, meeting, editOverride);
+            return;
+        }
+
         // Meeting status transitions only require editor role, not full canEdit
         // (allows transitioning out of COMPLETED or FINALIZED without edit override)
         if ("updateMeetingStatus".equals(action)) {
@@ -538,6 +553,18 @@ public class EsAgendaServlet extends HttpServlet {
     // =========================================================================
     // POST handlers — meeting fields
     // =========================================================================
+
+    private void handleUpdateCalendarManagement(HttpServletRequest request, HttpServletResponse response,
+            String contextPath, EsMeeting meeting, boolean editOverride) throws IOException {
+        CalendarManagement next = CalendarManagement.parse(request.getParameter("calendarManagedBy"));
+        try {
+            new CalendarManagementService().setMeeting(meeting, next);
+        } catch (IllegalArgumentException ex) {
+            redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride, ex.getMessage());
+            return;
+        }
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+    }
 
     private void handleUpdateMeetingName(HttpServletRequest request, HttpServletResponse response,
             String contextPath, EsMeeting meeting, boolean editOverride) throws IOException {
@@ -2304,11 +2331,18 @@ public class EsAgendaServlet extends HttpServlet {
                     out.println("              <div id=\"meeting-time-display\">"
                             + escapeHtml(timeDisplay.isEmpty() ? "Not set" : timeDisplay) + "</div>");
                 }
+                boolean interopHubInvites = meeting.isCalendarManagedByInteropHub();
                 if (!timeDisplay.isEmpty() && !isCancelled && EsMeetingCalendarServlet.offered(meeting)) {
                     out.println("              <div class=\"aira-no-print\"><a class=\"aira-inline-link\" href=\""
                             + escapeHtml(EsMeetingCalendarServlet.href(contextPath, meeting.getEsMeetingId()))
                             + "\" download>Add to my calendar</a>"
-                            + " <span class=\"aira-meta\">(.ics file; it won't change if the meeting does)</span></div>");
+                            + " <span class=\"aira-meta\">(.ics file; it won't change if the meeting does"
+                            + (interopHubInvites ? ". InteropHub can email you the invite instead, and an emailed"
+                                    + " invite is updated when the meeting changes" : "")
+                            + ")</span></div>");
+                }
+                if (isEditor && !isCancelled) {
+                    renderCalendarManagementField(out, contextPath, meeting, editOverride);
                 }
                 if (canEdit) {
                     String startInput = meeting.getScheduledStart() != null
@@ -3758,6 +3792,38 @@ public class EsAgendaServlet extends HttpServlet {
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
+    }
+
+    /** Who sends this meeting's calendar invites (Small Group design, Section 7.1), for editors. */
+    private void renderCalendarManagementField(PrintWriter out, String contextPath, EsMeeting meeting,
+            boolean editOverride) {
+        CalendarManagement current = CalendarManagementRules.of(meeting);
+        boolean changeable = CalendarManagementRules.canChange(meeting, java.time.Instant.now());
+        String label = current == CalendarManagement.INTEROPHUB ? "sent by InteropHub" : "sent outside InteropHub";
+        if (!changeable) {
+            out.println("              <div class=\"aira-meta aira-no-print\">Calendar invites: " + label + "</div>");
+            return;
+        }
+        out.println("              <details class=\"aira-no-print\" id=\"meeting-calendar\">");
+        out.println("                <summary class=\"aira-meta\">Calendar invites: " + label + " (change)</summary>");
+        out.println("                <form class=\"aira-form\" method=\"post\" action=\"" + contextPath + "/es/agenda\">");
+        out.println("                  <input type=\"hidden\" name=\"meetingId\" value=\"" + meeting.getEsMeetingId() + "\">");
+        out.println("                  <input type=\"hidden\" name=\"action\" value=\"updateCalendarManagement\">");
+        if (editOverride) {
+            out.println("                  <input type=\"hidden\" name=\"edit\" value=\"true\">");
+        }
+        out.println("                  <span class=\"aira-field-help\">Who sends this meeting's calendar invites. With"
+                + " InteropHub, nobody also sends one from Outlook.</span>");
+        for (CalendarManagement value : CalendarManagement.values()) {
+            out.println("                  <label class=\"aira-radio\"><input type=\"radio\" name=\"calendarManagedBy\" value=\""
+                    + value.name() + "\"" + (value == current ? " checked" : "") + "> " + escapeHtml(value.label())
+                    + "</label>");
+        }
+        out.println("                  <div class=\"aira-action-group\">");
+        out.println("                    <button class=\"aira-button aira-button--primary aira-button--small\" type=\"submit\">Save</button>");
+        out.println("                  </div>");
+        out.println("                </form>");
+        out.println("              </details>");
     }
 
     private void renderAgendaRightRail(PrintWriter out, String contextPath, User viewer, Long currentMeetingId,

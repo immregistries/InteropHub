@@ -61,6 +61,10 @@ public class EsMeeting {
     private String timezoneId;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "calendar_managed_by", nullable = false, length = 16)
+    private CalendarManagement calendarManagedBy;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 16)
     private MeetingStatus status;
 
@@ -143,6 +147,9 @@ public class EsMeeting {
         updatedAt = now;
         if (status == null) {
             status = MeetingStatus.DRAFT;
+        }
+        if (calendarManagedBy == null) {
+            calendarManagedBy = CalendarManagement.EXTERNAL;
         }
     }
 
@@ -413,5 +420,18 @@ public class EsMeeting {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public CalendarManagement getCalendarManagedBy() {
+        return calendarManagedBy;
+    }
+
+    public void setCalendarManagedBy(CalendarManagement calendarManagedBy) {
+        this.calendarManagedBy = calendarManagedBy;
+    }
+
+    /** True when InteropHub is the only source of this meeting's invites. */
+    public boolean isCalendarManagedByInteropHub() {
+        return calendarManagedBy == CalendarManagement.INTEROPHUB;
     }
 }
