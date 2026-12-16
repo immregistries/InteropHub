@@ -526,6 +526,10 @@ final class SmallGroupPageRenderer {
                 out.println("            <button class=\"aira-button aira-button--small aira-button--ghost\""
                         + " type=\"button\" data-dialog-open=\"invite-link\">Personal invitation link</button>");
             }
+            if (campaigns != null && !campaigns.isEmpty() || accepting) {
+                out.println("            <a class=\"aira-button aira-button--small aira-button--secondary\" href=\""
+                        + attr(base + "/coverage") + "\">Coverage</a>");
+            }
             out.println("          </div>");
         }
         out.println("        </div>");

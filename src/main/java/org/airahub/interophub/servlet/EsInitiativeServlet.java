@@ -55,6 +55,8 @@ import org.airahub.interophub.service.PeopleToBringIn;
 import org.airahub.interophub.service.PublicUrlService;
 import org.airahub.interophub.service.SmallGroupCampaignAudience;
 import org.airahub.interophub.service.SmallGroupCampaignService;
+import org.airahub.interophub.service.SmallGroupCoverage;
+import org.airahub.interophub.service.TopicFollowerCsv;
 import org.airahub.interophub.service.SmallGroupSeriesComparison;
 import org.airahub.interophub.service.SmallGroupParticipantRules;
 import org.airahub.interophub.service.ReviewTimes;
@@ -1326,6 +1328,10 @@ public class EsInitiativeServlet extends HttpServlet {
             renderInvite(request, response, user, initiative, group, level, input, null);
             return;
         }
+        if (parts.length == 4 && "coverage".equals(parts[3])) {
+            renderCoverage(request, response, user, initiative, group, level, input);
+            return;
+        }
         if (parts.length != 3) {
             renderMissing(request, response);
             return;
@@ -1542,6 +1548,55 @@ public class EsInitiativeServlet extends HttpServlet {
             }
         }
         return list;
+    }
+
+    /** Small Group design, Section 8.2: the Coverage page, and its exports for the Smartsheet. */
+    private void renderCoverage(HttpServletRequest request, HttpServletResponse response, User user,
+            EsInitiative initiative, EsSmallGroup group, InitiativeAccess.Level level, FormInput input)
+            throws IOException {
+        String back = "/small-groups/" + group.getEsSmallGroupId();
+        if (!InitiativeAccess.canEditSmallGroup(level)) {
+            // Coverage lists people's email addresses: staff only.
+            redirect(response, request, initiative, back);
+            return;
+        }
+        SmallGroupCoverage.Report report = new SmallGroupCampaignService().coverage(initiative, group);
+        String export = param(request, "export");
+        if ("people".equals(export) || "organizations".equals(export)) {
+            response.setContentType("text/csv;charset=UTF-8");
+            response.setHeader("Content-Disposition", "attachment; filename=\""
+                    + SmallGroupCoverage.fileName(group.getSmallGroupName(), export, LocalDate.now()) + "\"");
+            response.setHeader("Cache-Control", "no-store");
+            try (java.io.PrintWriter out = response.getWriter()) {
+                out.write(TopicFollowerCsv.UTF8_BOM);
+                out.write("people".equals(export)
+                        ? SmallGroupCoverage.peopleCsv(report.people(), ReviewTimes.zone(user))
+                        : SmallGroupCoverage.organizationsCsv(report.organizations()));
+            }
+            return;
+        }
+        SmallGroupCoveragePageRenderer.Filter filter = new SmallGroupCoveragePageRenderer.Filter(
+                enumOrNull(SmallGroupCoverage.Reached.class, param(request, "reached")),
+                blankToNull(param(request, "answer")), blankToNull(param(request, "org")),
+                enumOrNull(SmallGroupCoverage.OrgState.class, param(request, "orgState")));
+        String base = request.getContextPath() + "/es/initiatives/" + initiative.getInitiativeCode() + back;
+        page(request, response, "Coverage - " + group.getSmallGroupName() + " - InteropHub", initiative,
+                "small-groups", input, out -> SmallGroupCoveragePageRenderer.page(out, base, group, report, filter));
+    }
+
+    private static <E extends Enum<E>> E enumOrNull(Class<E> type, String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Enum.valueOf(type, value.trim());
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static String orEmpty(String value) {

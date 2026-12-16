@@ -346,6 +346,62 @@ public class SmallGroupCampaignService {
     }
 
     // ------------------------------------------------------------------
+    // Coverage (Section 8.2; piece 5c)
+    // ------------------------------------------------------------------
+
+    /** Everyone invited to or in the group, and each roster organization's coverage. */
+    public SmallGroupCoverage.Report coverage(EsInitiative initiative, EsSmallGroup group) {
+        List<EsInitiativeMember> members = initiatives.members(initiative.getEsInitiativeId());
+        Map<Long, EsInitiativeMember> membersById = new HashMap<>();
+        for (EsInitiativeMember member : members) {
+            membersById.put(member.getEsInitiativeMemberId(), member);
+        }
+        List<SmallGroupCoverage.ParticipantRow> participants = new ArrayList<>();
+        for (EsSmallGroupParticipant participant : participantDao.findBySmallGroupId(group.getEsSmallGroupId())) {
+            participants.add(new SmallGroupCoverage.ParticipantRow(participant,
+                    membersById.get(participant.getEsInitiativeMemberId())));
+        }
+        List<org.airahub.interophub.model.EsInitiativeOrganization> rosterOrgs =
+                initiatives.organizations(initiative.getEsInitiativeId());
+        Set<Long> organizationIds = new HashSet<>();
+        for (org.airahub.interophub.model.EsInitiativeOrganization participation : rosterOrgs) {
+            organizationIds.add(participation.getOrganizationId());
+        }
+        Map<Long, String> organizationNames = new HashMap<>();
+        for (org.airahub.interophub.model.Organization organization : initiatives.organizationsByIds(organizationIds)) {
+            organizationNames.put(organization.getOrganizationId(), organization.getOrganizationName());
+        }
+        List<SmallGroupCoverage.Org> orgs = new ArrayList<>();
+        for (org.airahub.interophub.model.EsInitiativeOrganization participation : rosterOrgs) {
+            orgs.add(new SmallGroupCoverage.Org(participation.getEsInitiativeOrganizationId(),
+                    organizationNames.getOrDefault(participation.getOrganizationId(), "Organization "
+                            + participation.getOrganizationId()),
+                    participation.getParticipationStatus() == null ? null
+                            : participation.getParticipationStatus().getLabel()));
+        }
+        List<EsSmallGroupInvitation> invitations = invitationDao.findBySmallGroupId(group.getEsSmallGroupId());
+        Set<Long> userIds = new HashSet<>();
+        for (EsSmallGroupInvitation invitation : invitations) {
+            if (invitation.getUserId() != null) {
+                userIds.add(invitation.getUserId());
+            }
+        }
+        for (EsInitiativeMember member : members) {
+            if (member.getUserId() != null) {
+                userIds.add(member.getUserId());
+            }
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (User user : userDao.findByIds(userIds)) {
+            String name = senderName(user);
+            if (name != null) {
+                names.put(user.getUserId(), name);
+            }
+        }
+        return SmallGroupCoverage.build(invitations, participants, members, orgs, names);
+    }
+
+    // ------------------------------------------------------------------
     // The sender
     // ------------------------------------------------------------------
 
