@@ -561,8 +561,12 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         out.println("          <table class=\"aira-table\">");
         out.println("            <thead><tr><th>Meeting</th><th>When</th><th>Your answer</th></tr></thead>");
         out.println("            <tbody>");
+        boolean answeredAny = false;
         for (SmallGroupMeetingRules.Line line : step.lines()) {
-            meetingRow(out, contextPath, csrf, who, groupId, line, zone);
+            answeredAny |= line.answer() != null;
+        }
+        for (SmallGroupMeetingRules.Line line : step.lines()) {
+            meetingRow(out, contextPath, csrf, who, groupId, line, zone, answeredAny);
         }
         out.println("            </tbody>");
         out.println("          </table>");
@@ -601,7 +605,7 @@ public class SmallGroupParticipationServlet extends HttpServlet {
     }
 
     private void meetingRow(PrintWriter out, String contextPath, String csrf, Who who, Long groupId,
-            SmallGroupMeetingRules.Line line, ZoneId zone) {
+            SmallGroupMeetingRules.Line line, ZoneId zone, boolean answeredAny) {
         EsMeeting meeting = line.meeting();
         SmallGroupMeetingRules.State state = line.state();
         out.println("              <tr>");
@@ -621,6 +625,9 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             if (state == SmallGroupMeetingRules.State.MOVED) {
                 out.println("                  <p><span class=\"aira-badge aira-badge--warning\">Moved: please answer"
                         + " again</span></p>");
+            } else if (state == SmallGroupMeetingRules.State.UNANSWERED && answeredAny) {
+                out.println("                  <p><span class=\"aira-badge aira-badge--info\">New: can you"
+                        + " attend?</span></p>");
             }
             out.println("                  <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId,
                     who.token())) + "\" class=\"aira-cluster\">");

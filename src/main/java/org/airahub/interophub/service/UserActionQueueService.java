@@ -40,7 +40,7 @@ public class UserActionQueueService {
 
     static List<UserActionSource> defaultSources() {
         return List.of(new MeetingUserActionSource(), new ReviewUserActionSource(),
-                new SmallGroupInvitationActionSource());
+                new SmallGroupInvitationActionSource(), new SmallGroupMeetingsActionSource());
     }
 
     /** The user's actions from every source, each with the user's read/snooze state. */
