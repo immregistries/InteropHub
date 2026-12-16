@@ -106,6 +106,21 @@ public final class MeetingTimeFormatter {
         return text + " (" + own + ", the meeting's time zone)";
     }
 
+    /**
+     * The meeting in the viewer's zone only: "Tuesday, 12 January 2027, 1:00 PM – 2:00 PM EST".
+     * {@code end} may be null. Blank when there is no start.
+     */
+    public static String forViewer(LocalDateTime start, LocalDateTime end, String meetingTimezoneId,
+            ZoneId viewerZone) {
+        if (start == null) {
+            return "";
+        }
+        ZoneId meetingZone = meetingZone(meetingTimezoneId);
+        ZonedDateTime viewerStart = toViewerZone(start, meetingZone.getId(), viewerZone);
+        ZonedDateTime viewerEnd = end == null ? null : toViewerZone(end, meetingZone.getId(), viewerZone);
+        return viewerStart.format(DAY_FMT) + ", " + range(viewerStart, viewerEnd);
+    }
+
     private static ZoneId meetingZone(String meetingTimezoneId) {
         return meetingTimezoneId == null || meetingTimezoneId.isBlank() ? ZoneId.of(DEFAULT_TIMEZONE)
                 : safeZone(meetingTimezoneId, ZoneId.of(DEFAULT_TIMEZONE));

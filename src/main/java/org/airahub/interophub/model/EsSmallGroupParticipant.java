@@ -73,6 +73,10 @@ public class EsSmallGroupParticipant {
     @Column(name = "participation_level", nullable = false, length = 16)
     private Level participationLevel;
 
+    /** When a Group member who can't attend two or more meetings chose Keep me in the group (Section 5.3). */
+    @Column(name = "group_kept_at")
+    private LocalDateTime groupKeptAt;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "participant_status", nullable = false, length = 32)
     private Status participantStatus;
@@ -104,6 +108,14 @@ public class EsSmallGroupParticipant {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
+    }
+
+    public LocalDateTime getGroupKeptAt() {
+        return groupKeptAt;
+    }
+
+    public void setGroupKeptAt(LocalDateTime groupKeptAt) {
+        this.groupKeptAt = groupKeptAt;
     }
 
     public Long getEsSmallGroupParticipantId() {

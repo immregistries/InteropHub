@@ -70,6 +70,7 @@
     <mapping class="org.airahub.interophub.model.EsTopicMeetingPollResponse"/>
     <mapping class="org.airahub.interophub.model.EsMeetingAttendance"/>
     <mapping class="org.airahub.interophub.model.EsMeeting"/>
+    <mapping class="org.airahub.interophub.model.EsMeetingAvailability"/>
     <mapping class="org.airahub.interophub.model.EsMeetingAgendaItem"/>
     <mapping class="org.airahub.interophub.model.EsAgendaItemPresenter"/>
     <mapping class="org.airahub.interophub.model.EsAgendaItemComment"/>

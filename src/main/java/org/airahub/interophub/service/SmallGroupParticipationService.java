@@ -61,7 +61,8 @@ public class SmallGroupParticipationService {
     /** One person's view of a Small Group's participation page. {@code visitor} is null for an anonymous visitor. */
     public record View(EsSmallGroup group, EsInitiative initiative, EsTopic topic, Visitor visitor, Answer current,
             EsSmallGroupParticipant.Level level, boolean accepting, boolean groupClosed, List<Answer> offered,
-            Organizer organizer, SmallGroupQueries.GuideChoice guide, boolean canManage) {
+            Organizer organizer, SmallGroupQueries.GuideChoice guide, boolean canManage,
+            EsSmallGroupParticipant participant) {
     }
 
     /** Who to contact about joining the Group after registration closes. */
@@ -117,7 +118,8 @@ public class SmallGroupParticipationService {
         EsTopic topic = initiatives.findTopic(group.getEsTopicId()).orElse(null);
         return Optional.of(new View(group, initiative, topic, visitor, current, person.level(), accepting,
                 groupClosed, SmallGroupParticipationRules.offered(groupClosed, person.level()),
-                organizer(group, initiative), smallGroups.guide(group).orElse(null), canManage));
+                organizer(group, initiative), smallGroups.guide(group).orElse(null), canManage,
+                person.level() == null ? null : person.participant));
     }
 
     /** The invitation a token names, if it belongs to this Small Group. */

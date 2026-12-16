@@ -390,3 +390,28 @@ VALUES (@template_id, 'communicate-result', 'Complete and hand off', 'Communicat
 INSERT INTO es_checklist_template_item
   (es_checklist_template_id, item_key, phase_label, title, guidance, due_anchor, due_offset_days, check_code, display_order)
 VALUES (@template_id, 'close-small-group', 'Complete and hand off', 'Move this Small Group to Closed, with a note summarizing the outcome.', NULL, 'closeout', 30, NULL, 47);
+
+-- Small Group meeting availability (Small Group design, Sections 5.3 and 9;
+-- piece 8). One answer per person per meeting: can they attend? answered_start
+-- is the meeting's scheduled_start when they answered, so a meeting that has
+-- moved since asks them again. group_kept_at: when a Group member who can't
+-- attend two or more meetings chose Keep me in the group (the organizer sees
+-- them flagged).
+CREATE TABLE es_meeting_availability (
+  es_meeting_availability_id BIGINT NOT NULL AUTO_INCREMENT,
+  es_meeting_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  can_attend TINYINT(1) NOT NULL,
+  answered_start DATETIME(6) NULL,
+  answered_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (es_meeting_availability_id),
+  UNIQUE KEY uq_es_meeting_availability (es_meeting_id, user_id),
+  KEY idx_es_meeting_availability_user (user_id),
+  CONSTRAINT fk_es_meeting_availability_meeting FOREIGN KEY (es_meeting_id)
+    REFERENCES es_meeting (es_meeting_id),
+  CONSTRAINT fk_es_meeting_availability_user FOREIGN KEY (user_id) REFERENCES auth_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+ALTER TABLE es_small_group_participant
+  ADD COLUMN group_kept_at DATETIME(6) NULL AFTER participation_level;

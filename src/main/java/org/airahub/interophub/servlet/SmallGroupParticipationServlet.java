@@ -22,7 +22,12 @@ import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.ViewerTimeZones;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.EsNormalizer;
+import org.airahub.interophub.model.EsMeeting;
+import org.airahub.interophub.service.MeetingTimeFormatter;
+import org.airahub.interophub.service.PersonNames;
 import org.airahub.interophub.service.ReviewTimes;
+import org.airahub.interophub.service.SmallGroupMeetingRules;
+import org.airahub.interophub.service.SmallGroupMeetingService;
 import org.airahub.interophub.service.SmallGroupParticipationRules;
 import org.airahub.interophub.service.SmallGroupParticipationService;
 import org.airahub.interophub.service.SmallGroupParticipationService.View;
@@ -46,6 +51,7 @@ public class SmallGroupParticipationServlet extends HttpServlet {
 
     private final AuthFlowService authFlowService = new AuthFlowService();
     private final SmallGroupParticipationService participation = new SmallGroupParticipationService();
+    private final SmallGroupMeetingService meetings = new SmallGroupMeetingService();
     private final org.airahub.interophub.service.PublicUrlService publicUrls =
             new org.airahub.interophub.service.PublicUrlService();
 
@@ -115,6 +121,11 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             signIn(request, response, groupId, who, visitor);
             return;
         }
+        String intent = request.getParameter("intent");
+        if ("meeting".equals(intent) || "keep".equals(intent)) {
+            meetingAnswer(request, response, groupId, who, intent);
+            return;
+        }
         try {
             SmallGroupParticipationService.Result result = participation.answer(who.signedIn(), visitor, groupId,
                     SmallGroupParticipationRules.parseAnswer(request.getParameter("answer")), who.source());
@@ -133,6 +144,54 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             String signInEmail = ex instanceof SmallGroupParticipationService.SignInNeeded ? visitor.email() : null;
             render(request, response, who, view.get(), ex.getMessage(), signInEmail);
         }
+    }
+
+    /** Step 2 (Section 5.3): one meeting's I can attend / I can't attend, or Keep me in the group. */
+    private void meetingAnswer(HttpServletRequest request, HttpServletResponse response, Long groupId, Who who,
+            String intent) throws IOException {
+        Optional<View> view = who.signedIn() == null ? Optional.empty()
+                : participation.view(who.signedIn(), who.visitor(), groupId);
+        if (view.isEmpty()) {
+            missing(request, response);
+            return;
+        }
+        String notice;
+        try {
+            if (!view.get().accepting() || view.get().level() != EsSmallGroupParticipant.Level.GROUP) {
+                throw new IllegalArgumentException("Only members of the Group are asked about the meetings.");
+            }
+            if ("keep".equals(intent)) {
+                SmallGroupMeetingService.Step step = meetings.step(who.signedIn(), view.get().group(),
+                        view.get().participant());
+                User user = who.signedIn();
+                meetings.keepGroup(user, view.get().initiative().getEsInitiativeId(), view.get().group(),
+                        view.get().participant(), step.summary(), PersonNames.display(user.getDisplayName(),
+                                user.getFirstName(), user.getLastName(), null, null, user.getEmail()));
+                notice = "Thanks. You're staying in the group; the organizer will know which meetings you'll miss.";
+            } else {
+                Long meetingId;
+                try {
+                    meetingId = Long.valueOf(request.getParameter("meetingId"));
+                } catch (NumberFormatException ex) {
+                    throw new IllegalArgumentException("Choose a meeting.");
+                }
+                String attend = request.getParameter("attend");
+                if (!"yes".equals(attend) && !"no".equals(attend)) {
+                    throw new IllegalArgumentException("Choose I can attend or I can't attend.");
+                }
+                meetings.answer(who.signedIn(), view.get().group(), view.get().participant(), meetingId,
+                        "yes".equals(attend));
+                notice = null;
+            }
+        } catch (IllegalArgumentException ex) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            render(request, response, who, view.get(), ex.getMessage(), null);
+            return;
+        }
+        response.sendRedirect(pagePath(request.getContextPath(), groupId, who.token())
+                + (notice == null ? "" : separator(who.token()) + "notice="
+                        + URLEncoder.encode(notice, StandardCharsets.UTF_8))
+                + "#step-2");
     }
 
     /**
@@ -297,7 +356,7 @@ public class SmallGroupParticipationServlet extends HttpServlet {
                     out.println("      </section>");
                 } else if (who.signedIn() != null) {
                     if (view.level() == EsSmallGroupParticipant.Level.GROUP) {
-                        stepTwo(out, contextPath, view);
+                        stepTwo(out, contextPath, csrf, who, view, zone);
                     }
                     if (view.level() != null) {
                         stepThree(out, contextPath, view);
@@ -472,18 +531,123 @@ public class SmallGroupParticipationServlet extends HttpServlet {
                 + (required ? " required" : "") + "></div>");
     }
 
-    private void stepTwo(PrintWriter out, String contextPath, View view) {
+    /**
+     * Step 2 (Section 5.3): every meeting of the cycle in the viewer's zone, each with
+     * I can attend / I can't attend, and the switch to Reviewer for two or more missed.
+     */
+    private void stepTwo(PrintWriter out, String contextPath, String csrf, Who who, View view, ZoneId zone) {
+        SmallGroupMeetingService.Step step = meetings.step(who.signedIn(), view.group(), view.participant());
+        SmallGroupMeetingRules.Summary summary = step.summary();
+        Long groupId = view.group().getEsSmallGroupId();
         out.println("      <section class=\"aira-section-card\" id=\"step-2\" aria-labelledby=\"step-2-title\">");
         out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
                 + " id=\"step-2-title\">Step 2. Your meetings</h2></div>");
         out.println("        <div class=\"aira-section-card__body aira-stack\">");
-        out.println("          <p>Soon you'll be able to say here which of the group's meetings you can attend and get"
-                + " the calendar invites. Until then, the meetings are listed on the group's topic"
-                + (view.topic() == null ? "." : ", <a class=\"aira-inline-link\" href=\"" + esc(contextPath
-                        + "/es/topic/" + view.topic().getEsTopicId()) + "\">" + esc(view.topic().getTopicName())
-                        + "</a>.") + "</p>");
+        if (step.lines().isEmpty()) {
+            out.println("          <p>The group's meetings haven't been scheduled yet. When they are, they'll be"
+                    + " listed here so you can say which ones you can attend"
+                    + (view.topic() == null ? "." : "; they'll also be on the group's topic, <a"
+                            + " class=\"aira-inline-link\" href=\"" + esc(contextPath + "/es/topic/"
+                                    + view.topic().getEsTopicId()) + "\">" + esc(view.topic().getTopicName())
+                            + "</a>.") + "</p>");
+            out.println("        </div>");
+            out.println("      </section>");
+            return;
+        }
+        out.println("          <p><strong>" + esc(SmallGroupMeetingRules.standing(summary)) + "</strong></p>");
+        out.println("          <p class=\"aira-meta\">Please answer for every meeting. You can change an answer"
+                + " at any time until the meeting starts.</p>");
+        out.println("          <div class=\"aira-table-wrap\">");
+        out.println("          <table class=\"aira-table\">");
+        out.println("            <thead><tr><th>Meeting</th><th>When</th><th>Your answer</th></tr></thead>");
+        out.println("            <tbody>");
+        for (SmallGroupMeetingRules.Line line : step.lines()) {
+            meetingRow(out, contextPath, csrf, who, groupId, line, zone);
+        }
+        out.println("            </tbody>");
+        out.println("          </table>");
+        out.println("          </div>");
+        if (step.offerSwitch()) {
+            out.println("          <div class=\"aira-alert aira-alert--warning\" role=\"status\">");
+            out.println("            <p>You said you can't attend " + summary.cantAttend() + " of "
+                    + summary.counted() + " meetings. This group depends on everyone being present. You may be"
+                    + " better placed as a Reviewer, where you'll review everything the group produces without"
+                    + " needing to attend.</p>");
+            out.println("            <div class=\"aira-cluster\">");
+            out.println("              <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId,
+                    who.token())) + "\">");
+            out.println("                <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+            out.println("                <input type=\"hidden\" name=\"answer\" value=\"REVIEWER\">");
+            out.println("                <button type=\"submit\" class=\"aira-button aira-button--primary\">Switch me"
+                    + " to Reviewer</button>");
+            out.println("              </form>");
+            out.println("              <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId,
+                    who.token())) + "\">");
+            out.println("                <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+            out.println("                <input type=\"hidden\" name=\"intent\" value=\"keep\">");
+            out.println("                <button type=\"submit\" class=\"aira-button aira-button--secondary\">Keep me"
+                    + " in the group</button>");
+            out.println("              </form>");
+            out.println("            </div>");
+            out.println("          </div>");
+        } else if (summary.missesMany()) {
+            out.println("          <p>You chose to stay in the group though you can't attend " + summary.cantAttend()
+                    + " of " + summary.counted() + " meetings. The organizer knows, and may get in touch.</p>");
+        } else if (summary.cantAttend() == 1) {
+            out.println("          <p>Missing one meeting is fine; please catch up from the notes.</p>");
+        }
         out.println("        </div>");
         out.println("      </section>");
+    }
+
+    private void meetingRow(PrintWriter out, String contextPath, String csrf, Who who, Long groupId,
+            SmallGroupMeetingRules.Line line, ZoneId zone) {
+        EsMeeting meeting = line.meeting();
+        SmallGroupMeetingRules.State state = line.state();
+        out.println("              <tr>");
+        out.println("                <td class=\"aira-table__cell--primary\"><a class=\"aira-inline-link\" href=\""
+                + esc(contextPath + "/es/agenda?meetingId=" + meeting.getEsMeetingId()) + "\">"
+                + esc(meeting.getMeetingName()) + "</a></td>");
+        out.println("                <td>" + esc(MeetingTimeFormatter.forViewer(meeting.getScheduledStart(),
+                meeting.getScheduledEnd(), meeting.getTimezoneId(), zone)) + "</td>");
+        out.println("                <td>");
+        if (state == SmallGroupMeetingRules.State.HELD) {
+            out.println("                  <span class=\"aira-meta\">Already held</span>");
+        } else if (SmallGroupMeetingRules.started(meeting, java.time.Instant.now())) {
+            out.println("                  <span class=\"aira-meta\">" + (state
+                    == SmallGroupMeetingRules.State.CAN_ATTEND ? "You said you can attend"
+                            : "You said you can't attend") + "</span>");
+        } else {
+            if (state == SmallGroupMeetingRules.State.MOVED) {
+                out.println("                  <p><span class=\"aira-badge aira-badge--warning\">Moved: please answer"
+                        + " again</span></p>");
+            }
+            out.println("                  <form method=\"post\" action=\"" + esc(pagePath(contextPath, groupId,
+                    who.token())) + "\" class=\"aira-cluster\">");
+            out.println("                    <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+            out.println("                    <input type=\"hidden\" name=\"intent\" value=\"meeting\">");
+            out.println("                    <input type=\"hidden\" name=\"meetingId\" value=\""
+                    + meeting.getEsMeetingId() + "\">");
+            out.println("                    " + attendButton("yes", "I can attend",
+                    state == SmallGroupMeetingRules.State.CAN_ATTEND));
+            out.println("                    " + attendButton("no", "I can't attend",
+                    state == SmallGroupMeetingRules.State.CANT_ATTEND));
+            out.println("                  </form>");
+            if (state == SmallGroupMeetingRules.State.CAN_ATTEND && EsMeetingCalendarServlet.offeredInList(meeting)) {
+                out.println("                  <p><a class=\"aira-inline-link\" href=\""
+                        + esc(EsMeetingCalendarServlet.href(contextPath, meeting.getEsMeetingId()))
+                        + "\" download title=\"Download an .ics file for your calendar\">Add to my calendar</a></p>");
+            }
+        }
+        out.println("                </td>");
+        out.println("              </tr>");
+    }
+
+    /** The chosen answer shows as pressed; the other stays available to change to. */
+    private static String attendButton(String value, String label, boolean chosen) {
+        return "<button type=\"submit\" name=\"attend\" value=\"" + value + "\" class=\"aira-button aira-button--small "
+                + (chosen ? "aira-button--primary" : "aira-button--secondary") + "\" aria-pressed=\"" + chosen
+                + "\">" + (chosen ? "&#10003; " : "") + esc(label) + "</button>";
     }
 
     private void stepThree(PrintWriter out, String contextPath, View view) {
