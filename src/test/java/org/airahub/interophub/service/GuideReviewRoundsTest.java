@@ -359,6 +359,74 @@ class GuideReviewRoundsTest {
     }
 
     @Test
+    void peopleWhoJoinTheGroupLaterAreAddedToItsOpenRounds() {
+        List<ReviewRows.GroupPerson> people = new ArrayList<>();
+        people.add(new ReviewRows.GroupPerson(lee.getUserId(), lee.getEmail(), "GROUP"));
+        world.smallGroups.add(new ReviewRows.SmallGroupRow(12, "Indiana Cycle 1", "Indiana", "RECRUITING", people));
+        long roundId = createRound(new JSONObject().put("confirmMode", "everyone").put("reviewers", new JSONArray())
+                .put("smallGroups", new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "group"))))
+                .getLong("roundId");
+
+        people.add(new ReviewRows.GroupPerson(pat.getUserId(), pat.getEmail(), "REVIEWER"));
+        assertTrue(world.reviews.participantJoined(pat, 12, pat.getUserId(), pat.getEmail(), "REVIEWER").isEmpty(),
+                "the round drew on Group only");
+
+        people.add(new ReviewRows.GroupPerson(null, "late.joiner@example.org", "GROUP"));
+        List<GuideReviewService.JoinedRound> joined = world.reviews.participantJoined(author, 12, null,
+                "late.joiner@example.org", "GROUP");
+        assertEquals(1, joined.size());
+        assertEquals(1, joined.get(0).roundNumber());
+        long lateId = world.accountByEmail("late.joiner@example.org").getUserId();
+        assertFalse(world.member(roundId, lateId).needsConfirmation, "joins Not started");
+        assertEquals(1, world.notices.added, "and gets the round-open notice");
+        assertTrue(world.reviews.participantJoined(author, 12, lateId, null, "GROUP").isEmpty(), "added once");
+
+        world.optOuts.put(sam.getUserId(), LocalDateTime.now().minusDays(1));
+        people.add(new ReviewRows.GroupPerson(sam.getUserId(), sam.getEmail(), "GROUP"));
+        assertTrue(world.reviews.participantJoined(sam, 12, sam.getUserId(), null, "GROUP").isEmpty());
+        List<GuideReviewService.GroupGap> gaps = world.reviews.groupGaps(author, KEY, roundId);
+        assertEquals(1, gaps.size());
+        assertEquals(sam.getUserId(), gaps.get(0).userId());
+        assertEquals("opted_out_future", gaps.get(0).reason());
+
+        world.reviews.patchRound(author, 5L, KEY, roundId, new JSONObject().put("removeReviewers",
+                new JSONArray().put(lee.getUserId())), false);
+        assertEquals(1, world.reviews.groupGaps(author, KEY, roundId).size(), "a hand removal is not a gap");
+
+        world.reviews.patchRound(author, 5L, KEY, roundId, new JSONObject().put("state", "CANCELLED"), false);
+        people.add(new ReviewRows.GroupPerson(null, "too.late@example.org", "GROUP"));
+        assertTrue(world.reviews.participantJoined(author, 12, null, "too.late@example.org", "GROUP").isEmpty(),
+                "a cancelled round takes nobody new");
+    }
+
+    @Test
+    void groupMembersWhoNeedSpaceAccessAreListedAndComeInNotStartedOnceGranted() {
+        world.topic.visibility = "PRIVATE";
+        world.outsideSpace.add(pat.getUserId());
+        world.smallGroups.add(new ReviewRows.SmallGroupRow(12, "Indiana Cycle 1", "Indiana", "RECRUITING", List.of(
+                new ReviewRows.GroupPerson(lee.getUserId(), lee.getEmail(), "GROUP"),
+                new ReviewRows.GroupPerson(pat.getUserId(), pat.getEmail(), "REVIEWER"))));
+        JSONObject created = createRound(new JSONObject().put("confirmMode", "everyone")
+                .put("reviewers", new JSONArray())
+                .put("smallGroups", new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "both"))));
+        long roundId = created.getLong("roundId");
+        assertEquals("not_space_member", created.getJSONArray("skipped").getJSONObject(0).getString("reason"));
+        List<GuideReviewService.GroupGap> gaps = world.reviews.groupGaps(author, KEY, roundId);
+        assertEquals(1, gaps.size());
+        assertEquals("not_space_member", gaps.get(0).reason());
+        assertTrue(world.reviews.canGrantSpaceAccess(author, KEY));
+
+        JSONObject added = world.reviews.patchRound(author, 5L, KEY, roundId, new JSONObject()
+                .put("grantSpaceAccess", true)
+                .put("addReviewers", new JSONArray().put(new JSONObject().put("userId", pat.getUserId()))), false);
+        assertEquals(1, added.getInt("addedCount"));
+        assertFalse(world.member(roundId, pat.getUserId()).needsConfirmation,
+                "a member of the round's group is already a yes, even added by hand");
+        world.outsideSpace.clear();
+        assertTrue(world.reviews.groupGaps(author, KEY, roundId).isEmpty());
+    }
+
+    @Test
     void theSchedulerOpensRemindsAndMovesRoundsPastDue() {
         long roundId = world.reviews.createRound(author, 5L, KEY, roundBody()
                 .put("startsAt", world.iso(Duration.ofHours(1)))
@@ -703,6 +771,18 @@ class GuideReviewRoundsTest {
         }
 
         @Override
+        public ReviewRows.SmallGroupRow smallGroup(long smallGroupId) {
+            return smallGroups.stream().filter(g -> g.id() == smallGroupId).findFirst().orElse(null);
+        }
+
+        @Override
+        public List<ReviewRows.SourceRow> sourcesForGroup(long smallGroupId) {
+            return sources.stream().filter(s -> s.smallGroupId == smallGroupId).toList();
+        }
+
+        final Set<Long> outsideSpace = new HashSet<>();
+
+        @Override
         public void saveSources(List<ReviewRows.SourceRow> rows) {
             for (ReviewRows.SourceRow row : rows) {
                 row.id = nextId++;
@@ -770,7 +850,7 @@ class GuideReviewRoundsTest {
 
         @Override
         public boolean canView(User user, TopicRow topic) {
-            return user != null;
+            return user != null && !outsideSpace.contains(user.getUserId());
         }
 
         @Override

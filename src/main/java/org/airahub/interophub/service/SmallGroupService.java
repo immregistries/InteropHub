@@ -305,7 +305,37 @@ public class SmallGroupService {
             comment(actor, initiative, current,
                     SmallGroupParticipantRules.addedText(member.displayName(), clean(role, 200), chosen));
         }
+        joinReviewRounds(actor, initiative, current, member, chosen);
         return joinWarnings(warning, followTopic(actor, current, member));
+    }
+
+    private GuideReviewService reviews;
+
+    private synchronized GuideReviewService reviews() {
+        if (reviews == null) {
+            reviews = new GuideReviewService();
+        }
+        return reviews;
+    }
+
+    /**
+     * Small Group design 6.3: someone who joins at a level is added to the group's
+     * planned and open review rounds drawn from that level. Each add goes on the
+     * initiative timeline.
+     */
+    private void joinReviewRounds(User actor, EsInitiative initiative, EsSmallGroup group, EsInitiativeMember member,
+            EsSmallGroupParticipant.Level level) {
+        try {
+            for (GuideReviewService.JoinedRound round : reviews().participantJoined(actor, group.getEsSmallGroupId(),
+                    member.getUserId(), member.getEmail(), level.name())) {
+                comment(actor, initiative, group, "Added " + member.displayName() + " to review round "
+                        + round.roundNumber() + " (" + round.label() + ") of the " + round.topicName()
+                        + " Topic Reference.");
+            }
+        } catch (RuntimeException ex) {
+            java.util.logging.Logger.getLogger(SmallGroupService.class.getName()).log(java.util.logging.Level.WARNING,
+                    "Could not add a participant to the Small Group's review rounds", ex);
+        }
     }
 
     public String addFromSearch(User actor, EsInitiative initiative, EsSmallGroup group, Long memberId, Long userId,
@@ -410,14 +440,16 @@ public class SmallGroupService {
         }
         participant.setParticipationLevel(to);
         participantDao.save(participant);
-        if (!record) {
-            return;
-        }
         EsInitiativeMember member = initiatives.members(initiative.getEsInitiativeId()).stream()
                 .filter(row -> participant.getEsInitiativeMemberId().equals(row.getEsInitiativeMemberId()))
                 .findFirst().orElse(null);
-        String name = member == null ? "a participant" : member.displayName();
-        recordField(initiative, current, actor, "Level of " + name, from.getLabel(), to.getLabel());
+        if (record) {
+            String name = member == null ? "a participant" : member.displayName();
+            recordField(initiative, current, actor, "Level of " + name, from.getLabel(), to.getLabel());
+        }
+        if (member != null) {
+            joinReviewRounds(actor, initiative, current, member, to);
+        }
     }
 
     public String copyParticipants(User actor, EsInitiative initiative, EsSmallGroup group, Long sourceGroupId) {

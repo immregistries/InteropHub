@@ -90,6 +90,14 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
                 case "create" -> create(request, viewer, zone);
                 case "update" -> update(request, viewer, zone);
                 case "addReviewers" -> addReviewers(request, viewer);
+                case "grantAndAdd" -> {
+                    JSONObject body = new JSONObject().put("grantSpaceAccess", true).put("addReviewers",
+                            new JSONArray().put(new JSONObject().put("userId", requiredLong(request, "userId"))));
+                    JSONObject result = reviews.patchRound(viewer.user, null, key, requiredLong(request, "roundId"),
+                            body, false);
+                    yield result.optInt("addedCount") > 0 ? "Space access given and the reviewer added."
+                            : "Nobody was added." + skippedNote(result.optJSONArray("skipped"));
+                }
                 case "removeReviewer" -> {
                     JSONObject body = new JSONObject().put("removeReviewers",
                             new JSONArray().put(requiredLong(request, "userId")));
@@ -688,6 +696,9 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
         out.println("          <p class=\"aira-meta\">" + esc(summaryLine(counts)) + "</p>");
 
         roster(out, page, round, current && !finished);
+        if (current && !finished) {
+            groupGaps(out, page, roundId);
+        }
 
         JSONArray questions = reviews.questions(page.viewer.user, page.key, roundId).getJSONArray("questions");
         questions(out, page, round, questions, finished);
@@ -703,6 +714,45 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
             editForm(out, page, round);
             cancelForm(out, page, roundId, planned);
         }
+    }
+
+    /** People in the round's Small Group audiences who are not on it, and why (Small Group design 6.3). */
+    private void groupGaps(PrintWriter out, Page page, long roundId) {
+        List<GuideReviewService.GroupGap> gaps;
+        boolean canGrant;
+        try {
+            gaps = reviews.groupGaps(page.viewer.user, page.key, roundId);
+            canGrant = !gaps.isEmpty() && reviews.canGrantSpaceAccess(page.viewer.user, page.key);
+        } catch (RuntimeException ex) {
+            return;
+        }
+        if (gaps.isEmpty()) {
+            return;
+        }
+        out.println("          <h3>From its Small Groups, not on the round</h3>");
+        out.println("          <ul class=\"aira-stack aira-stack--compact\">");
+        for (GuideReviewService.GroupGap gap : gaps) {
+            String why = switch (gap.reason()) {
+                case "opted_out_future" -> "Removed themselves from future review rounds on this topic. Add them by"
+                        + " hand only if they agree; they will be asked to confirm.";
+                case "not_in_group" -> "Cannot read this work group only guide.";
+                default -> "Needs space access: not a member of this private topic space."
+                        + (canGrant ? "" : " Ask a space admin to add them.");
+            };
+            out.println("            <li><strong>" + esc(gap.displayName()) + "</strong> (" + esc(gap.groupName())
+                    + "): " + esc(why));
+            if (canGrant && "not_space_member".equals(gap.reason())) {
+                out.println("              <form class=\"aira-inline-form\" method=\"post\" action=\"" + page.action
+                        + "\">");
+                hidden(out, page, roundId);
+                out.println("              <input type=\"hidden\" name=\"userId\" value=\"" + gap.userId() + "\">");
+                out.println("              <button class=\"aira-button aira-button--small\" type=\"submit\""
+                        + " name=\"intent\" value=\"grantAndAdd\">Give space access and add</button>");
+                out.println("              </form>");
+            }
+            out.println("            </li>");
+        }
+        out.println("          </ul>");
     }
 
     static String sourcesLine(JSONArray sources) {

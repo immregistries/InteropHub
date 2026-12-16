@@ -662,43 +662,84 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
             if (groups.isEmpty()) {
                 return List.of();
             }
-            List<Long> groupIds = groups.stream().map(EsSmallGroup::getEsSmallGroupId).toList();
-            Map<Long, String> initiatives = new LinkedHashMap<>();
-            for (EsInitiative initiative : session.createQuery("from EsInitiative i where i.esInitiativeId in :ids",
-                    EsInitiative.class)
-                    .setParameterList("ids", groups.stream().map(EsSmallGroup::getEsInitiativeId).distinct().toList())
-                    .getResultList()) {
-                initiatives.put(initiative.getEsInitiativeId(), initiative.getInitiativeName());
-            }
-            Map<Long, List<GroupPerson>> people = new LinkedHashMap<>();
-            List<Object[]> rows = session.createQuery("select p, m from EsSmallGroupParticipant p,"
-                    + " EsInitiativeMember m where p.esSmallGroupId in :ids and p.participantStatus = :active"
-                    + " and m.esInitiativeMemberId = p.esInitiativeMemberId"
-                    + " order by p.esSmallGroupParticipantId", Object[].class)
-                    .setParameterList("ids", groupIds)
-                    .setParameter("active", EsSmallGroupParticipant.Status.ACTIVE)
-                    .getResultList();
-            for (Object[] row : rows) {
-                EsSmallGroupParticipant participant = (EsSmallGroupParticipant) row[0];
-                EsInitiativeMember member = (EsInitiativeMember) row[1];
-                String level = participant.getParticipationLevel() == null ? ReviewRows.LEVEL_GROUP
-                        : participant.getParticipationLevel().name();
-                people.computeIfAbsent(participant.getEsSmallGroupId(), key -> new ArrayList<>())
-                        .add(new GroupPerson(member.getUserId(), member.getEmail(), level));
-            }
-            List<SmallGroupRow> choices = new ArrayList<>();
-            for (EsSmallGroup group : groups) {
-                choices.add(new SmallGroupRow(group.getEsSmallGroupId(), group.getSmallGroupName(),
-                        initiatives.getOrDefault(group.getEsInitiativeId(), ""),
-                        group.getStatus() == null ? "" : group.getStatus().name(),
-                        people.getOrDefault(group.getEsSmallGroupId(), List.of())));
-            }
-            choices.sort((a, b) -> {
-                int byInitiative = a.initiativeName().compareToIgnoreCase(b.initiativeName());
-                return byInitiative != 0 ? byInitiative : a.name().compareToIgnoreCase(b.name());
-            });
-            return choices;
+            return rows(session, groups);
         }
+    }
+
+    @Override
+    public SmallGroupRow smallGroup(long smallGroupId) {
+        try (Session session = open()) {
+            EsSmallGroup group = session.get(EsSmallGroup.class, smallGroupId);
+            if (group == null) {
+                return null;
+            }
+            List<SmallGroupRow> rows = rows(session, List.of(group));
+            return rows.isEmpty() ? null : rows.get(0);
+        }
+    }
+
+    @Override
+    public List<SourceRow> sourcesForGroup(long smallGroupId) {
+        try (Session session = open()) {
+            List<SourceRow> sources = new ArrayList<>();
+            for (EsGuideReviewRoundSource entity : session.createQuery(
+                    "from EsGuideReviewRoundSource s where s.esSmallGroupId = :group order by s.reviewRoundSourceId",
+                    EsGuideReviewRoundSource.class).setParameter("group", smallGroupId).getResultList()) {
+                sources.add(toSource(entity));
+            }
+            return sources;
+        }
+    }
+
+    private static SourceRow toSource(EsGuideReviewRoundSource entity) {
+        SourceRow row = new SourceRow();
+        row.id = entity.getReviewRoundSourceId();
+        row.roundId = entity.getReviewRoundId();
+        row.smallGroupId = entity.getEsSmallGroupId();
+        row.level = entity.getParticipationLevel();
+        row.addedByUserId = entity.getAddedByUserId();
+        row.createdAt = entity.getCreatedAt();
+        return row;
+    }
+
+    /** The groups with their initiative names and active participants, sorted by initiative then name. */
+    private static List<SmallGroupRow> rows(Session session, List<EsSmallGroup> groups) {
+        List<Long> groupIds = groups.stream().map(EsSmallGroup::getEsSmallGroupId).toList();
+        Map<Long, String> initiatives = new LinkedHashMap<>();
+        for (EsInitiative initiative : session.createQuery("from EsInitiative i where i.esInitiativeId in :ids",
+                EsInitiative.class)
+                .setParameterList("ids", groups.stream().map(EsSmallGroup::getEsInitiativeId).distinct().toList())
+                .getResultList()) {
+            initiatives.put(initiative.getEsInitiativeId(), initiative.getInitiativeName());
+        }
+        Map<Long, List<GroupPerson>> people = new LinkedHashMap<>();
+        List<Object[]> rows = session.createQuery("select p, m from EsSmallGroupParticipant p,"
+                + " EsInitiativeMember m where p.esSmallGroupId in :ids and p.participantStatus = :active"
+                + " and m.esInitiativeMemberId = p.esInitiativeMemberId"
+                + " order by p.esSmallGroupParticipantId", Object[].class)
+                .setParameterList("ids", groupIds)
+                .setParameter("active", EsSmallGroupParticipant.Status.ACTIVE)
+                .getResultList();
+        for (Object[] row : rows) {
+            EsSmallGroupParticipant participant = (EsSmallGroupParticipant) row[0];
+            EsInitiativeMember member = (EsInitiativeMember) row[1];
+            String level = participant.getParticipationLevel() == null ? ReviewRows.LEVEL_GROUP
+                    : participant.getParticipationLevel().name();
+            people.computeIfAbsent(participant.getEsSmallGroupId(), key -> new ArrayList<>())
+                    .add(new GroupPerson(member.getUserId(), member.getEmail(), level));
+        }
+        List<SmallGroupRow> choices = new ArrayList<>();
+        for (EsSmallGroup group : groups) {
+            choices.add(new SmallGroupRow(group.getEsSmallGroupId(), group.getSmallGroupName(),
+                    initiatives.getOrDefault(group.getEsInitiativeId(), ""),
+                    group.getStatus() == null ? "" : group.getStatus().name(),
+                    people.getOrDefault(group.getEsSmallGroupId(), List.of())));
+        }
+        choices.sort((a, b) -> {
+            int byInitiative = a.initiativeName().compareToIgnoreCase(b.initiativeName());
+            return byInitiative != 0 ? byInitiative : a.name().compareToIgnoreCase(b.name());
+        });
+        return choices;
     }
 
     @Override
@@ -708,14 +749,7 @@ final class HibernateGuideReviewStore implements GuideReviewService.Store {
             for (EsGuideReviewRoundSource entity : session.createQuery(
                     "from EsGuideReviewRoundSource s where s.reviewRoundId = :round order by s.reviewRoundSourceId",
                     EsGuideReviewRoundSource.class).setParameter("round", roundId).getResultList()) {
-                SourceRow row = new SourceRow();
-                row.id = entity.getReviewRoundSourceId();
-                row.roundId = entity.getReviewRoundId();
-                row.smallGroupId = entity.getEsSmallGroupId();
-                row.level = entity.getParticipationLevel();
-                row.addedByUserId = entity.getAddedByUserId();
-                row.createdAt = entity.getCreatedAt();
-                sources.add(row);
+                sources.add(toSource(entity));
             }
             return sources;
         }

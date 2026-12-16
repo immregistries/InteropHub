@@ -437,8 +437,12 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
                 roster.users.add(member.userId);
             }
             if (adding) {
+                Set<Long> inAudience = audienceUserIds(existingSources, store.optOuts(loaded.topic.id));
                 for (Candidate candidate : candidates(body, "addReviewers", dryRun)) {
-                    admit(loaded, user, roster, candidate, grant, dryRun);
+                    Long id = candidate.user() == null ? null : candidate.user().getUserId();
+                    boolean member = id != null && inAudience.contains(id);
+                    admit(loaded, user, roster, member
+                            ? new Candidate(candidate.user(), candidate.email(), id, true) : candidate, grant, dryRun);
                 }
             }
             newSources.addAll(fromSmallGroups(loaded, user, body, "addSmallGroups", existingSources, roster, grant,
@@ -1957,6 +1961,173 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         return array;
     }
 
+    /**
+     * The accounts of the active participants the round's audiences cover, without
+     * anyone who opted out of the topic's review rounds. Someone a champion adds by
+     * hand who is in one of them was already a yes to reviewing (Small Group design 6.1).
+     */
+    private Set<Long> audienceUserIds(List<SourceRow> sources, Map<Long, LocalDateTime> optOuts) {
+        Set<Long> ids = new HashSet<>();
+        for (SourceRow source : sources) {
+            SmallGroupRow group = store.smallGroup(source.smallGroupId);
+            if (group == null) {
+                continue;
+            }
+            for (GroupPersonCandidate person : groupPeople(group, source.level)) {
+                if (person.user() != null && !optOuts.containsKey(person.user().getUserId())) {
+                    ids.add(person.user().getUserId());
+                }
+            }
+        }
+        return ids;
+    }
+
+    /** A review round a Small Group participant was added to when they joined. */
+    public record JoinedRound(long roundId, int roundNumber, String topicName, String label) {
+    }
+
+    /**
+     * Small Group design 6.3: a person who joins a Small Group (or moves to a level)
+     * is added to the planned, open and past-due rounds drawn from the group at that
+     * level, as Not started, with the round-open notice when the round is open.
+     * Someone who opted out of the topic's review rounds, would need space access, or
+     * cannot read a group-only guide is not added; the round page lists them for the
+     * champion ({@link #groupGaps}). Never throws: a failure is logged.
+     */
+    public List<JoinedRound> participantJoined(User actor, long smallGroupId, Long userId, String email,
+            String level) {
+        List<JoinedRound> joined = new ArrayList<>();
+        try {
+            Map<Long, List<SourceRow>> byRound = new LinkedHashMap<>();
+            for (SourceRow source : store.sourcesForGroup(smallGroupId)) {
+                if (source.matches(level)) {
+                    byRound.computeIfAbsent(source.roundId, key -> new ArrayList<>()).add(source);
+                }
+            }
+            if (byRound.isEmpty()) {
+                return joined;
+            }
+            User person = userId != null ? store.user(userId)
+                    : email == null || email.isBlank() ? null : store.accountByEmail(email);
+            if (person == null && email != null && !email.isBlank()) {
+                person = store.createAccount(email);
+            }
+            if (person == null || person.getUserId() == null) {
+                return joined;
+            }
+            LocalDateTime now = now();
+            for (Map.Entry<Long, List<SourceRow>> entry : byRound.entrySet()) {
+                JoinedRound added = joinRound(actor, person, entry.getKey(), entry.getValue().get(0), now);
+                if (added != null) {
+                    joined.add(added);
+                }
+            }
+        } catch (RuntimeException ex) {
+            LOGGER.log(Level.WARNING, "Could not add a Small Group " + smallGroupId + " participant to its rounds", ex);
+        }
+        return joined;
+    }
+
+    private JoinedRound joinRound(User actor, User person, long roundId, SourceRow source, LocalDateTime now) {
+        RoundRow round = store.round(roundId);
+        if (round == null || !(ReviewRows.PLANNED.equals(round.state) || round.active())) {
+            return null;
+        }
+        DocumentRow document = store.documentById(round.documentId);
+        TopicRow topic = document == null ? null : store.topic(document.topicId);
+        if (document == null || topic == null || !document.active) {
+            return null;
+        }
+        long personId = person.getUserId();
+        if (store.members(roundId).stream().anyMatch(m -> m.userId == personId)
+                || store.optOuts(topic.id).containsKey(personId)
+                || !canRead(person, topic, document)) {
+            return null;
+        }
+        MemberRow member = new MemberRow();
+        member.roundId = roundId;
+        member.userId = personId;
+        member.addedByUserId = source.addedByUserId;
+        member.needsConfirmation = false;
+        member.createdAt = now;
+        member.updatedAt = now;
+        JSONObject detail = new JSONObject();
+        detail.put("documentKey", document.documentKey);
+        detail.put("roundId", roundId);
+        detail.put("action", "update");
+        detail.put("addReviewers", new JSONArray().put(personId));
+        detail.put("joinedSmallGroupId", source.smallGroupId);
+        Long changedBy = actor != null && actor.getUserId() != null ? actor.getUserId() : source.addedByUserId;
+        store.saveRound(round, List.of(), List.of(member), List.of(), List.of(),
+                new Change(new JSONObject().put("reviewRound", detail), topic.id, changedBy, null, "WEB"));
+        if (round.active()) {
+            safely(() -> notifier.reviewersAdded(round, List.of(member)));
+        }
+        return new JoinedRound(roundId, round.number, topic.name, round.label);
+    }
+
+    /** Someone in a round's Small Group audience who is not on the round, and why (Small Group design 6.3). */
+    public record GroupGap(long userId, String displayName, String groupName, String reason) {
+    }
+
+    /**
+     * People in the round's Small Group audiences who are not on its roster because
+     * they opted out of the topic's review rounds ({@code opted_out_future}), need
+     * access to the topic's private space ({@code not_space_member}), or cannot read
+     * a group-only guide ({@code not_in_group}). Someone a champion removed by hand
+     * is not listed. Empty once the round is over.
+     */
+    public List<GroupGap> groupGaps(User user, String documentKey, long roundId) {
+        Loaded loaded = requireAuthor(user, documentKey);
+        RoundRow round = roundOf(loaded, roundId);
+        if (round.finished()) {
+            return List.of();
+        }
+        List<SourceRow> sources = store.sources(roundId);
+        if (sources.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> onRound = new HashSet<>();
+        for (MemberRow member : store.members(roundId)) {
+            onRound.add(member.userId);
+        }
+        Map<Long, LocalDateTime> optOuts = store.optOuts(loaded.topic.id);
+        Map<Long, GroupGap> gaps = new LinkedHashMap<>();
+        for (SourceRow source : sources) {
+            SmallGroupRow group = store.smallGroup(source.smallGroupId);
+            if (group == null) {
+                continue;
+            }
+            for (GroupPersonCandidate person : groupPeople(group, source.level)) {
+                User account = person.user();
+                if (account == null || onRound.contains(account.getUserId())
+                        || gaps.containsKey(account.getUserId())) {
+                    continue;
+                }
+                String reason = null;
+                if (optOuts.containsKey(account.getUserId())) {
+                    reason = "opted_out_future";
+                } else if (GuideAudience.groupOnly(loaded.document)
+                        && !canRead(account, loaded.topic, loaded.document)) {
+                    reason = "not_in_group";
+                } else if (!store.canView(account, loaded.topic)) {
+                    reason = "not_space_member";
+                }
+                if (reason != null) {
+                    gaps.put(account.getUserId(),
+                            new GroupGap(account.getUserId(), displayName(account), group.name(), reason));
+                }
+            }
+        }
+        return new ArrayList<>(gaps.values());
+    }
+
+    /** True when the user may grant access to the topic's private space. */
+    public boolean canGrantSpaceAccess(User user, String documentKey) {
+        Loaded loaded = requireAuthor(user, documentKey);
+        return "PRIVATE".equals(loaded.topic.visibility) && store.canAdministerSpace(user, loaded.topic);
+    }
+
     private JSONArray sourcesJson(List<SourceRow> sources) {
         JSONArray array = new JSONArray();
         if (sources.isEmpty()) {
@@ -2837,6 +3008,16 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
 
         /** Inserts the round's new Small Group audiences. */
         default void saveSources(List<SourceRow> sources) {
+        }
+
+        /** Every round audience drawn from the Small Group, whatever the round's state. */
+        default List<SourceRow> sourcesForGroup(long smallGroupId) {
+            return List.of();
+        }
+
+        /** One Small Group with its active participants, or null; no access check. */
+        default SmallGroupRow smallGroup(long smallGroupId) {
+            return null;
         }
 
         /** Inserts or updates the question, with an {@code es_topic_change} row when {@code change} is not null. */
