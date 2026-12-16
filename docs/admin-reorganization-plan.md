@@ -1,0 +1,198 @@
+# Admin screens: review and reorganization plan
+
+Status: **draft for Nathan's review**. No code has been changed.
+Dandelion action: 798408. Written 2026-12-16 from a read of every `Admin*Servlet`, the admin shell, and the management pages outside `/admin`.
+
+## 1. How the admin area is built today
+
+- **Shell:** every admin page calls `AdminShellRenderer`. It draws the AIRA header, a dark context row (**Platform | People | Content | Topic Spaces | Account**, from `AdminSection`), and a right-rail menu for the active section (`AdminSectionNavRenderer`).
+- **About 40 admin pages**, in 4 sections:
+
+| Section | Menu items |
+|---|---|
+| Platform | Admin Home, Hub Settings, App Registry, App Login Statistics, QR Generator |
+| People | Registered Users, Admins, Emails, Email Preview, Workspaces |
+| Content | IG Topics, Communication Bundle Templates |
+| Topic Spaces | **Structure:** Topic Spaces, Neighborhoods, Stages, Advancement Paths, Topic Boards. **Topics & Campaigns:** ES Topics, Campaigns, ES Topic Import, Supporters, Guide Registrations, Artifact Storage Test. **Meetings:** Meeting Series, Meeting Polls, Meeting Surveys. **Feedback & Sync:** Surveys, Review Results, Registrations Display, Dandelion Sync |
+
+- **Management outside `/admin`:**
+  - The topic "Manage This Topic" rail (`/es/topic-manage/*`, `/es/topic-edit`, `/es/topic-guide*`, resources, starter packets).
+  - Initiatives, with Small Groups, Checklist and checklist templates (`/es/initiatives/*`).
+  - `/es/meeting-communications`, `/es/agenda/confluence` and `/workspace?mode=admin-enrollments`.
+
+## 2. What's wrong
+
+### A. There is no "inside a Topic Space"
+
+This is the core problem you described.
+
+1. **Topic Spaces takes two clicks.** The header's "Topic Spaces" opens `/admin/es`, which shows only two counts and the sentence "use the menu on the right". You then click "Topic Spaces" again in the rail (`AdminEsServlet.java`).
+2. **The chosen space isn't remembered.** No admin page stores it in the session. It travels only as a link parameter, and that parameter has two names: `esTopicSpaceId` on the structure pages and `space` on topics. Clicking any rail item drops it, so Neighborhoods, Stages, Paths and Topics each open on an empty "pick a space" dropdown.
+3. **Several lists ignore the space.** Topic Boards, Meeting Series, Meeting Polls (a dropdown of every meeting, shown as "name (id=N)"), Meeting Surveys, Guide Registrations and Campaigns are all global lists. The data can be filtered by space: every one of them reaches a space directly or through its topic.
+4. **The space detail page is only half a hub.** It links to Neighborhoods, Stages, Paths, Topics and Dandelion Sync. It doesn't link to Boards, Meetings, Polls, Campaigns, Guides or Import. Space-level settings are spread around: the "concept descriptions" for stages and paths are edited on the Stages and Paths pages, not on the space.
+5. **Space admins have nowhere to go.** Topic Space members with the ADMIN role can create and edit topics, but everything about the space itself (members, settings, structure) is global-admin only.
+
+### B. The sections are mis-sorted
+
+6. **Admin Home** is filed under Platform, but all it shows is a "Quick Campaign Access" list, which is Topic Spaces content. There is no overview of the admin area.
+7. **People** holds Emails, Email Preview and Workspaces. The first two are messaging tools. Hub Settings, which has the email on/off switch and SMTP, is under Platform.
+8. **Content** contains only the legacy IG Topics and Bundle Templates, and the Content link opens IG Topics. "IG Topics" and "ES Topics" are two different topic models with nearly the same name.
+9. **Templates are split up.** Checklist templates live at `/es/initiatives/templates`, while Communication Bundle Templates live under `/admin/content`.
+
+### C. Dead ends, duplicates and leftovers
+
+10. **Broken today:**
+    - The rail's **Workspaces** item shows "workspaceId is required." (`AdminWorkspaceServlet.java:69`).
+    - Recipient links in the **email log** go to `/admin/users/{id}`, which isn't mapped (`AdminEmailLogServlet.java:104`). The working page is `/admin/users/detail?userId=`.
+11. **Menu items that bounce:**
+    - "Review Results" sends you back to Campaigns when no campaign is given.
+    - "Registrations Display" opens a page with its own shell and no menu; its back link says "Back to Emerging Standards".
+    - Survey Results isn't in the menu.
+12. **A debug page in the production menu:** "Artifact Storage Test" sits under Topics & Campaigns.
+13. **Things done in two places:**
+    - Meeting series can be created from Add Topic and from Meetings.
+    - Survey assignments appear on both the Meetings page and the Meeting Surveys page.
+    - Supporters can be managed at `/admin/es/supporters` and on the topic.
+    - Guides can be managed at `/admin/es/guides` and on the topic.
+    - Topics can be created from `/admin/es/topics` and `/es/topics/new`.
+    - Hub Settings is mapped at both `/admin/settings` and `/settings`.
+14. **ES topic admin is half there.** The admin page lists and creates topics, but editing moved to `/es/topic-edit`. The admin list links to the public topic page, and saving a new topic lands you there too.
+15. **Words don't match:**
+    - The topic page asks for a "Workspace (required)", which is a Topic Space, and clashes with People → Workspaces.
+    - Back links say "Emerging Standards".
+    - Campaign Create says "Select Project" where it means a topic.
+    - The URL `/admin/es-topic-import` breaks the `/admin/es/...` pattern.
+16. **The topic-management pages are inconsistent:**
+    - The Manage rail shows only on the topic detail and manage pages, not on edit, guide, resources or starter packets.
+    - The guide pages have no context row.
+    - Review Rounds isn't in the rail.
+    - The admin-only poll link drops you into the admin shell.
+17. **Admins lose the Account link.** For admins, the header's "Account" link becomes "Admin".
+
+## 3. Proposed structure
+
+### 3.1 Top level
+
+Change the admin context row to five sections:
+
+**Overview · Topic Spaces · People · Messaging · Platform**
+
+| Section | Holds |
+|---|---|
+| **Overview** (`/admin`) | A real admin home: a card per area with counts and "needs attention" items (draft campaigns, failed email sends, syncs with errors, open review rounds), plus recent spaces. |
+| **Topic Spaces** (`/admin/spaces`) | Goes **straight to the space list**, grouped by space group (see 3.4). Clicking a space drills in (3.2). There is also a small "Across all spaces" group for things that really are global (3.3). |
+| **People** | Registered Users, User detail/edit, Admins, and Space roles (a read-only list of who is an ADMIN or MEMBER of which space). |
+| **Messaging** | Email log, Email Preview, Communication Bundle Templates, and Meeting Communications (moved in from `/es/meeting-communications`). |
+| **Platform** | Hub Settings (one URL), App Registry, App Login Statistics, QR Generator, Diagnostics (Artifact Storage Test), and Legacy (IG Topics + Workspaces, until we decide to retire them). |
+
+The header's "Admin" link stays. Admins also get "Account" back in the header's user menu.
+
+### 3.2 Inside a Topic Space (the main change)
+
+URL: `/admin/spaces/{spaceCode}/{tab}`. The space is in the path, so every link, redirect and rail item keeps it, and there is never a "pick a space" dropdown. The page shows a breadcrumb, **Admin › Topic Spaces › Emerging Standards › Neighborhoods**, plus a space switcher in the header of the drill-in.
+
+Right-rail menu while inside a space:
+
+| Group | Tabs | Source today |
+|---|---|---|
+| — | **Overview**: name, visibility, description, counts, recent activity, "Open public view" | space detail page |
+| — | **Settings**: core fields plus the stage and path concept descriptions, moved here | space edit, Stages/Paths pages |
+| — | **Members & Roles** | space detail members table |
+| Structure | Neighborhoods, Stages, Advancement Paths, Topic Boards | the four structure servlets, now scoped |
+| Topics | Topics (list with admin *and* public links, filters by neighborhood, stage and path), Add Topic, Import | `/admin/es/topics`, `/admin/es-topic-import` |
+| Meetings | Meeting Series, Polls, Survey assignments | the three meeting pages, filtered through the host topic |
+| Reviews | Campaigns that touch this space, Review Results, Registrations Display | campaign pages, filtered |
+| Guides | Topic References registered on this space's topics | `/admin/es/guides`, filtered |
+| Integrations | Dandelion Sync | `/admin/es/dandelion-sync?esTopicSpaceId=` |
+| — | Report (printable) | space `mode=report` |
+
+Rules that follow from this:
+
+- **A form inside a space never asks for the space.** Remove the second space dropdown on Add Topic, on the structure edit forms and on Import. Moving an item to another space becomes an explicit "Move to space…" action, if we keep it at all.
+- **Every list inside a space is filtered to that space.**
+- **Topic rows link to the topic's Manage pages** (`/es/topic-manage/...`). Topic editing stays where it lives now; the admin side doesn't duplicate it.
+- **Space ADMIN members can open their own spaces.** Global admins see every space; a space ADMIN sees only theirs, with Settings and Members read-only, or editable if you prefer (open question Q2). This gives the role a home without making those people global admins.
+
+### 3.3 Things that stay global ("Across all spaces")
+
+- **Supporters:** a global organization list. Per-topic assignment stays on the topic.
+- **Survey library:** survey definitions and questions. Assigning a survey to a meeting happens inside the space.
+- ~~Campaigns~~: decided per space (see 5.1); not global.
+- **All topics:** a cross-space topic search for admins.
+
+### 3.4 Space groups and topic types (Topic Map note)
+
+- **Space groups.** Add an admin-editable `space_group` lookup table (name and order) and link each topic space to a group. Seed it from the Topic Map note as a starting point only: About AIRA, Direction, Running, Growing, Community & Partners, Programs & Services, Engagements. Many more spaces are coming (see 5.4).
+  - The admin space list groups by it.
+  - The public space picker and `/es/topics` can use it later.
+  - It is the data the Topic Map needs when it moves into InteropHub.
+  - Nothing like this exists yet.
+- **Topic types.** `es_topic.topic_type` is free text today, and the dropdown is built from whatever values are already in the database.
+  - Make it a managed list (a lookup table, edited under Platform or per space) so the Topic Map can show types reliably.
+  - First, query production for the current distinct values and map them.
+
+## 4. Phased plan
+
+Each phase ships on its own and leaves the admin area usable. Database changes go through `db/unapplied_updates.sql` per `docs/database-release-practice.md`.
+
+**Phase 0: quick fixes (code only, about half a day)**
+- Workspaces menu item: make it a list page, or remove it from the menu.
+- Fix the email-log recipient links to use `/admin/users/detail?userId=`.
+- Move Artifact Storage Test under Platform → Diagnostics.
+- Drop "Review Results" from the menu; it is reached from a campaign. Add Survey Results as a link from survey assignments.
+- Make the header's "Topic Spaces" open the space list directly, ending the double click.
+- Fix the wording: "Workspace (required)" → "Topic Space", "Select Project" → "Source topic", and "Back to Emerging Standards" back links.
+
+**Phase 1: the space drill-in shell**
+- Add `/admin/spaces` (grouped list, no grouping until Phase 3) and `/admin/spaces/{code}` (Overview, Settings, Members & Roles, Report) with the space rail and breadcrumb.
+- Old URLs redirect to the new ones.
+
+**Phase 2: move the space-scoped pages inside**
+- Structure (four pages; worth merging the three near-identical neighborhood/stage/path servlets into one shared renderer while doing it), Topics + Import, Meetings + Polls + Survey assignments, Guides, Dandelion Sync, and filtered Campaigns.
+- Remove the duplicate entry points:
+  - meeting-series creation on Add Topic, or keep it there only;
+  - the survey-assignment section on the Meetings page.
+- Retire the old `/admin/es/*` rail.
+
+**Phase 3: top-level re-sort and space groups (database change)**
+- New context row: Overview · Topic Spaces · People · Messaging · Platform.
+- Real Overview dashboard.
+- `space_group` table and column; group the space list.
+
+**Phase 4: delegated space admin and topic types**
+- Let space ADMIN members into their own spaces' drill-in.
+- Managed topic-type list.
+- Make the "Manage This Topic" rail appear on every topic-management page, including edit, guides, resources, starter packets and review rounds.
+
+**Later / decide separately**
+- Retire the legacy IG Topics and Workspaces, or keep them under Platform → Legacy.
+- Move checklist templates next to Communication Bundle Templates.
+
+## 5. Decisions (Nathan, 2026-12-16)
+
+1. **Campaigns belong to one Topic Space.** Campaigns have been used only once, so assume this for now. In Phase 2, add `es_topic_space_id` to campaigns, set it from the existing campaign's topics, and move Campaigns, Review Results and Registrations Display fully inside the space. This replaces the "Across all spaces" Campaigns entry in 3.3.
+2. **Space admins get their own space page.** This is confirmed for Phase 4.
+   - Space ADMIN members open `/admin/spaces/{code}` for their own spaces only.
+   - Still open, to settle in Phase 4: can they *edit* Settings and Members, or only view them? Default proposal: they can edit Settings and the Members list, but cannot change the space's visibility or delete the space.
+3. **Retire IG Topics and Workspaces.** Before removing anything, check what still uses `IgTopic` and `ConnectWorkspace` outside admin (for example the `/workspace` pages). This is a separate step after Phase 2; in Phase 0, only remove the broken Workspaces menu item.
+4. **Space groups are not a fixed list.** Many more Topic Spaces are coming. So:
+   - Groups must be **admin-editable** (a `space_group` table with name and order), not an enum.
+   - The space list must work with many spaces: grouped, with a search filter.
+   - Seed the groups from the Topic Map note as a starting point only.
+5. **How the work runs.** The plan is done in steps, one Dandelion action at a time:
+   - An agent session does one step.
+   - Nathan reviews the result.
+   - The step's close-out updates this plan (the "Progress" section below) and schedules the next step, usually the same day.
+   - Only one step's action is open at a time.
+
+## 6. Progress
+
+| Step | Status | Notes |
+|---|---|---|
+| Plan written and reviewed | done 2026-12-16 | action 798408 |
+| Phase 0: quick fixes | next, scheduled 2026-12-17 | |
+| Phase 1: space drill-in shell | not started | |
+| Phase 2: move space-scoped pages inside, campaigns per space | not started | |
+| Retire IG Topics + Workspaces | not started | after Phase 2 |
+| Phase 3: top-level re-sort, Overview, space groups (DB) | not started | |
+| Phase 4: space admins in their own space, managed topic types, consistent Manage rail | not started | |
