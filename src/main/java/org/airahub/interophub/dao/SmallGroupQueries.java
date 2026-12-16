@@ -239,4 +239,31 @@ public final class SmallGroupQueries {
             return null;
         }
     }
+
+    /** An active Group-level participant of a Small Group, as an account or, before one is tied, an email. */
+    public record GroupMember(Long smallGroupId, Long userId, String emailNormalized) {
+    }
+
+    /** The active Group-level participants of these Small Groups (not Reviewers). */
+    public static List<GroupMember> activeGroupMembers(Collection<Long> smallGroupIds) {
+        if (smallGroupIds == null || smallGroupIds.isEmpty()) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            List<Object[]> rows = session.createQuery(
+                    "select p.esSmallGroupId, m.userId, m.emailNormalized from EsSmallGroupParticipant p,"
+                            + " EsInitiativeMember m where p.esSmallGroupId in (:ids)"
+                            + " and p.participantStatus = :active and p.participationLevel = :group"
+                            + " and m.esInitiativeMemberId = p.esInitiativeMemberId", Object[].class)
+                    .setParameterList("ids", smallGroupIds)
+                    .setParameter("active", EsSmallGroupParticipant.Status.ACTIVE)
+                    .setParameter("group", EsSmallGroupParticipant.Level.GROUP)
+                    .getResultList();
+            List<GroupMember> members = new java.util.ArrayList<>();
+            for (Object[] row : rows) {
+                members.add(new GroupMember((Long) row[0], (Long) row[1], (String) row[2]));
+            }
+            return members;
+        }
+    }
 }

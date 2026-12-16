@@ -86,6 +86,14 @@ public final class EmailPreviewCatalog {
                         "Sabrina Sample", "sabrina@example.org", "15 December 2026"));
                 source = LAYOUT;
             }
+            case EmailReason.MEETING_CALENDAR_INVITE, EmailReason.MEETING_CALENDAR_CANCEL -> {
+                boolean invite = EmailReason.MEETING_CALENDAR_INVITE.equals(reason);
+                message = MeetingInviteService.message(sampleMeeting(), "Indiana School Roster", sampleUser(to),
+                        invite, invite ? MeetingInviteRules.Reason.INVITED : MeetingInviteRules.Reason.CANT_ATTEND,
+                        invite ? 0 : 1, "informatics-noreply@immregistries.org", b, java.time.Instant.now());
+                source = "The calendar invite (text/calendar part plus invite.ics) from MeetingInviteService;"
+                        + " sent to yourself, its ORGANIZER is the sample address, so replies go nowhere useful.";
+            }
             case EmailReason.PREFERENCES_LINK -> {
                 message = EmailOptOutService.preferencesLinkMessage(to, manageUrl);
                 source = LAYOUT;
@@ -232,6 +240,23 @@ public final class EmailPreviewCatalog {
             }
         }
         return Optional.of(new Sample(reason, categoryOf(reason), source, message));
+    }
+
+    private static org.airahub.interophub.model.EsMeeting sampleMeeting() {
+        org.airahub.interophub.model.EsMeeting meeting = new org.airahub.interophub.model.EsMeeting();
+        meeting.setEsMeetingId(42L);
+        meeting.setMeetingName("Week 1 meeting");
+        meeting.setScheduledStart(java.time.LocalDateTime.of(2027, 1, 12, 13, 0));
+        meeting.setScheduledEnd(java.time.LocalDateTime.of(2027, 1, 12, 14, 0));
+        meeting.setTimezoneId("America/New_York");
+        return meeting;
+    }
+
+    private static org.airahub.interophub.model.User sampleUser(String to) {
+        org.airahub.interophub.model.User user = new org.airahub.interophub.model.User();
+        user.setEmail(to);
+        user.setTimezoneId("America/New_York");
+        return user;
     }
 
     private static EmailMessage wrapped(String reason, String to, String subject, String body) {

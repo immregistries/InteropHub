@@ -7,7 +7,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Sends Small Group invitation campaigns on one background thread: every minute,
+ * Sends Small Group invitation campaigns, and InteropHub-managed calendar invites
+ * ({@link MeetingInviteService}), on one background thread: every minute,
  * and straight away when staff send or add people ({@link #kick()}). One thread,
  * so no invitation is sent twice.
  */
@@ -77,6 +78,12 @@ public final class SmallGroupCampaignScheduler {
             new SmallGroupCampaignService().processDue();
         } catch (Exception ex) {
             LOGGER.log(Level.SEVERE, "Unexpected error sending Small Group invitations", ex);
+        }
+        try {
+            // InteropHub-managed calendar invites go on this thread too, so none is sent twice.
+            new MeetingInviteService().processDue();
+        } catch (Exception ex) {
+            LOGGER.log(Level.SEVERE, "Unexpected error sending calendar invites", ex);
         }
     }
 }

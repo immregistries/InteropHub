@@ -97,4 +97,19 @@ public class EsSmallGroupDao extends GenericDao<EsSmallGroup, Long> {
                     .getResultList();
         }
     }
+
+    /** Small Groups on these meeting series that aren't closed or cancelled. */
+    public List<EsSmallGroup> findLiveBySeriesIds(Collection<Long> seriesIds) {
+        if (seriesIds == null || seriesIds.isEmpty()) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery("from EsSmallGroup g where g.esTopicMeetingId in (:ids)"
+                    + " and g.status not in (:closed, :cancelled)", EsSmallGroup.class)
+                    .setParameterList("ids", seriesIds)
+                    .setParameter("closed", EsSmallGroup.Status.CLOSED)
+                    .setParameter("cancelled", EsSmallGroup.Status.CANCELLED)
+                    .getResultList();
+        }
+    }
 }

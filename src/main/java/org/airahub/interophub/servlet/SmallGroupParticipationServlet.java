@@ -52,6 +52,8 @@ public class SmallGroupParticipationServlet extends HttpServlet {
     private final AuthFlowService authFlowService = new AuthFlowService();
     private final SmallGroupParticipationService participation = new SmallGroupParticipationService();
     private final SmallGroupMeetingService meetings = new SmallGroupMeetingService();
+    private final org.airahub.interophub.service.MeetingInviteService invites =
+            new org.airahub.interophub.service.MeetingInviteService();
     private final org.airahub.interophub.service.PublicUrlService publicUrls =
             new org.airahub.interophub.service.PublicUrlService();
 
@@ -122,7 +124,7 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             return;
         }
         String intent = request.getParameter("intent");
-        if ("meeting".equals(intent) || "keep".equals(intent)) {
+        if ("meeting".equals(intent) || "keep".equals(intent) || "invites".equals(intent)) {
             meetingAnswer(request, response, groupId, who, intent);
             return;
         }
@@ -160,7 +162,16 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             if (!view.get().accepting() || view.get().level() != EsSmallGroupParticipant.Level.GROUP) {
                 throw new IllegalArgumentException("Only members of the Group are asked about the meetings.");
             }
-            if ("keep".equals(intent)) {
+            if ("invites".equals(intent)) {
+                Long seriesId = view.get().group().getEsTopicMeetingId();
+                if ("on".equals(request.getParameter("invites"))) {
+                    invites.requestInvites(seriesId, who.signedIn());
+                    notice = "Thanks. We'll email you a calendar invite for each meeting you can attend.";
+                } else {
+                    invites.withdraw(seriesId, who.signedIn());
+                    notice = "We'll stop emailing you the calendar invites, and take back the ones we sent.";
+                }
+            } else if ("keep".equals(intent)) {
                 SmallGroupMeetingService.Step step = meetings.step(who.signedIn(), view.get().group(),
                         view.get().participant());
                 User user = who.signedIn();
@@ -600,8 +611,48 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         } else if (summary.cantAttend() == 1) {
             out.println("          <p>Missing one meeting is fine; please catch up from the notes.</p>");
         }
+        invitesBlock(out, contextPath, csrf, who, view, step);
         out.println("        </div>");
         out.println("      </section>");
+    }
+
+    /**
+     * Email me the calendar invites (Sections 5.1 and 7.5), when InteropHub sends
+     * the invites for any of the group's meetings still ahead.
+     */
+    private void invitesBlock(PrintWriter out, String contextPath, String csrf, Who who, View view,
+            SmallGroupMeetingService.Step step) {
+        java.time.Instant now = java.time.Instant.now();
+        boolean managed = false;
+        for (SmallGroupMeetingRules.Line line : step.lines()) {
+            managed |= line.meeting().isCalendarManagedByInteropHub()
+                    && !SmallGroupMeetingRules.started(line.meeting(), now);
+        }
+        Long seriesId = view.group().getEsTopicMeetingId();
+        if (!managed || who.signedIn() == null || seriesId == null) {
+            return;
+        }
+        boolean requested = invites.request(seriesId, who.signedIn()).isPresent();
+        out.println("          <div class=\"aira-stack\" id=\"calendar-invites\">");
+        out.println("          <h3 class=\"aira-subsection-title\">Calendar invites</h3>");
+        if (requested) {
+            out.println("          <p>We email a calendar invite to <strong>" + esc(who.signedIn().getEmail())
+                    + "</strong> for each meeting you can attend, and take it back if you say you can't."
+                    + " The invites are updated if a meeting moves.</p>");
+        } else {
+            out.println("          <p>InteropHub can email you a calendar invite for each meeting you can attend."
+                    + " Unlike Add to my calendar, an emailed invite is updated if the meeting moves.</p>");
+        }
+        out.println("          <form method=\"post\" action=\"" + esc(pagePath(contextPath, view.group()
+                .getEsSmallGroupId(), who.token())) + "\">");
+        out.println("            <input type=\"hidden\" name=\"csrfToken\" value=\"" + esc(csrf) + "\">");
+        out.println("            <input type=\"hidden\" name=\"intent\" value=\"invites\">");
+        out.println("            <input type=\"hidden\" name=\"invites\" value=\"" + (requested ? "off" : "on") + "\">");
+        out.println("            <button type=\"submit\" class=\"aira-button " + (requested
+                ? "aira-button--secondary aira-button--small\">Stop emailing me the invites"
+                : "aira-button--primary\">Email me the calendar invites") + "</button>");
+        out.println("          </form>");
+        out.println("          </div>");
     }
 
     private void meetingRow(PrintWriter out, String contextPath, String csrf, Who who, Long groupId,

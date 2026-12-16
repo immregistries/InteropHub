@@ -727,9 +727,15 @@ public class AdminEsMeetingServlet extends HttpServlet {
             out.println("              <p>" + escapeHtml(what + (count == 1 ? "this future meeting:" 
                     : "these " + count + " future meetings:")) + "</p>");
             out.println("              <ul>");
+            org.airahub.interophub.service.MeetingInviteService invites =
+                    new org.airahub.interophub.service.MeetingInviteService();
             for (EsMeeting m : preview.meetings()) {
+                long sent = preview.next() == CalendarManagement.EXTERNAL ? invites.countSent(m.getEsMeetingId()) : 0;
                 out.println("                <li>" + escapeHtml(MeetingTimeFormatter.forViewer(m.getScheduledStart(),
-                        m.getScheduledEnd(), m.getTimezoneId(), viewerZone)) + "</li>");
+                        m.getScheduledEnd(), m.getTimezoneId(), viewerZone))
+                        + (sent > 0 ? escapeHtml(" (" + sent + (sent == 1 ? " person has" : " people have")
+                                + " it on their calendar from InteropHub; their invites will be cancelled)") : "")
+                        + "</li>");
             }
             out.println("              </ul>");
             out.println("              <p>Meetings that have already happened keep their setting.</p>");

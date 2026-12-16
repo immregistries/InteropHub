@@ -426,3 +426,51 @@ ALTER TABLE es_meeting
 
 ALTER TABLE es_topic_meeting
   ADD COLUMN default_calendar_managed_by VARCHAR(16) NOT NULL DEFAULT 'EXTERNAL' AFTER join_requires_approval;
+
+-- InteropHub-managed calendar invites (Small Group design, Sections 7.4, 7.5
+-- and 9; piece 9). es_meeting_invite_request: one row per person per series,
+-- "email me the calendar invites"; withdrawn_at is set when they ask to stop.
+-- es_meeting_calendar_invite: what InteropHub has sent one person for one
+-- meeting. The UID is the meeting's (the same as the Add to my calendar
+-- download), and stays the same across cancel and resend; sequence goes up
+-- with each send. last_start_sent is the start in the last REQUEST, to notice
+-- a reschedule. organizer_email is the address it was sent from, which must
+-- stay the same for later updates to match.
+CREATE TABLE es_meeting_invite_request (
+  es_meeting_invite_request_id BIGINT NOT NULL AUTO_INCREMENT,
+  es_topic_meeting_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  requested_at DATETIME(6) NOT NULL,
+  withdrawn_at DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (es_meeting_invite_request_id),
+  UNIQUE KEY uq_es_meeting_invite_request (es_topic_meeting_id, user_id),
+  KEY idx_es_meeting_invite_request_user (user_id),
+  CONSTRAINT fk_es_meeting_invite_request_series FOREIGN KEY (es_topic_meeting_id)
+    REFERENCES es_topic_meeting (es_topic_meeting_id),
+  CONSTRAINT fk_es_meeting_invite_request_user FOREIGN KEY (user_id) REFERENCES auth_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE es_meeting_calendar_invite (
+  es_meeting_calendar_invite_id BIGINT NOT NULL AUTO_INCREMENT,
+  es_meeting_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  uid VARCHAR(255) NOT NULL,
+  sequence INT NOT NULL DEFAULT 0,
+  state VARCHAR(16) NOT NULL,
+  last_method VARCHAR(16) NOT NULL,
+  last_reason VARCHAR(32) NULL,
+  last_sent_at DATETIME(6) NOT NULL,
+  last_start_sent DATETIME(6) NULL,
+  organizer_email VARCHAR(254) NOT NULL,
+  created_at DATETIME(6) NOT NULL,
+  updated_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (es_meeting_calendar_invite_id),
+  UNIQUE KEY uq_es_meeting_calendar_invite (es_meeting_id, user_id),
+  KEY idx_es_meeting_calendar_invite_user (user_id),
+  CONSTRAINT fk_es_meeting_calendar_invite_meeting FOREIGN KEY (es_meeting_id)
+    REFERENCES es_meeting (es_meeting_id),
+  CONSTRAINT fk_es_meeting_calendar_invite_user FOREIGN KEY (user_id) REFERENCES auth_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import org.airahub.interophub.service.CalendarManagementRules;
 import org.airahub.interophub.service.CalendarManagementService;
+import org.airahub.interophub.service.MeetingInviteService;
 import org.airahub.interophub.service.MeetingTimeFormatter;
 import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Map;
@@ -400,6 +401,23 @@ public class EsAgendaServlet extends HttpServlet {
         // RSVP (any authenticated viewer responding for themselves, not an editor action)
         if ("updateRsvp".equals(action)) {
             handleUpdateRsvp(request, response, contextPath, meeting, user, editOverride);
+            return;
+        }
+
+        // Email me the calendar invites (any signed-in viewer, for themselves)
+        if ("inviteRequest".equals(action)) {
+            MeetingInviteService invites = new MeetingInviteService();
+            try {
+                if ("on".equals(request.getParameter("invites"))) {
+                    invites.requestInvites(meeting.getEsTopicMeetingId(), user);
+                } else {
+                    invites.withdraw(meeting.getEsTopicMeetingId(), user);
+                }
+            } catch (IllegalArgumentException ex) {
+                redirectBackWithError(response, contextPath, meetingId, editOverride, ex.getMessage());
+                return;
+            }
+            redirectBack(response, contextPath, meetingId, editOverride);
             return;
         }
 
@@ -2341,6 +2359,9 @@ public class EsAgendaServlet extends HttpServlet {
                                     + " invite is updated when the meeting changes" : "")
                             + ")</span></div>");
                 }
+                if (interopHubInvites && !isCancelled && user != null) {
+                    renderInviteRequest(out, contextPath, meeting, user, editOverride);
+                }
                 if (isEditor && !isCancelled) {
                     renderCalendarManagementField(out, contextPath, meeting, editOverride);
                 }
@@ -3794,6 +3815,40 @@ public class EsAgendaServlet extends HttpServlet {
         }
     }
 
+    /**
+     * Email me the calendar invites for this series (Small Group design, Section
+     * 7.5), for a signed-in viewer InteropHub would send them to.
+     */
+    private void renderInviteRequest(PrintWriter out, String contextPath, EsMeeting meeting, User user,
+            boolean editOverride) {
+        MeetingInviteService invites = new MeetingInviteService();
+        Long seriesId = meeting.getEsTopicMeetingId();
+        boolean requested = invites.request(seriesId, user).isPresent();
+        if (!requested && !invites.canRequest(seriesId, user)) {
+            return;
+        }
+        boolean smallGroup = !new org.airahub.interophub.dao.EsSmallGroupDao()
+                .findLiveBySeriesIds(java.util.List.of(seriesId)).isEmpty();
+        out.println("              <form class=\"aira-no-print\" id=\"calendar-invites\" method=\"post\" action=\""
+                + contextPath + "/es/agenda\">");
+        out.println("                <input type=\"hidden\" name=\"meetingId\" value=\"" + meeting.getEsMeetingId() + "\">");
+        out.println("                <input type=\"hidden\" name=\"action\" value=\"inviteRequest\">");
+        out.println("                <input type=\"hidden\" name=\"invites\" value=\"" + (requested ? "off" : "on") + "\">");
+        if (editOverride) {
+            out.println("                <input type=\"hidden\" name=\"edit\" value=\"true\">");
+        }
+        if (requested) {
+            out.println("                <span class=\"aira-meta\">InteropHub emails you the calendar invites for this"
+                    + " series" + (smallGroup ? ", for the meetings you said you can attend" : "") + ".</span>");
+            out.println("                <button class=\"aira-button aira-button--secondary aira-button--small\""
+                    + " type=\"submit\">Stop emailing me the invites</button>");
+        } else {
+            out.println("                <button class=\"aira-button aira-button--secondary aira-button--small\""
+                    + " type=\"submit\">Email me the calendar invites for this series</button>");
+        }
+        out.println("              </form>");
+    }
+
     /** Who sends this meeting's calendar invites (Small Group design, Section 7.1), for editors. */
     private void renderCalendarManagementField(PrintWriter out, String contextPath, EsMeeting meeting,
             boolean editOverride) {
@@ -3814,6 +3869,13 @@ public class EsAgendaServlet extends HttpServlet {
         }
         out.println("                  <span class=\"aira-field-help\">Who sends this meeting's calendar invites. With"
                 + " InteropHub, nobody also sends one from Outlook.</span>");
+        long sent = current == CalendarManagement.INTEROPHUB ? new MeetingInviteService().countSent(
+                meeting.getEsMeetingId()) : 0;
+        if (sent > 0) {
+            out.println("                  <div class=\"aira-alert aira-alert--warning\"><p>" + sent
+                    + (sent == 1 ? " person has" : " people have") + " this meeting on their calendar from"
+                    + " InteropHub. If you choose Outside InteropHub, their invites will be cancelled.</p></div>");
+        }
         for (CalendarManagement value : CalendarManagement.values()) {
             out.println("                  <label class=\"aira-radio\"><input type=\"radio\" name=\"calendarManagedBy\" value=\""
                     + value.name() + "\"" + (value == current ? " checked" : "") + "> " + escapeHtml(value.label())

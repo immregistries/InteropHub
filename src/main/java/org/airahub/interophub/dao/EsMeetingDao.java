@@ -417,4 +417,26 @@ public class EsMeetingDao extends GenericDao<EsMeeting, Long> {
             return count == null ? 0L : count;
         }
     }
+
+    /** Meetings InteropHub sends the invites for, starting on or after {@code from}. */
+    public List<EsMeeting> findInteropHubManagedFrom(LocalDateTime from) {
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery("from EsMeeting m where m.calendarManagedBy = :interophub"
+                    + " and m.scheduledStart >= :from order by m.scheduledStart asc", EsMeeting.class)
+                    .setParameter("interophub", org.airahub.interophub.model.CalendarManagement.INTEROPHUB)
+                    .setParameter("from", from)
+                    .getResultList();
+        }
+    }
+
+    public List<EsMeeting> findByIds(java.util.Collection<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery("from EsMeeting m where m.esMeetingId in (:ids)", EsMeeting.class)
+                    .setParameterList("ids", ids)
+                    .getResultList();
+        }
+    }
 }

@@ -116,6 +116,12 @@ public final class EmailReason {
     /** Small Group invitation campaign: the reminder to those who haven't answered (Section 8.1). */
     public static final String SMALL_GROUP_REMINDER = "SMALL_GROUP_REMINDER";
 
+    /** An InteropHub-managed meeting's calendar invite, METHOD:REQUEST (Small Group design, Section 7). */
+    public static final String MEETING_CALENDAR_INVITE = "MEETING_CALENDAR_INVITE";
+
+    /** Taking back an InteropHub calendar invite, METHOD:CANCEL (Small Group design, Section 7.4). */
+    public static final String MEETING_CALENDAR_CANCEL = "MEETING_CALENDAR_CANCEL";
+
     private EmailReason() {
     }
 }

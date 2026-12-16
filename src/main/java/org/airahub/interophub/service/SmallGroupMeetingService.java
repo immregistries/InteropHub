@@ -130,6 +130,10 @@ public class SmallGroupMeetingService {
             answer.setUpdatedAt(LocalDateTime.now());
         }
         availabilityDao.save(answer);
+        if (changed) {
+            // Invites follow the answers (Section 5.3): send or take back this meeting's invite.
+            MeetingInviteService.kick();
+        }
     }
 
     /** Keep me in the group (Section 5.3): the member stays, and the organizer sees them flagged. */
