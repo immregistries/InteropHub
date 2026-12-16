@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import jakarta.servlet.http.HttpServlet;
@@ -25,6 +26,7 @@ import org.airahub.interophub.model.EsTopicMeeting;
 import org.airahub.interophub.model.EsTopicSpace;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.ViewerTimeZones;
 import org.airahub.interophub.service.EsTopicViewHistoryService;
 import org.airahub.interophub.service.TopicSpaceAccessService;
 import org.immregistries.aira.web.AiraPage;
@@ -36,18 +38,8 @@ import org.immregistries.aira.web.AiraPage;
  */
 public class EsMeetingSeriesServlet extends HttpServlet {
 
-    private static final DateTimeFormatter DISPLAY_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy");
-    private static final DateTimeFormatter DISPLAY_TIME_FMT = DateTimeFormatter.ofPattern("h:mm a");
-
-    private static final Set<String> ALLOWED_TIMEZONES = Set.of(
-            "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
-            "America/Phoenix", "America/Anchorage", "Pacific/Honolulu",
-            "America/Sao_Paulo", "America/Santiago",
-            "Europe/London", "Europe/Paris",
-            "Africa/Johannesburg",
-            "Asia/Kolkata", "Asia/Tokyo",
-            "Australia/Sydney",
-            "Pacific/Auckland");
+    private static final DateTimeFormatter DISPLAY_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DISPLAY_TIME_FMT = DateTimeFormatter.ofPattern("h:mm a zzz", Locale.ENGLISH);
 
     private final AuthFlowService authFlowService;
     private final EsTopicMeetingDao topicMeetingDao;
@@ -100,12 +92,8 @@ public class EsMeetingSeriesServlet extends HttpServlet {
         String spaceName = topicSpace == null ? "InteropHub" : topicSpace.getSpaceName();
         meetings = topicSpaceAccessService.filterVisibleMeetings(viewer, meetings);
 
-        // Determine timezone for display: prefer user setting, fall back to ET
-        String viewerTzId = authenticatedUser
-                .map(User::getTimezoneId)
-                .filter(tz -> tz != null && ALLOWED_TIMEZONES.contains(tz))
-                .orElse("America/New_York");
-        ZoneId viewerZone = ZoneId.of(viewerTzId);
+        ViewerTimeZones.Choice timeZone = TimeZoneLine.resolve(request, viewer);
+        ZoneId viewerZone = timeZone.zone();
 
         String seriesName = series.getMeetingName() != null ? series.getMeetingName() : "Meeting Series";
         String topicName = topic.getTopicName() != null ? topic.getTopicName() : "Topic";
@@ -139,6 +127,7 @@ public class EsMeetingSeriesServlet extends HttpServlet {
                     + "/es/topic/" + topic.getEsTopicId() + "\">&larr; Back to " + escapeHtml(topicName) + "</a>");
             out.println("            </div>");
             out.println("          </div>");
+            TimeZoneLine.write(out, request, timeZone, viewer != null);
 
             if (meetings.isEmpty()) {
                 out.println("          <div class=\"aira-empty-state\">");
@@ -161,14 +150,14 @@ public class EsMeetingSeriesServlet extends HttpServlet {
                     Collections.reverse(upcomingAsc);
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Upcoming</h2>");
-                    renderTable(out, upcomingAsc, contextPath, viewerZone, viewerTzId);
+                    renderTable(out, upcomingAsc, contextPath, viewerZone);
                     out.println("          </section>");
                 }
 
                 if (!past.isEmpty()) {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Past Meetings</h2>");
-                    renderTable(out, past, contextPath, viewerZone, viewerTzId);
+                    renderTable(out, past, contextPath, viewerZone);
                     out.println("          </section>");
                 }
             }
@@ -204,7 +193,7 @@ public class EsMeetingSeriesServlet extends HttpServlet {
     }
 
     private void renderTable(PrintWriter out, List<EsMeeting> meetings, String contextPath,
-            ZoneId viewerZone, String viewerTzId) {
+            ZoneId viewerZone) {
         out.println("        <div class=\"aira-table-wrap\">");
         out.println("        <table class=\"aira-table\">");
         out.println("          <thead><tr>");
@@ -218,13 +207,13 @@ public class EsMeetingSeriesServlet extends HttpServlet {
             String dateStr = "";
             String timeStr = "";
             if (m.getScheduledStart() != null) {
-                ZoneId meetingZone = (m.getTimezoneId() != null && ALLOWED_TIMEZONES.contains(m.getTimezoneId()))
-                        ? ZoneId.of(m.getTimezoneId())
+                ZoneId meetingZone = ViewerTimeZones.isValid(m.getTimezoneId())
+                        ? ZoneId.of(m.getTimezoneId().trim())
                         : viewerZone;
                 ZonedDateTime display = ZonedDateTime.of(m.getScheduledStart(), meetingZone)
                         .withZoneSameInstant(viewerZone);
                 dateStr = DISPLAY_DATE_FMT.format(display);
-                timeStr = DISPLAY_TIME_FMT.format(display) + " " + viewerTzId.replace("America/", "").replace("_", " ");
+                timeStr = DISPLAY_TIME_FMT.format(display);
             }
             String statusLabel = statusLabel(m.getStatus());
             String statusVariant = statusBadgeVariant(m.getStatus());

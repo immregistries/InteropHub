@@ -35,6 +35,7 @@ import org.airahub.interophub.model.EsTopicMeetingMember;
 import org.airahub.interophub.model.EsTopicSpace;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.ViewerTimeZones;
 import org.airahub.interophub.service.EsMeetingViewHistoryService;
 import org.airahub.interophub.service.TopicSpaceAccessService;
 import org.immregistries.aira.web.AiraPage;
@@ -49,25 +50,11 @@ public class EsMeetingsServlet extends HttpServlet {
     private static final String VIEW_MY = "my";
     private static final String VIEW_PAST = "past";
     private static final String DEFAULT_SPACE_CODE = "emerging-standards";
-    private static final String DEFAULT_TIMEZONE = "America/New_York";
     private static final int LIST_LIMIT = 12;
     private static final int UPCOMING_SIDEBAR_LIMIT = 5;
     private static final int RECENTLY_VIEWED_LIMIT = 8;
     private static final int MAX_VISIBLE_CARDS_PER_DAY = 3;
 
-    private static final Set<String> ALLOWED_TIMEZONES = Set.of(
-            "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
-            "America/Phoenix", "America/Anchorage", "Pacific/Honolulu",
-            "America/Sao_Paulo", "America/Santiago",
-            "Europe/London", "Europe/Paris",
-            "Africa/Johannesburg",
-            "Asia/Kolkata", "Asia/Tokyo",
-            "Australia/Sydney",
-            "Pacific/Auckland");
-
-    private static final Map<String, String> TIMEZONE_LABELS = buildTimezoneLabels();
-
-    private static final String SESSION_ATTR_TIMEZONE = "interophub.meetings.timezoneId";
     private static final String SESSION_ATTR_WEEK_START = "interophub.meetings.weekStartDay";
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH);
@@ -102,7 +89,6 @@ public class EsMeetingsServlet extends HttpServlet {
         String view = trimToNull(request.getParameter("view"));
         String query = trimToNull(request.getParameter("q"));
         String monthParam = trimToNull(request.getParameter("month"));
-        String tzChange = trimToNull(request.getParameter("tz"));
         String weekStartChange = trimToNull(request.getParameter("weekStart"));
 
         Optional<User> authenticatedUser = authFlowService.findAuthenticatedUser(request);
@@ -133,22 +119,6 @@ public class EsMeetingsServlet extends HttpServlet {
 
         // Preference changes: apply, then redirect to a clean URL (PRG pattern) so
         // the change isn't re-applied on reload/back and doesn't linger in the URL.
-        if (tzChange != null) {
-            if (!ALLOWED_TIMEZONES.contains(tzChange)) {
-                redirectToCleanUrl(response, contextPath, selectedSpaceCode, view, query, monthParam, null);
-                return;
-            }
-            String flash = null;
-            if (viewer != null) {
-                viewer.setTimezoneId(tzChange);
-                userDao.saveOrUpdate(viewer);
-                flash = "tz";
-            } else {
-                session.setAttribute(SESSION_ATTR_TIMEZONE, tzChange);
-            }
-            redirectToCleanUrl(response, contextPath, selectedSpaceCode, view, query, monthParam, flash);
-            return;
-        }
         if (weekStartChange != null) {
             User.WeekStartDay parsed = "monday".equalsIgnoreCase(weekStartChange) ? User.WeekStartDay.MONDAY
                     : "sunday".equalsIgnoreCase(weekStartChange) ? User.WeekStartDay.SUNDAY : null;
@@ -169,9 +139,9 @@ public class EsMeetingsServlet extends HttpServlet {
         }
 
         String flashParam = trimToNull(request.getParameter("flash"));
-        String effectiveTzId = resolveEffectiveTimezone(viewer, session);
+        ViewerTimeZones.Choice timeZone = TimeZoneLine.resolve(request, viewer);
         DayOfWeek effectiveWeekStart = resolveEffectiveWeekStart(viewer, session);
-        ZoneId viewerZone = ZoneId.of(effectiveTzId);
+        ZoneId viewerZone = timeZone.zone();
 
         List<EsMeeting> spaceMeetings = topicSpaceAccessService
                 .filterVisibleMeetings(viewer, meetingDao.findByTopicSpaceId(selectedSpaceId));
@@ -204,8 +174,8 @@ public class EsMeetingsServlet extends HttpServlet {
                 continue;
             }
             EsTopicMeeting series = seriesById.get(meeting.getEsTopicMeetingId());
-            ZoneId meetingZone = (meeting.getTimezoneId() != null && ALLOWED_TIMEZONES.contains(meeting.getTimezoneId()))
-                    ? ZoneId.of(meeting.getTimezoneId())
+            ZoneId meetingZone = ViewerTimeZones.isValid(meeting.getTimezoneId())
+                    ? ZoneId.of(meeting.getTimezoneId().trim())
                     : viewerZone;
             ZonedDateTime display = ZonedDateTime.of(meeting.getScheduledStart(), meetingZone)
                     .withZoneSameInstant(viewerZone);
@@ -246,8 +216,9 @@ public class EsMeetingsServlet extends HttpServlet {
                 renderFlashConfirmation(out, flashParam);
             }
 
+            TimeZoneLine.write(out, request, timeZone, viewer != null);
             renderPreferenceControls(out, contextPath, selectedSpaceCode, view, query, monthParam,
-                    effectiveTzId, effectiveWeekStart);
+                    effectiveWeekStart);
 
             if (listMode) {
                 renderListMode(out, contextPath, selectedSpaceCode, occurrences, view, query, viewer != null);
@@ -626,21 +597,8 @@ public class EsMeetingsServlet extends HttpServlet {
     // =========================================================================
 
     private void renderPreferenceControls(PrintWriter out, String contextPath, String spaceCode, String view,
-            String query, String monthParam, String effectiveTzId, DayOfWeek effectiveWeekStart) {
+            String query, String monthParam, DayOfWeek effectiveWeekStart) {
         out.println("          <div class=\"aira-cluster\">");
-
-        out.println("            <form class=\"aira-inline-form\" method=\"get\" action=\"" + contextPath
-                + "/es/meetings\" aria-label=\"Time zone\">");
-        appendHiddenStateInputs(out, spaceCode, view, query, monthParam);
-        out.println("              <label class=\"aira-visually-hidden\" for=\"meetings-tz-select\">Time zone</label>");
-        out.println("              <select class=\"aira-select\" id=\"meetings-tz-select\" name=\"tz\" onchange=\"this.form.submit()\">");
-        for (String tzId : ALLOWED_TIMEZONES) {
-            out.println("                <option value=\"" + tzId + "\"" + (tzId.equals(effectiveTzId) ? " selected" : "")
-                    + ">" + escapeHtml(TIMEZONE_LABELS.getOrDefault(tzId, tzId)) + "</option>");
-        }
-        out.println("              </select>");
-        out.println("              <noscript><button class=\"aira-button aira-button--small aira-button--secondary\" type=\"submit\">Set time zone</button></noscript>");
-        out.println("            </form>");
 
         out.println("            <form class=\"aira-inline-form\" method=\"get\" action=\"" + contextPath
                 + "/es/meetings\" aria-label=\"Week starts on\">");
@@ -675,8 +633,7 @@ public class EsMeetingsServlet extends HttpServlet {
     }
 
     private void renderFlashConfirmation(PrintWriter out, String flash) {
-        String message = "tz".equals(flash) ? "Time zone saved to your profile."
-                : "week".equals(flash) ? "Week start saved to your profile." : null;
+        String message = "week".equals(flash) ? "Week start saved to your profile." : null;
         if (message == null) {
             return;
         }
@@ -695,21 +652,6 @@ public class EsMeetingsServlet extends HttpServlet {
     // =========================================================================
     // Preference resolution
     // =========================================================================
-
-    private String resolveEffectiveTimezone(User viewer, HttpSession session) {
-        if (viewer != null) {
-            String tz = viewer.getTimezoneId();
-            if (tz != null && ALLOWED_TIMEZONES.contains(tz)) {
-                return tz;
-            }
-            return DEFAULT_TIMEZONE;
-        }
-        Object sessionTz = session.getAttribute(SESSION_ATTR_TIMEZONE);
-        if (sessionTz instanceof String tz && ALLOWED_TIMEZONES.contains(tz)) {
-            return tz;
-        }
-        return DEFAULT_TIMEZONE;
-    }
 
     private DayOfWeek resolveEffectiveWeekStart(User viewer, HttpSession session) {
         if (viewer != null) {
@@ -793,27 +735,6 @@ public class EsMeetingsServlet extends HttpServlet {
             return contextPath + "/es/meetings";
         }
         return contextPath + "/es/meetings?" + String.join("&", params);
-    }
-
-    private static Map<String, String> buildTimezoneLabels() {
-        Map<String, String> labels = new LinkedHashMap<>();
-        labels.put("America/New_York", "Eastern Time (America/New_York)");
-        labels.put("America/Chicago", "Central Time (America/Chicago)");
-        labels.put("America/Denver", "Mountain Time (America/Denver)");
-        labels.put("America/Los_Angeles", "Pacific Time (America/Los_Angeles)");
-        labels.put("America/Phoenix", "Mountain Time, no DST (America/Phoenix)");
-        labels.put("America/Anchorage", "Alaska Time (America/Anchorage)");
-        labels.put("Pacific/Honolulu", "Hawaii Time (Pacific/Honolulu)");
-        labels.put("America/Sao_Paulo", "Brasilia Time (America/Sao_Paulo)");
-        labels.put("America/Santiago", "Chile Time (America/Santiago)");
-        labels.put("Europe/London", "UK Time (Europe/London)");
-        labels.put("Europe/Paris", "Central European Time (Europe/Paris)");
-        labels.put("Africa/Johannesburg", "South Africa Time (Africa/Johannesburg)");
-        labels.put("Asia/Kolkata", "India Time (Asia/Kolkata)");
-        labels.put("Asia/Tokyo", "Japan Time (Asia/Tokyo)");
-        labels.put("Australia/Sydney", "Sydney Time (Australia/Sydney)");
-        labels.put("Pacific/Auckland", "Auckland Time (Pacific/Auckland)");
-        return labels;
     }
 
     private boolean equalsIgnoreCaseTrimmed(String a, String b) {
