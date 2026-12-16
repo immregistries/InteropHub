@@ -628,6 +628,8 @@ public class EsAgendaServlet extends HttpServlet {
         }
         meeting.setScheduledStart(newStart);
         meetingDao.saveOrUpdate(meeting);
+        // Standing calendar invites follow the new time (Section 7.4).
+        MeetingInviteService.kick();
         redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
     }
 
@@ -671,6 +673,8 @@ public class EsAgendaServlet extends HttpServlet {
             meeting.setScheduledEnd(null);
         }
         meetingDao.saveOrUpdate(meeting);
+        // Standing calendar invites follow the new time (Section 7.4).
+        MeetingInviteService.kick();
         redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
     }
 
@@ -684,6 +688,8 @@ public class EsAgendaServlet extends HttpServlet {
         }
         meeting.setTimezoneId(tz);
         meetingDao.saveOrUpdate(meeting);
+        // Standing calendar invites follow the new time (Section 7.4).
+        MeetingInviteService.kick();
         redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
     }
 
@@ -734,6 +740,8 @@ public class EsAgendaServlet extends HttpServlet {
             meeting.setScheduledEnd(null);
         }
         meetingDao.saveOrUpdate(meeting);
+        // Standing calendar invites follow the new time (Section 7.4).
+        MeetingInviteService.kick();
         // 4. Viewer (My) timezone
         String viewerTzRaw = trimToNull(request.getParameter("viewerTimezone"));
         if (viewerTzRaw != null && ViewerTimeZones.isValid(viewerTzRaw)) {
@@ -1069,6 +1077,8 @@ public class EsAgendaServlet extends HttpServlet {
         }
         applyMeetingStatusTransition(meeting, targetStatus,
                 trimToNull(request.getParameter("cancellationReason")));
+        // A cancelled (or reopened) meeting's calendar invites follow (Section 7.4).
+        MeetingInviteService.kick();
         // After finalize or complete, edit override no longer makes sense
         boolean keepEdit = targetStatus == MeetingStatus.FINALIZED ? false : editOverride;
         // Auto-cancel pending communications when a meeting is cancelled

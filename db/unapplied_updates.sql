@@ -433,8 +433,8 @@ ALTER TABLE es_topic_meeting
 -- es_meeting_calendar_invite: what InteropHub has sent one person for one
 -- meeting. The UID is the meeting's (the same as the Add to my calendar
 -- download), and stays the same across cancel and resend; sequence goes up
--- with each send. last_start_sent is the start in the last REQUEST, to notice
--- a reschedule. organizer_email is the address it was sent from, which must
+-- with each send. last_start_sent, last_end_sent and last_timezone_sent are
+-- the times in the last REQUEST, to notice a reschedule (piece 10). organizer_email is the address it was sent from, which must
 -- stay the same for later updates to match.
 CREATE TABLE es_meeting_invite_request (
   es_meeting_invite_request_id BIGINT NOT NULL AUTO_INCREMENT,
@@ -464,6 +464,8 @@ CREATE TABLE es_meeting_calendar_invite (
   last_reason VARCHAR(32) NULL,
   last_sent_at DATETIME(6) NOT NULL,
   last_start_sent DATETIME(6) NULL,
+  last_end_sent DATETIME(6) NULL,
+  last_timezone_sent VARCHAR(64) NULL,
   organizer_email VARCHAR(254) NOT NULL,
   created_at DATETIME(6) NOT NULL,
   updated_at DATETIME(6) NOT NULL,

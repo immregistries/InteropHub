@@ -122,6 +122,9 @@ public final class EmailReason {
     /** Taking back an InteropHub calendar invite, METHOD:CANCEL (Small Group design, Section 7.4). */
     public static final String MEETING_CALENDAR_CANCEL = "MEETING_CALENDAR_CANCEL";
 
+    /** A standing InteropHub calendar invite updated because the meeting moved (Small Group design, Section 7.4). */
+    public static final String MEETING_CALENDAR_UPDATE = "MEETING_CALENDAR_UPDATE";
+
     private EmailReason() {
     }
 }

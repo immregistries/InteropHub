@@ -247,8 +247,8 @@ public class MeetingInviteService {
         }
         List<EsMeeting> meetings = new ArrayList<>();
         for (EsMeeting meeting : candidates.values()) {
-            if (meeting.getScheduledStart() != null && meeting.getStatus() != EsMeeting.MeetingStatus.CANCELLED
-                    && CalendarManagementRules.startInstant(meeting).isAfter(now)) {
+            // Cancelled meetings stay in, so standing invites to them are cancelled.
+            if (meeting.getScheduledStart() != null && CalendarManagementRules.startInstant(meeting).isAfter(now)) {
                 meetings.add(meeting);
             }
         }
@@ -351,16 +351,21 @@ public class MeetingInviteService {
             }
             EsMeetingAvailability answer = context.answersByMeeting.getOrDefault(meeting.getEsMeetingId(), Map.of())
                     .get(userId);
-            MeetingInviteRules.Reason reason = MeetingInviteRules.reason(new MeetingInviteRules.Facts(
+            MeetingInviteRules.Reason reason = MeetingInviteRules.reason(
+                    meeting.getStatus() == EsMeeting.MeetingStatus.CANCELLED, new MeetingInviteRules.Facts(
                     meeting.isCalendarManagedByInteropHub(), requesters.contains(userId), context.optedOut(email),
                     !covering.isEmpty(), groupMember, answer == null ? null : answer.isCanAttend(), registrant));
             EsMeetingCalendarInvite existing = invites.get(userId);
-            MeetingInviteRules.Action action = MeetingInviteRules.action(reason, existing);
+            MeetingInviteRules.Action action = MeetingInviteRules.action(reason, existing,
+                    meeting.getScheduledStart(), meeting.getScheduledEnd(), meeting.getTimezoneId());
             if (action == MeetingInviteRules.Action.NONE) {
                 continue;
             }
             try {
-                if (send(context.series.get(seriesId), meeting, user.get(), existing, action, reason)) {
+                String answerUrl = groupMember && !covering.isEmpty()
+                        ? SmallGroupCampaignService.PAGE_PATH + covering.get(0).getEsSmallGroupId() + "#step-2"
+                        : null;
+                if (send(context.series.get(seriesId), meeting, user.get(), existing, action, reason, answerUrl)) {
                     sent++;
                 }
             } catch (RuntimeException ex) {
@@ -374,9 +379,13 @@ public class MeetingInviteService {
 
     /** Sends one REQUEST or CANCEL and records it. Returns whether it went. */
     private boolean send(EsTopicMeeting series, EsMeeting meeting, User user, EsMeetingCalendarInvite existing,
-            MeetingInviteRules.Action action, MeetingInviteRules.Reason reason) {
+            MeetingInviteRules.Action action, MeetingInviteRules.Reason reason, String answerPath) {
         EsMeetingCalendarInvite invite = existing != null ? existing : new EsMeetingCalendarInvite();
-        boolean request = action == MeetingInviteRules.Action.REQUEST;
+        boolean update = action == MeetingInviteRules.Action.UPDATE;
+        boolean request = update || action == MeetingInviteRules.Action.REQUEST;
+        // What the invite said before the move, for the update email.
+        Moved moved = update ? new Moved(existing.getLastStartSent(), existing.getLastEndSent(),
+                existing.getLastTimezoneSent()) : null;
         int sequence = MeetingInviteRules.nextSequence(existing);
         String baseUrl = new PublicUrlService().resolveExternalBaseUrl();
         EmailService emailService = new EmailService();
@@ -387,8 +396,9 @@ public class MeetingInviteService {
                         user.getEmail(), "Invitation").paragraph("Invitation").fromName(SENDER_NAME).build())
                         .address();
         String seriesName = series == null ? null : series.getMeetingName();
+        String answerUrl = answerPath == null ? null : baseUrl + answerPath;
         EmailMessage message = message(meeting, seriesName, user, request, reason, sequence, organizer, baseUrl,
-                Instant.now());
+                Instant.now(), moved, answerUrl);
         try {
             EmailService.SendResult result = emailService.send(message);
             invite.setEsMeetingId(meeting.getEsMeetingId());
@@ -403,6 +413,8 @@ public class MeetingInviteService {
             invite.setLastSentAt(LocalDateTime.now());
             if (request) {
                 invite.setLastStartSent(meeting.getScheduledStart());
+                invite.setLastEndSent(meeting.getScheduledEnd());
+                invite.setLastTimezoneSent(meeting.getTimezoneId());
             }
             invite.setOrganizerEmail(organizer);
             inviteDao.save(invite);
@@ -451,6 +463,22 @@ public class MeetingInviteService {
     /** The invite or the cancellation, with its calendar part (Sections 7.3 and 7.6). */
     static EmailMessage message(EsMeeting meeting, String seriesName, User user, boolean request,
             MeetingInviteRules.Reason reason, int sequence, String organizerEmail, String baseUrl, Instant now) {
+        return message(meeting, seriesName, user, request, reason, sequence, organizerEmail, baseUrl, now, null,
+                null);
+    }
+
+    /** The times a standing invite was last sent with, before the meeting moved. */
+    record Moved(LocalDateTime start, LocalDateTime end, String timezoneId) {
+    }
+
+    /**
+     * As above; {@code moved} (not null) makes it the update for a meeting that
+     * moved (Section 7.4), and {@code answerUrl} (a Small Group meeting) asks the
+     * person to say again whether they can attend.
+     */
+    static EmailMessage message(EsMeeting meeting, String seriesName, User user, boolean request,
+            MeetingInviteRules.Reason reason, int sequence, String organizerEmail, String baseUrl, Instant now,
+            Moved moved, String answerUrl) {
         String pageUrl = MeetingCalendarFile.meetingPageUrl(baseUrl, meeting.getEsMeetingId());
         ZoneId zone = ReviewTimes.zone(user);
         String when = MeetingTimeFormatter.forViewer(meeting.getScheduledStart(), meeting.getScheduledEnd(),
@@ -468,7 +496,34 @@ public class MeetingInviteService {
                 meeting.getScheduledStart(), meeting.getScheduledEnd(), meeting.getTimezoneId(), pageUrl, pageUrl,
                 description, !request, SENDER_NAME, organizerEmail, user.getEmail()));
         EmailMessage.Builder builder;
-        if (request) {
+        if (request && moved != null) {
+            boolean startMoved = !java.util.Objects.equals(moved.start(), meeting.getScheduledStart())
+                    || (moved.timezoneId() != null && !moved.timezoneId().equals(meeting.getTimezoneId()));
+            String was = MeetingTimeFormatter.forViewer(moved.start(), moved.end(),
+                    moved.timezoneId() == null ? meeting.getTimezoneId() : moved.timezoneId(), zone);
+            builder = EmailMessage.builder(EmailReason.MEETING_CALENDAR_UPDATE, user.getEmail(),
+                    "Updated invitation: " + name + ", " + day)
+                    .preheader("This meeting has moved to " + when + ".")
+                    .heading(name)
+                    .paragraph(startMoved
+                            ? "This meeting has moved. Your calendar should update the event."
+                            : "This meeting's time has changed. Your calendar should update the event.")
+                    .detail("Now", when)
+                    .detail("Was", was)
+                    .detail("Where", "Online. The meeting page has the agenda and the join link.");
+            // Step 2 asks again only when the start moves (piece 8-3).
+            if (answerUrl != null && startMoved) {
+                builder.paragraph("Please tell us again whether you can attend at the new time.")
+                        .primaryAction("Can you attend?", answerUrl)
+                        .secondaryAction("Open the meeting page", pageUrl);
+            } else {
+                builder.primaryAction("Open the meeting page", pageUrl);
+            }
+            builder.closingParagraph("To stop getting the invites for " + series
+                    + ", use the link on the meeting page.")
+                    .footerReason("You got this because InteropHub had sent you a calendar invite for this"
+                            + " meeting.");
+        } else if (request) {
             builder = EmailMessage.builder(EmailReason.MEETING_CALENDAR_INVITE, user.getEmail(),
                     "Invitation: " + name + ", " + day)
                     .preheader("Your calendar invite for " + when + ".")
@@ -484,7 +539,8 @@ public class MeetingInviteService {
                             + " for " + series + ".");
         } else {
             builder = EmailMessage.builder(EmailReason.MEETING_CALENDAR_CANCEL, user.getEmail(),
-                    "Removed from your calendar: " + name + ", " + day)
+                    (reason == MeetingInviteRules.Reason.MEETING_CANCELLED ? "Cancelled: " : "Removed from your calendar: ")
+                            + name + ", " + day)
                     .preheader("InteropHub has taken this meeting off your calendar.")
                     .heading(name)
                     .paragraph(cancelReason(reason, series))
@@ -514,6 +570,7 @@ public class MeetingInviteService {
                     + " calendar.";
             case MANAGED_OUTSIDE -> "The invites for this meeting now come from outside InteropHub, so we've"
                     + " taken InteropHub's copy off your calendar. The organizer will send a new invite.";
+            case MEETING_CANCELLED -> "This meeting has been cancelled, so we've taken it off your calendar.";
             default -> "You're no longer on the invitation list for this meeting, so we've taken it off your"
                     + " calendar.";
         };

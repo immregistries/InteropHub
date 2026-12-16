@@ -18,6 +18,9 @@ public final class EmailPreviewCatalog {
     /** A preview-only entry for checking the calendar invite MIME shape in mail clients. */
     public static final String SAMPLE_CALENDAR_INVITE = "SAMPLE_CALENDAR_INVITE";
 
+    /** The calendar cancellation sent when a meeting is cancelled (piece 10), beside the can't-attend one. */
+    public static final String SAMPLE_MEETING_CANCELLED = "SAMPLE_MEETING_CANCELLED";
+
     /** One entry: the reason, where its content comes from, and the sample message. */
     public record Sample(String reason, EmailCategory category, String source, EmailMessage message) {
     }
@@ -37,11 +40,13 @@ public final class EmailPreviewCatalog {
     public static List<String> reasons() {
         List<String> reasons = new ArrayList<>(EmailCategory.knownReasons());
         reasons.add(SAMPLE_CALENDAR_INVITE);
+        reasons.add(SAMPLE_MEETING_CANCELLED);
         return reasons;
     }
 
     public static EmailCategory categoryOf(String reason) {
-        return SAMPLE_CALENDAR_INVITE.equals(reason) ? EmailCategory.CALENDAR : EmailCategory.forReason(reason);
+        return SAMPLE_CALENDAR_INVITE.equals(reason) || SAMPLE_MEETING_CANCELLED.equals(reason)
+                ? EmailCategory.CALENDAR : EmailCategory.forReason(reason);
     }
 
     /**
@@ -93,6 +98,24 @@ public final class EmailPreviewCatalog {
                         invite ? 0 : 1, "informatics-noreply@immregistries.org", b, java.time.Instant.now());
                 source = "The calendar invite (text/calendar part plus invite.ics) from MeetingInviteService;"
                         + " sent to yourself, its ORGANIZER is the sample address, so replies go nowhere useful.";
+            }
+            case EmailReason.MEETING_CALENDAR_UPDATE -> {
+                // The sample meeting moved a week later and an hour earlier.
+                message = MeetingInviteService.message(sampleMeeting(), "Indiana School Roster", sampleUser(to),
+                        true, MeetingInviteRules.Reason.INVITED, 1, "informatics-noreply@immregistries.org", b,
+                        java.time.Instant.now(), new MeetingInviteService.Moved(
+                                java.time.LocalDateTime.of(2027, 1, 5, 14, 0),
+                                java.time.LocalDateTime.of(2027, 1, 5, 15, 0), "America/New_York"),
+                        b + "/es/work-group/7#step-2");
+                source = "The update for a meeting that moved (METHOD:REQUEST, the same UID, the next SEQUENCE)"
+                        + " from MeetingInviteService, as a Small Group member gets it.";
+            }
+            case SAMPLE_MEETING_CANCELLED -> {
+                message = MeetingInviteService.message(sampleMeeting(), "Indiana School Roster", sampleUser(to),
+                        false, MeetingInviteRules.Reason.MEETING_CANCELLED, 2, "informatics-noreply@immregistries.org",
+                        b, java.time.Instant.now());
+                source = "The calendar cancellation (METHOD:CANCEL) sent when a meeting is cancelled, from"
+                        + " MeetingInviteService (reason MEETING_CALENDAR_CANCEL).";
             }
             case EmailReason.PREFERENCES_LINK -> {
                 message = EmailOptOutService.preferencesLinkMessage(to, manageUrl);

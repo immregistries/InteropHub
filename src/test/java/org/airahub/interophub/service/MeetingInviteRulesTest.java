@@ -139,6 +139,99 @@ class MeetingInviteRulesTest {
         assertEquals(null, MeetingInviteRules.status(null));
     }
 
+    private static EsMeetingCalendarInvite sentFor(EsMeeting m) {
+        EsMeetingCalendarInvite sent = invite(EsMeetingCalendarInvite.State.SENT, 0);
+        sent.setLastStartSent(m.getScheduledStart());
+        sent.setLastEndSent(m.getScheduledEnd());
+        sent.setLastTimezoneSent(m.getTimezoneId());
+        return sent;
+    }
+
+    @Test
+    void aMovedMeetingUpdatesStandingInvites() {
+        EsMeeting m = meeting();
+        EsMeetingCalendarInvite sent = sentFor(m);
+        assertEquals(Action.NONE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd(), m.getTimezoneId()));
+        assertEquals(Action.UPDATE, MeetingInviteRules.action(Reason.INVITED, sent,
+                m.getScheduledStart().plusDays(7), m.getScheduledEnd().plusDays(7), m.getTimezoneId()));
+        // The end alone, or the time zone alone, is a move too.
+        assertEquals(Action.UPDATE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd().plusMinutes(30), m.getTimezoneId()));
+        assertEquals(Action.UPDATE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd(), "America/Chicago"));
+        // Not standing: nothing to update; a cancelled one is sent fresh.
+        assertEquals(Action.NONE, MeetingInviteRules.action(Reason.CANT_ATTEND, null,
+                m.getScheduledStart().plusDays(7), m.getScheduledEnd(), m.getTimezoneId()));
+        EsMeetingCalendarInvite cancelled = sentFor(m);
+        cancelled.setState(EsMeetingCalendarInvite.State.CANCELLED);
+        assertEquals(Action.REQUEST, MeetingInviteRules.action(Reason.INVITED, cancelled,
+                m.getScheduledStart().plusDays(7), m.getScheduledEnd(), m.getTimezoneId()));
+        // Moved and no longer invited: the cancellation wins.
+        assertEquals(Action.CANCEL, MeetingInviteRules.action(Reason.NOT_INVITED, sent,
+                m.getScheduledStart().plusDays(7), m.getScheduledEnd(), m.getTimezoneId()));
+    }
+
+    @Test
+    void aCancelledMeetingTakesBackEveryInvite() {
+        Facts invited = group(true, true, true);
+        assertEquals(Reason.MEETING_CANCELLED, MeetingInviteRules.reason(true, invited));
+        assertEquals(Reason.INVITED, MeetingInviteRules.reason(false, invited));
+        assertEquals(Action.CANCEL, MeetingInviteRules.action(Reason.MEETING_CANCELLED, sentFor(meeting()),
+                null, null, null));
+        assertEquals(Action.NONE, MeetingInviteRules.action(Reason.MEETING_CANCELLED, null, null, null, null));
+        EsMeetingCalendarInvite cancelled = invite(EsMeetingCalendarInvite.State.CANCELLED, 1);
+        cancelled.setLastSentAt(LocalDateTime.parse("2027-01-06T09:00"));
+        cancelled.setLastReason("MEETING_CANCELLED");
+        assertEquals("Invite cancelled 6 January (meeting cancelled)", MeetingInviteRules.status(cancelled));
+    }
+
+    @Test
+    void theUpdateSaysWhatMoved() {
+        EmailMessage message = MeetingInviteService.message(meeting(), "Indiana", user(), true, Reason.INVITED, 1,
+                "informatics-noreply@immregistries.org", "https://example.org/hub",
+                Instant.parse("2027-01-04T12:00:00Z"),
+                new MeetingInviteService.Moved(LocalDateTime.parse("2027-01-05T13:00"),
+                        LocalDateTime.parse("2027-01-05T14:00"), "America/New_York"),
+                "https://example.org/hub/es/work-group/7#step-2");
+        assertEquals(EmailReason.MEETING_CALENDAR_UPDATE, message.reason());
+        assertEquals(EmailCategory.CALENDAR, message.category());
+        assertEquals("REQUEST", message.calendarInvite().method());
+        String ics = message.calendarInvite().ics().replace("\r\n ", "");
+        assertTrue(ics.contains("SEQUENCE:1"));
+        assertTrue(ics.contains("UID:interophub-meeting-125@immregistries.org"));
+        assertTrue(ics.contains("DTSTART;TZID=America/New_York:20270112T130000"));
+        assertTrue(message.subject().startsWith("Updated invitation:"), message.subject());
+        assertEquals("Now", message.details().get(0).label());
+        assertTrue(message.details().get(0).value().contains("12 January"), message.details().get(0).value());
+        assertEquals("Was", message.details().get(1).label());
+        assertTrue(message.details().get(1).value().contains("5 January"), message.details().get(1).value());
+        assertEquals("https://example.org/hub/es/work-group/7#step-2", message.primaryAction().url());
+    }
+
+    @Test
+    void anEndTimeChangeDoesntAskAgain() {
+        EmailMessage message = MeetingInviteService.message(meeting(), "Indiana", user(), true, Reason.INVITED, 1,
+                "informatics-noreply@immregistries.org", "https://example.org/hub",
+                Instant.parse("2027-01-04T12:00:00Z"),
+                new MeetingInviteService.Moved(LocalDateTime.parse("2027-01-12T13:00"),
+                        LocalDateTime.parse("2027-01-12T13:30"), "America/New_York"),
+                "https://example.org/hub/es/work-group/7#step-2");
+        assertTrue(message.paragraphs().get(0).startsWith("This meeting's time has changed"));
+        assertEquals("https://example.org/hub/es/agenda?meetingId=125", message.primaryAction().url());
+    }
+
+    @Test
+    void theMeetingCancelledEmail() {
+        EmailMessage message = MeetingInviteService.message(meeting(), "Indiana", user(), false,
+                Reason.MEETING_CANCELLED, 2, "informatics-noreply@immregistries.org", "https://example.org/hub",
+                Instant.parse("2027-01-06T12:00:00Z"));
+        assertEquals(EmailReason.MEETING_CALENDAR_CANCEL, message.reason());
+        assertTrue(message.subject().startsWith("Cancelled:"), message.subject());
+        assertTrue(message.calendarInvite().ics().contains("METHOD:CANCEL"));
+        assertTrue(message.paragraphs().get(0).startsWith("This meeting has been cancelled"));
+    }
+
     @Test
     void groupLabels() {
         assertEquals(null, MeetingInviteRules.groupLabel(false, true, 3));

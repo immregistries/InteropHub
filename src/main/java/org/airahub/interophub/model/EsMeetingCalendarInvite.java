@@ -71,6 +71,12 @@ public class EsMeetingCalendarInvite {
     @Column(name = "last_start_sent")
     private LocalDateTime lastStartSent;
 
+    @Column(name = "last_end_sent")
+    private LocalDateTime lastEndSent;
+
+    @Column(name = "last_timezone_sent", length = 64)
+    private String lastTimezoneSent;
+
     @Column(name = "organizer_email", nullable = false, length = 254)
     private String organizerEmail;
 
@@ -180,6 +186,22 @@ public class EsMeetingCalendarInvite {
 
     public void setLastStartSent(LocalDateTime lastStartSent) {
         this.lastStartSent = lastStartSent;
+    }
+
+    public LocalDateTime getLastEndSent() {
+        return lastEndSent;
+    }
+
+    public void setLastEndSent(LocalDateTime lastEndSent) {
+        this.lastEndSent = lastEndSent;
+    }
+
+    public String getLastTimezoneSent() {
+        return lastTimezoneSent;
+    }
+
+    public void setLastTimezoneSent(String lastTimezoneSent) {
+        this.lastTimezoneSent = lastTimezoneSent;
     }
 
     public String getOrganizerEmail() {

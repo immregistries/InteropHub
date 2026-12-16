@@ -1,5 +1,7 @@
 package org.airahub.interophub.service;
 
+import java.time.LocalDateTime;
+import java.util.Objects;
 import org.airahub.interophub.model.EsMeetingCalendarInvite;
 
 /**
@@ -27,13 +29,17 @@ public final class MeetingInviteRules {
         /** They opted out of all InteropHub email. */
         OPTED_OUT,
         /** The meeting's invites now come from outside InteropHub. */
-        MANAGED_OUTSIDE
+        MANAGED_OUTSIDE,
+        /** The meeting was cancelled (piece 10). */
+        MEETING_CANCELLED
     }
 
     /** What to send. */
     public enum Action {
         NONE,
         REQUEST,
+        /** A REQUEST with the next SEQUENCE because the meeting moved (Section 7.4). */
+        UPDATE,
         CANCEL
     }
 
@@ -46,6 +52,14 @@ public final class MeetingInviteRules {
      */
     public record Facts(boolean interopHubManaged, boolean requested, boolean optedOut, boolean smallGroupMeeting,
             boolean groupMember, Boolean canAttend, boolean approvedRegistrant) {
+    }
+
+    /**
+     * As {@link #reason(Facts)}, for a meeting that may have been cancelled: a
+     * cancelled meeting takes back every standing invite.
+     */
+    public static Reason reason(boolean meetingCancelled, Facts facts) {
+        return meetingCancelled ? Reason.MEETING_CANCELLED : reason(facts);
     }
 
     public static Reason reason(Facts facts) {
@@ -72,9 +86,9 @@ public final class MeetingInviteRules {
 
     /**
      * What to send, given what was last sent ({@code existing}, null when
-     * nothing was). A standing invite isn't sent again here; reschedules are
-     * piece 10. A refused address ({@code FAILED}) waits until the person asks
-     * again.
+     * nothing was). A standing invite isn't sent again here; the overload
+     * below sends an update when the meeting has moved. A refused address
+     * ({@code FAILED}) waits until the person asks again.
      */
     public static Action action(Reason reason, EsMeetingCalendarInvite existing) {
         EsMeetingCalendarInvite.State state = existing == null ? null : existing.getState();
@@ -82,6 +96,32 @@ public final class MeetingInviteRules {
             return state == null || state == EsMeetingCalendarInvite.State.CANCELLED ? Action.REQUEST : Action.NONE;
         }
         return state == EsMeetingCalendarInvite.State.SENT ? Action.CANCEL : Action.NONE;
+    }
+
+    /**
+     * As {@link #action(Reason, EsMeetingCalendarInvite)}, and a standing
+     * invite whose meeting has moved since it was sent (start, end or time
+     * zone) gets an UPDATE (Section 7.4).
+     */
+    public static Action action(Reason reason, EsMeetingCalendarInvite existing, LocalDateTime start,
+            LocalDateTime end, String timezoneId) {
+        Action action = action(reason, existing);
+        if (action == Action.NONE && reason == Reason.INVITED && existing != null
+                && existing.getState() == EsMeetingCalendarInvite.State.SENT
+                && moved(existing, start, end, timezoneId)) {
+            return Action.UPDATE;
+        }
+        return action;
+    }
+
+    /** Whether the meeting's times differ from those in the last REQUEST. */
+    public static boolean moved(EsMeetingCalendarInvite invite, LocalDateTime start, LocalDateTime end,
+            String timezoneId) {
+        if (invite == null || invite.getLastStartSent() == null) {
+            return false;
+        }
+        return !Objects.equals(invite.getLastStartSent(), start) || !Objects.equals(invite.getLastEndSent(), end)
+                || !Objects.equals(invite.getLastTimezoneSent(), timezoneId);
     }
 
     /** SEQUENCE for the next send: 0 for the first, then one more each time. */
@@ -123,6 +163,7 @@ public final class MeetingInviteRules {
             case "OPTED_OUT" -> " (opted out of email)";
             case "MANAGED_OUTSIDE" -> " (invites now sent outside InteropHub)";
             case "NOT_INVITED" -> " (no longer invited)";
+            case "MEETING_CANCELLED" -> " (meeting cancelled)";
             default -> "";
         };
     }
