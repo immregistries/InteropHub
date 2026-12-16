@@ -2304,6 +2304,12 @@ public class EsAgendaServlet extends HttpServlet {
                     out.println("              <div id=\"meeting-time-display\">"
                             + escapeHtml(timeDisplay.isEmpty() ? "Not set" : timeDisplay) + "</div>");
                 }
+                if (!timeDisplay.isEmpty() && !isCancelled && EsMeetingCalendarServlet.offered(meeting)) {
+                    out.println("              <div class=\"aira-no-print\"><a class=\"aira-inline-link\" href=\""
+                            + escapeHtml(EsMeetingCalendarServlet.href(contextPath, meeting.getEsMeetingId()))
+                            + "\" download>Add to my calendar</a>"
+                            + " <span class=\"aira-meta\">(.ics file; it won't change if the meeting does)</span></div>");
+                }
                 if (canEdit) {
                     String startInput = meeting.getScheduledStart() != null
                             ? INPUT_TIME_FMT.format(meeting.getScheduledStart().toLocalTime())

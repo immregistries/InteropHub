@@ -200,7 +200,7 @@ public class EsMeetingSeriesServlet extends HttpServlet {
         out.println("            <th>Date &amp; Time</th>");
         out.println("            <th>Meeting Name</th>");
         out.println("            <th>Status</th>");
-        out.println("            <th class=\"aira-table__cell--actions\">Agenda</th>");
+        out.println("            <th class=\"aira-table__cell--actions\">Actions</th>");
         out.println("          </tr></thead>");
         out.println("          <tbody>");
         for (EsMeeting m : meetings) {
@@ -232,6 +232,11 @@ public class EsMeetingSeriesServlet extends HttpServlet {
             out.println("            <td class=\"aira-table__cell--actions\">");
             out.println("              <a href=\"" + contextPath + "/es/agenda?meetingId=" + m.getEsMeetingId()
                     + "\" class=\"aira-button aira-button--tertiary aira-button--small\">View Agenda</a>");
+            if (EsMeetingCalendarServlet.offeredInList(m)) {
+                out.println("              <a href=\"" + EsMeetingCalendarServlet.href(contextPath, m.getEsMeetingId())
+                        + "\" class=\"aira-button aira-button--tertiary aira-button--small\" download"
+                        + " title=\"Download an .ics file for your calendar\">Add to my calendar</a>");
+            }
             out.println("            </td>");
             out.println("          </tr>");
         }

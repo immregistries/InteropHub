@@ -49,7 +49,7 @@ public class AuthFlowService {
     private static final String ATTR_EXTERNAL_CODE_CHALLENGE = EXTERNAL_AUTH_ATTRIBUTE_PREFIX + "codeChallenge";
     private static final String ATTR_EXTERNAL_CODE_CHALLENGE_METHOD = EXTERNAL_AUTH_ATTRIBUTE_PREFIX + "codeChallengeMethod";
     private static final String ATTR_EXTERNAL_RESPONSE_MODE = EXTERNAL_AUTH_ATTRIBUTE_PREFIX + "responseMode";
-    private static final String ATTR_INTERNAL_REQUESTED_URL = "interophub.internalAuth.requestedUrl";
+    public static final String ATTR_INTERNAL_REQUESTED_URL = "interophub.internalAuth.requestedUrl";
 
     /** How long a sign-in link works; the sign-in email says so (EmailTemplates). */
     static final int MAGIC_LINK_DAYS = 7;

@@ -1236,6 +1236,16 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>EsMeetingCalendarServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.EsMeetingCalendarServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>EsMeetingCalendarServlet</servlet-name>
+    <url-pattern>/es/meeting-calendar</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>EsMeetingsServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.EsMeetingsServlet</servlet-class>
   </servlet>

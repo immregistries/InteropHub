@@ -437,25 +437,39 @@ public class EsMeetingsServlet extends HttpServlet {
 
         if (!upcoming.isEmpty()) {
             out.println("            <h3 class=\"aira-subsection-title\">Upcoming</h3>");
-            renderOccurrenceList(out, contextPath, upcoming);
+            renderOccurrenceList(out, contextPath, upcoming, true);
         }
         if (!past.isEmpty()) {
             out.println("            <h3 class=\"aira-subsection-title\">Past</h3>");
-            renderOccurrenceList(out, contextPath, past);
+            renderOccurrenceList(out, contextPath, past, false);
         }
         out.println("          </section>");
     }
 
-    private void renderOccurrenceList(PrintWriter out, String contextPath, List<Occurrence> occurrenceList) {
+    private void renderOccurrenceList(PrintWriter out, String contextPath, List<Occurrence> occurrenceList,
+            boolean upcoming) {
         out.println("            <div class=\"aira-choice-list\">");
         for (Occurrence occurrence : occurrenceList) {
             EsMeeting meeting = occurrence.meeting();
             boolean cancelled = meeting.getStatus() == EsMeeting.MeetingStatus.CANCELLED;
-            out.println("              <a class=\"aira-choice-row aira-interactive-card\" href=\"" + contextPath
-                    + "/es/agenda?meetingId=" + meeting.getEsMeetingId() + "\">");
+            String pageHref = contextPath + "/es/agenda?meetingId=" + meeting.getEsMeetingId();
+            // An upcoming meeting also offers Add to my calendar, so its card can't be
+            // one link: the title links to the meeting instead.
+            boolean withCalendar = upcoming && EsMeetingCalendarServlet.offeredInList(meeting);
+            if (withCalendar) {
+                out.println("              <div class=\"aira-choice-row\">");
+            } else {
+                out.println("              <a class=\"aira-choice-row aira-interactive-card\" href=\"" + pageHref
+                        + "\">");
+            }
             out.println("                <div>");
-            out.println("                  <p class=\"aira-choice-row__title\">"
-                    + escapeHtml(orEmpty(meeting.getMeetingName())) + "</p>");
+            if (withCalendar) {
+                out.println("                  <p class=\"aira-choice-row__title\"><a href=\"" + pageHref + "\">"
+                        + escapeHtml(orEmpty(meeting.getMeetingName())) + "</a></p>");
+            } else {
+                out.println("                  <p class=\"aira-choice-row__title\">"
+                        + escapeHtml(orEmpty(meeting.getMeetingName())) + "</p>");
+            }
             out.println("                  <p class=\"aira-choice-row__description\">"
                     + DATE_FMT.format(occurrence.display()) + " at " + TIME_FMT.format(occurrence.display())
                     + "</p>");
@@ -467,8 +481,13 @@ public class EsMeetingsServlet extends HttpServlet {
                 out.println("                    <span class=\"aira-badge aira-badge--danger\">Cancelled</span>");
             }
             out.println("                  </div>");
+            if (withCalendar) {
+                out.println("                  <div class=\"aira-choice-row__actions\"><a class=\"aira-inline-link\" href=\""
+                        + EsMeetingCalendarServlet.href(contextPath, meeting.getEsMeetingId())
+                        + "\" download>Add to my calendar</a></div>");
+            }
             out.println("                </div>");
-            out.println("              </a>");
+            out.println(withCalendar ? "              </div>" : "              </a>");
         }
         out.println("            </div>");
     }
