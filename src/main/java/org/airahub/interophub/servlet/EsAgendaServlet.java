@@ -2289,6 +2289,8 @@ public class EsAgendaServlet extends HttpServlet {
 
             // Time + Timezone (combined click-to-edit)
             String timeDisplay = startTimeDisplay.isEmpty() ? ""
+                    : canEdit ? MeetingTimeFormatter.organizerTimes(meeting.getScheduledStart(),
+                            meeting.getScheduledEnd(), meetingTzDisplay, viewerZone)
                     : (endTimeDisplay.isEmpty() ? startTimeDisplay + " " + tzAbbr
                             : startTimeDisplay + " – " + endTimeDisplay + " " + tzAbbr);
             {

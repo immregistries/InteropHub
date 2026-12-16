@@ -15,6 +15,9 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import org.airahub.interophub.service.AuthFlowService;
+import org.airahub.interophub.service.MeetingTimeFormatter;
+import org.airahub.interophub.service.ViewerTimeZones;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -567,11 +570,14 @@ public class AdminEsMeetingServlet extends HttpServlet {
                     .ifPresent(c -> nextScheduledByMeetingId.put(agenda.getEsMeetingId(), c));
         }
 
+        User viewer = new AuthFlowService().findAuthenticatedUser(request).orElse(null);
+        ViewerTimeZones.Choice timeZone = TimeZoneLine.resolve(request, viewer);
         AdminShellRenderer.render(request, response, "Meeting - InteropHub", AdminSection.TOPIC_SPACES, ACTIVE_HREF,
                 out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">"
                             + escapeHtml(orEmpty(meeting.getMeetingName())) + "</h2>");
+                    TimeZoneLine.write(out, request, timeZone, viewer != null);
 
                     if (message != null && !message.isBlank()) {
                         out.println("            <div class=\"aira-alert aira-alert--info\"><p>"
@@ -585,7 +591,7 @@ public class AdminEsMeetingServlet extends HttpServlet {
                                 + "\">qr code</a>)</p>");
                     }
 
-                    renderAgendasSection(out, contextPath, meetingId, agendas, nextScheduledByMeetingId);
+                    renderAgendasSection(out, contextPath, meetingId, agendas, nextScheduledByMeetingId, timeZone.zone());
 
                     if (!requested.isEmpty()) {
                         out.println("            <h3 class=\"aira-subsection-title\">Requested (" + requested.size()
@@ -643,7 +649,7 @@ public class AdminEsMeetingServlet extends HttpServlet {
     }
 
     private void renderAgendasSection(PrintWriter out, String contextPath, Long meetingId,
-            List<EsMeeting> agendas, Map<Long, EsMeetingCommunication> nextScheduledByMeetingId) {
+            List<EsMeeting> agendas, Map<Long, EsMeetingCommunication> nextScheduledByMeetingId, ZoneId viewerZone) {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(14);
         List<EsMeeting> visibleAgendas = agendas.stream()
                 .filter(a -> a.getScheduledStart() == null || !a.getScheduledStart().isBefore(cutoff))
@@ -655,7 +661,7 @@ public class AdminEsMeetingServlet extends HttpServlet {
         out.println("              <thead>");
         out.println("                <tr>");
         out.println("                  <th>Meeting Name</th>");
-        out.println("                  <th>Date</th>");
+        out.println("                  <th>Date and time</th>");
         out.println("                  <th>Communication</th>");
         out.println("                  <th>Status</th>");
         out.println("                  <th>Actions</th>");
@@ -663,9 +669,8 @@ public class AdminEsMeetingServlet extends HttpServlet {
         out.println("              </thead>");
         out.println("              <tbody>");
         for (EsMeeting agenda : visibleAgendas) {
-            String dateStr = agenda.getScheduledStart() != null
-                    ? DATE_ONLY_FORMAT.format(agenda.getScheduledStart())
-                    : "";
+            String dateStr = MeetingTimeFormatter.forOrganizer(agenda.getScheduledStart(),
+                    agenda.getScheduledEnd(), agenda.getTimezoneId(), viewerZone);
             out.println("                <tr>");
             out.println("                  <td><a class=\"aira-inline-link\" href=\"" + contextPath
                     + "/es/agenda?meetingId=" + agenda.getEsMeetingId()
