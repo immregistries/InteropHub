@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import org.airahub.interophub.service.CalendarManagementRules;
 import org.airahub.interophub.service.CalendarManagementService;
+import org.airahub.interophub.service.MeetingInviteRules;
 import org.airahub.interophub.service.MeetingInviteService;
 import org.airahub.interophub.service.MeetingTimeFormatter;
 import org.airahub.interophub.service.ViewerTimeZones;
@@ -2364,6 +2365,7 @@ public class EsAgendaServlet extends HttpServlet {
                 }
                 if (isEditor && !isCancelled) {
                     renderCalendarManagementField(out, contextPath, meeting, editOverride);
+                    renderInviteLog(out, meeting);
                 }
                 if (canEdit) {
                     String startInput = meeting.getScheduledStart() != null
@@ -3824,8 +3826,16 @@ public class EsAgendaServlet extends HttpServlet {
         MeetingInviteService invites = new MeetingInviteService();
         Long seriesId = meeting.getEsTopicMeetingId();
         boolean requested = invites.request(seriesId, user).isPresent();
+        String status = MeetingInviteRules.status(invites.invitesFor(user, java.util.List.of(meeting.getEsMeetingId()))
+                .get(meeting.getEsMeetingId()));
         if (!requested && !invites.canRequest(seriesId, user)) {
+            if (status != null) {
+                out.println("              <div class=\"aira-meta aira-no-print\">" + escapeHtml(status) + "</div>");
+            }
             return;
+        }
+        if (status != null) {
+            out.println("              <div class=\"aira-meta aira-no-print\">" + escapeHtml(status) + "</div>");
         }
         boolean smallGroup = !new org.airahub.interophub.dao.EsSmallGroupDao()
                 .findLiveBySeriesIds(java.util.List.of(seriesId)).isEmpty();
@@ -3847,6 +3857,29 @@ public class EsAgendaServlet extends HttpServlet {
                     + " type=\"submit\">Email me the calendar invites for this series</button>");
         }
         out.println("              </form>");
+    }
+
+    /** What InteropHub has sent each person for this meeting (Section 7.5), for editors. */
+    private void renderInviteLog(PrintWriter out, EsMeeting meeting) {
+        java.util.List<org.airahub.interophub.model.EsMeetingCalendarInvite> log =
+                new MeetingInviteService().invitesForMeeting(meeting.getEsMeetingId());
+        if (log.isEmpty()) {
+            return;
+        }
+        long standing = log.stream()
+                .filter(i -> i.getState() == org.airahub.interophub.model.EsMeetingCalendarInvite.State.SENT).count();
+        log.sort(java.util.Comparator.comparing(i -> i.getEmail() == null ? "" : i.getEmail().toLowerCase()));
+        out.println("              <details class=\"aira-no-print\" id=\"meeting-invite-log\">");
+        out.println("                <summary class=\"aira-meta\">Invites from InteropHub: " + standing
+                + (standing == 1 ? " person has" : " people have") + " this meeting on their calendar</summary>");
+        out.println("                <div class=\"aira-table-wrap\"><table class=\"aira-table\">");
+        out.println("                  <thead><tr><th>Person</th><th>Invite</th></tr></thead><tbody>");
+        for (org.airahub.interophub.model.EsMeetingCalendarInvite invite : log) {
+            out.println("                  <tr><td>" + escapeHtml(orEmpty(invite.getEmail())) + "</td><td>"
+                    + escapeHtml(orEmpty(MeetingInviteRules.status(invite))) + "</td></tr>");
+        }
+        out.println("                </tbody></table></div>");
+        out.println("              </details>");
     }
 
     /** Who sends this meeting's calendar invites (Small Group design, Section 7.1), for editors. */

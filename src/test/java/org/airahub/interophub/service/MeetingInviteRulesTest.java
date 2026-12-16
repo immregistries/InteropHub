@@ -122,4 +122,29 @@ class MeetingInviteRulesTest {
         assertTrue(message.calendarInvite().ics().contains("STATUS:CANCELLED"));
         assertTrue(message.paragraphs().get(0).startsWith("You said you can't attend"));
     }
+
+    @Test
+    void statusSaysWhatWasSent() {
+        EsMeetingCalendarInvite first = invite(EsMeetingCalendarInvite.State.SENT, 0);
+        first.setLastSentAt(LocalDateTime.parse("2027-01-04T09:00"));
+        assertEquals("Invite sent 4 January", MeetingInviteRules.status(first));
+        EsMeetingCalendarInvite again = invite(EsMeetingCalendarInvite.State.SENT, 2);
+        again.setCreatedAt(LocalDateTime.parse("2027-01-04T09:00"));
+        again.setLastSentAt(LocalDateTime.parse("2027-01-08T09:00"));
+        assertEquals("Invite sent 4 January; updated 8 January", MeetingInviteRules.status(again));
+        EsMeetingCalendarInvite cancelled = invite(EsMeetingCalendarInvite.State.CANCELLED, 1);
+        cancelled.setLastSentAt(LocalDateTime.parse("2027-01-05T09:00"));
+        cancelled.setLastReason("CANT_ATTEND");
+        assertEquals("Invite cancelled 5 January (can't attend)", MeetingInviteRules.status(cancelled));
+        assertEquals(null, MeetingInviteRules.status(null));
+    }
+
+    @Test
+    void groupLabels() {
+        assertEquals(null, MeetingInviteRules.groupLabel(false, true, 3));
+        assertEquals("Meeting invites not requested", MeetingInviteRules.groupLabel(true, false, 0));
+        assertEquals("Meeting invites requested", MeetingInviteRules.groupLabel(true, true, 0));
+        assertEquals("3 meeting invites sent", MeetingInviteRules.groupLabel(true, true, 3));
+        assertEquals("1 meeting invite sent", MeetingInviteRules.groupLabel(true, true, 1));
+    }
 }

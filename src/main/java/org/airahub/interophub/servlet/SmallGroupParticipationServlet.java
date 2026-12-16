@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.airahub.interophub.model.EsSmallGroup;
@@ -565,7 +566,8 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             out.println("      </section>");
             return;
         }
-        out.println("          <p><strong>" + esc(SmallGroupMeetingRules.standing(summary)) + "</strong></p>");
+        out.println("          <p><strong>" + esc(SmallGroupMeetingRules.standing(summary)
+                + sentSentence(who, step)) + "</strong></p>");
         out.println("          <p class=\"aira-meta\">Please answer for every meeting. You can change an answer"
                 + " at any time until the meeting starts.</p>");
         out.println("          <div class=\"aira-table-wrap\">");
@@ -576,8 +578,15 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         for (SmallGroupMeetingRules.Line line : step.lines()) {
             answeredAny |= line.answer() != null;
         }
+        List<Long> meetingIds = new java.util.ArrayList<>();
         for (SmallGroupMeetingRules.Line line : step.lines()) {
-            meetingRow(out, contextPath, csrf, who, groupId, line, zone, answeredAny);
+            meetingIds.add(line.meeting().getEsMeetingId());
+        }
+        java.util.Map<Long, org.airahub.interophub.model.EsMeetingCalendarInvite> sent =
+                invites.invitesFor(who.signedIn(), meetingIds);
+        for (SmallGroupMeetingRules.Line line : step.lines()) {
+            meetingRow(out, contextPath, csrf, who, groupId, line, zone, answeredAny,
+                    sent.get(line.meeting().getEsMeetingId()));
         }
         out.println("            </tbody>");
         out.println("          </table>");
@@ -655,8 +664,34 @@ public class SmallGroupParticipationServlet extends HttpServlet {
         out.println("          </div>");
     }
 
+    /**
+     * " We've sent 5 invites." after the step's standing (Section 5.1), when
+     * InteropHub has invites standing for the person's meetings ahead.
+     */
+    private String sentSentence(Who who, SmallGroupMeetingService.Step step) {
+        if (who.signedIn() == null) {
+            return "";
+        }
+        java.time.Instant now = java.time.Instant.now();
+        List<Long> ahead = new java.util.ArrayList<>();
+        for (SmallGroupMeetingRules.Line line : step.lines()) {
+            if (!SmallGroupMeetingRules.started(line.meeting(), now)) {
+                ahead.add(line.meeting().getEsMeetingId());
+            }
+        }
+        int count = 0;
+        for (org.airahub.interophub.model.EsMeetingCalendarInvite invite : invites.invitesFor(who.signedIn(), ahead)
+                .values()) {
+            if (invite.getState() == org.airahub.interophub.model.EsMeetingCalendarInvite.State.SENT) {
+                count++;
+            }
+        }
+        return count == 0 ? "" : count == 1 ? " We've sent 1 invite." : " We've sent " + count + " invites.";
+    }
+
     private void meetingRow(PrintWriter out, String contextPath, String csrf, Who who, Long groupId,
-            SmallGroupMeetingRules.Line line, ZoneId zone, boolean answeredAny) {
+            SmallGroupMeetingRules.Line line, ZoneId zone, boolean answeredAny,
+            org.airahub.interophub.model.EsMeetingCalendarInvite invite) {
         EsMeeting meeting = line.meeting();
         SmallGroupMeetingRules.State state = line.state();
         out.println("              <tr>");
@@ -691,6 +726,10 @@ public class SmallGroupParticipationServlet extends HttpServlet {
             out.println("                    " + attendButton("no", "I can't attend",
                     state == SmallGroupMeetingRules.State.CANT_ATTEND));
             out.println("                  </form>");
+            String inviteStatus = org.airahub.interophub.service.MeetingInviteRules.status(invite);
+            if (inviteStatus != null) {
+                out.println("                  <p class=\"aira-meta\">" + esc(inviteStatus) + "</p>");
+            }
             if (state == SmallGroupMeetingRules.State.CAN_ATTEND && EsMeetingCalendarServlet.offeredInList(meeting)) {
                 out.println("                  <p><a class=\"aira-inline-link\" href=\""
                         + esc(EsMeetingCalendarServlet.href(contextPath, meeting.getEsMeetingId()))

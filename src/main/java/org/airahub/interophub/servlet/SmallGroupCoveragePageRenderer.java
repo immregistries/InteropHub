@@ -176,6 +176,8 @@ final class SmallGroupCoveragePageRenderer {
                         + "</td><td>" + meetingsCell(person)
                         + "</td><td>" + esc(person.source())
                         + "</td><td>" + (person.kickoff() == null ? "" : "Kickoff round: " + esc(person.kickoff()))
+                        + (person.invites() == null ? "" : (person.kickoff() == null ? "" : "<br>")
+                                + esc(person.invites()))
                         + "</td></tr>");
             }
             out.println("          </tbody></table></div>");

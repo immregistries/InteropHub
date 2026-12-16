@@ -185,6 +185,49 @@ public class MeetingInviteService {
         return byMeeting;
     }
 
+    /**
+     * Each person's invites for a Small Group (Group table and Coverage), by
+     * user id: requested or not, and how many of the group's meetings ahead
+     * they have an invite for. Empty when InteropHub sends none of the
+     * group's invites.
+     */
+    public Map<Long, String> groupLabels(EsSmallGroup group, Collection<Long> userIds) {
+        Map<Long, String> labels = new HashMap<>();
+        if (group == null || group.getEsTopicMeetingId() == null || userIds == null || userIds.isEmpty()) {
+            return labels;
+        }
+        Instant now = Instant.now();
+        List<Long> meetingIds = new ArrayList<>();
+        for (EsMeeting meeting : new SmallGroupMeetingService().meetings(group)) {
+            if (meeting.isCalendarManagedByInteropHub() && !SmallGroupMeetingRules.started(meeting, now)) {
+                meetingIds.add(meeting.getEsMeetingId());
+            }
+        }
+        if (meetingIds.isEmpty()) {
+            return labels;
+        }
+        Set<Long> requesters = new HashSet<>();
+        for (EsMeetingInviteRequest request : requestDao.findActiveBySeriesIds(List.of(group.getEsTopicMeetingId()))) {
+            requesters.add(request.getUserId());
+        }
+        Map<Long, Integer> sent = new HashMap<>();
+        for (EsMeetingCalendarInvite invite : inviteDao.findByMeetingIds(meetingIds)) {
+            if (invite.getState() == EsMeetingCalendarInvite.State.SENT) {
+                sent.merge(invite.getUserId(), 1, Integer::sum);
+            }
+        }
+        for (Long userId : userIds) {
+            labels.put(userId, MeetingInviteRules.groupLabel(true, requesters.contains(userId),
+                    sent.getOrDefault(userId, 0)));
+        }
+        return labels;
+    }
+
+    /** Everyone InteropHub has sent this meeting's invite to, for staff on the meeting page. */
+    public List<EsMeetingCalendarInvite> invitesForMeeting(Long meetingId) {
+        return inviteDao.findByMeetingIds(List.of(meetingId));
+    }
+
     // ------------------------------------------------------------------
     // The sender
     // ------------------------------------------------------------------

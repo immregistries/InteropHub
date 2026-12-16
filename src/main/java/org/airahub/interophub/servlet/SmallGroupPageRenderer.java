@@ -42,7 +42,13 @@ final class SmallGroupPageRenderer {
      * {@code hasMeetings}: the group has meetings in its cycle.
      */
     record ParticipantRow(EsSmallGroupParticipant participant, EsInitiativeMember member,
-            org.airahub.interophub.service.SmallGroupMeetingRules.Summary meetings, boolean hasMeetings) {
+            org.airahub.interophub.service.SmallGroupMeetingRules.Summary meetings, boolean hasMeetings,
+            String invites) {
+
+        ParticipantRow(EsSmallGroupParticipant participant, EsInitiativeMember member,
+                org.airahub.interophub.service.SmallGroupMeetingRules.Summary meetings, boolean hasMeetings) {
+            this(participant, member, meetings, hasMeetings, null);
+        }
 
         ParticipantRow(EsSmallGroupParticipant participant, EsInitiativeMember member) {
             this(participant, member, null, false);
@@ -349,6 +355,12 @@ final class SmallGroupPageRenderer {
 
     /** Section 5.3: "Can't attend 3 of 6", flagged when they'll miss two or more. */
     private static String meetingsCell(ParticipantRow row) {
+        String invites = row.invites() == null ? ""
+                : "<br><span class=\"aira-meta\">" + InitiativeHtml.esc(row.invites()) + "</span>";
+        return answersCell(row) + invites;
+    }
+
+    private static String answersCell(ParticipantRow row) {
         org.airahub.interophub.service.SmallGroupMeetingRules.Summary summary = row.meetings();
         if (summary == null) {
             return "<span class=\"aira-meta\">Not answered</span>";

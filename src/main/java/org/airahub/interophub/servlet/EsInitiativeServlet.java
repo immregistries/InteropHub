@@ -1351,6 +1351,15 @@ public class EsInitiativeServlet extends HttpServlet {
         List<SmallGroupPageRenderer.ParticipantRow> participants = new ArrayList<>();
         org.airahub.interophub.service.SmallGroupMeetingService.Overview meetingOverview =
                 new org.airahub.interophub.service.SmallGroupMeetingService().overview(group);
+        List<Long> participantUserIds = new ArrayList<>();
+        for (EsSmallGroupParticipant row : rows) {
+            EsInitiativeMember member = members.get(row.getEsInitiativeMemberId());
+            if (member != null && member.getUserId() != null) {
+                participantUserIds.add(member.getUserId());
+            }
+        }
+        Map<Long, String> inviteLabels = new org.airahub.interophub.service.MeetingInviteService()
+                .groupLabels(group, participantUserIds);
         for (EsSmallGroupParticipant row : rows) {
             if (row.getParticipantStatus() != EsSmallGroupParticipant.Status.ACTIVE) {
                 continue;
@@ -1358,7 +1367,8 @@ public class EsInitiativeServlet extends HttpServlet {
             EsInitiativeMember member = members.get(row.getEsInitiativeMemberId());
             participants.add(new SmallGroupPageRenderer.ParticipantRow(row, member,
                     member == null ? null : meetingOverview.summary(member.getUserId()),
-                    !meetingOverview.meetings().isEmpty()));
+                    !meetingOverview.meetings().isEmpty(),
+                    member == null || member.getUserId() == null ? null : inviteLabels.get(member.getUserId())));
         }
         List<EsSmallGroup> earlier = new ArrayList<>();
         for (EsSmallGroup candidate : smallGroups.list(initiative.getEsInitiativeId())) {

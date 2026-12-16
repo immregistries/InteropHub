@@ -88,4 +88,57 @@ public final class MeetingInviteRules {
     public static int nextSequence(EsMeetingCalendarInvite existing) {
         return existing == null ? 0 : existing.getSequence() + 1;
     }
+
+    private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter
+            .ofPattern("d MMMM", java.util.Locale.ENGLISH);
+
+    /**
+     * What InteropHub has sent one person for one meeting, as they and staff see
+     * it (Section 7.5): "Invite sent 4 January; updated 8 January". Null when
+     * nothing was sent.
+     */
+    public static String status(EsMeetingCalendarInvite invite) {
+        if (invite == null || invite.getState() == null || invite.getLastSentAt() == null) {
+            return null;
+        }
+        String last = DAY.format(invite.getLastSentAt());
+        return switch (invite.getState()) {
+            case SENT -> invite.getSequence() == 0 || invite.getCreatedAt() == null
+                    || invite.getCreatedAt().toLocalDate().equals(invite.getLastSentAt().toLocalDate())
+                            ? "Invite sent " + last
+                            : "Invite sent " + DAY.format(invite.getCreatedAt()) + "; updated " + last;
+            case CANCELLED -> "Invite cancelled " + last + cancelledBecause(invite.getLastReason());
+            case FAILED -> "Invite couldn't be delivered (" + last + ")";
+        };
+    }
+
+    private static String cancelledBecause(String reason) {
+        if (reason == null) {
+            return "";
+        }
+        return switch (reason) {
+            case "CANT_ATTEND" -> " (can't attend)";
+            case "NOT_ANSWERED" -> " (not answered)";
+            case "WITHDRAWN" -> " (asked to stop)";
+            case "OPTED_OUT" -> " (opted out of email)";
+            case "MANAGED_OUTSIDE" -> " (invites now sent outside InteropHub)";
+            case "NOT_INVITED" -> " (no longer invited)";
+            default -> "";
+        };
+    }
+
+    /**
+     * A Group member's invites for the Small Group page and the Coverage page's
+     * Next steps (Section 8.2). Null when InteropHub sends none of the group's
+     * invites.
+     */
+    public static String groupLabel(boolean managed, boolean requested, int sent) {
+        if (!managed) {
+            return null;
+        }
+        if (sent > 0) {
+            return sent + (sent == 1 ? " meeting invite sent" : " meeting invites sent");
+        }
+        return requested ? "Meeting invites requested" : "Meeting invites not requested";
+    }
 }

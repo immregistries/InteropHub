@@ -407,7 +407,8 @@ public class SmallGroupCampaignService {
         }
         Map<Long, SmallGroupMeetingRules.Summary> meetings = new SmallGroupMeetingService().overview(group)
                 .summaries(userIds);
-        return SmallGroupCoverage.build(invitations, participants, members, orgs, names, kickoff, meetings);
+        Map<Long, String> invites = new MeetingInviteService().groupLabels(group, userIds);
+        return SmallGroupCoverage.build(invitations, participants, members, orgs, names, kickoff, meetings, invites);
     }
 
     // ------------------------------------------------------------------
