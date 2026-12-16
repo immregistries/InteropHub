@@ -53,6 +53,25 @@ public final class SmallGroupCampaignScheduler {
         }
     }
 
+    /**
+     * Runs a task on the scheduler's thread, so it never overlaps a send. When the
+     * scheduler isn't running (tests), runs it here.
+     */
+    public static void submit(Runnable task) {
+        ScheduledExecutorService running = scheduler;
+        if (running == null) {
+            task.run();
+            return;
+        }
+        running.execute(() -> {
+            try {
+                task.run();
+            } catch (Exception ex) {
+                LOGGER.log(Level.SEVERE, "Unexpected error in a Small Group campaign task", ex);
+            }
+        });
+    }
+
     private static void run() {
         try {
             new SmallGroupCampaignService().processDue();

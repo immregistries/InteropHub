@@ -86,4 +86,18 @@ public class EsSmallGroupInvitationDao extends GenericDao<EsSmallGroupInvitation
                     .getResultList();
         }
     }
+
+    public List<EsSmallGroupInvitation> findByCampaignId(Long campaignId) {
+        if (campaignId == null) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "from EsSmallGroupInvitation i where i.esSmallGroupCampaignId = :campaignId"
+                            + " order by i.esSmallGroupInvitationId",
+                    EsSmallGroupInvitation.class)
+                    .setParameter("campaignId", campaignId)
+                    .getResultList();
+        }
+    }
 }

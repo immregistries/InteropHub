@@ -73,7 +73,17 @@ public final class EmailPreviewCatalog {
                         "Tuesday, 12 January 2027", "Friday, 15 January 2027, 5:00 PM EST",
                         b + "/es/work-group/7?t=sample-token", true,
                         "We're starting the first cycle in January and would love your help.\n\nSabrina",
-                        "Sabrina Sample", "sabrina@example.org"));
+                        "Sabrina Sample", "sabrina@example.org", null));
+                source = LAYOUT;
+            }
+            case EmailReason.SMALL_GROUP_REMINDER -> {
+                message = EmailTemplates.smallGroupInvitationMessage(new EmailTemplates.SmallGroupInvite(to, "Pat",
+                        "Cycle 1", "Indiana School Roster", "Agree on how school nurses send and query student"
+                                + " immunization records, and test it with two schools.",
+                        "Tuesday, 12 January 2027", "Friday, 15 January 2027, 5:00 PM EST",
+                        b + "/es/work-group/7?t=sample-token", true,
+                        "We're starting the first cycle in January and would love your help.\n\nSabrina",
+                        "Sabrina Sample", "sabrina@example.org", "15 December 2026"));
                 source = LAYOUT;
             }
             case EmailReason.PREFERENCES_LINK -> {

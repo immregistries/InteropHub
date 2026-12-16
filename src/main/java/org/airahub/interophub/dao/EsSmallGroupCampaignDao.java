@@ -39,4 +39,16 @@ public class EsSmallGroupCampaignDao extends GenericDao<EsSmallGroupCampaign, Lo
                     .getResultList();
         }
     }
+
+    /** Sent campaigns whose one planned reminder is due. */
+    public List<EsSmallGroupCampaign> findReminderDue(LocalDateTime now) {
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "from EsSmallGroupCampaign c where c.reminderAt <= :now and c.reminderSentAt is null"
+                            + " and c.sentAt is not null order by c.reminderAt, c.esSmallGroupCampaignId",
+                    EsSmallGroupCampaign.class)
+                    .setParameter("now", now)
+                    .getResultList();
+        }
+    }
 }

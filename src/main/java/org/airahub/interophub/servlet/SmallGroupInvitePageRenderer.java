@@ -1,6 +1,7 @@
 package org.airahub.interophub.servlet;
 
 import java.io.PrintWriter;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import org.airahub.interophub.model.EsInitiative;
@@ -18,16 +19,26 @@ import org.airahub.interophub.service.SmallGroupCampaignService;
 /**
  * Small Group design, Section 8.1: the Invite people page. Staff choose the
  * audience and write a note, preview who gets it and the email itself, then send.
- * With a campaign, the same page adds people to it: they get its email.
+ * With a campaign, the same page adds people to it (they get its email), changes
+ * when it sends and its one planned reminder, sends a reminder now, and marks an
+ * email bounced (piece 5b).
  */
 final class SmallGroupInvitePageRenderer {
 
     static final String PREVIEW = "invite-preview";
     static final String SEND = "invite-send";
+    static final String SCHEDULE = "invite-schedule";
+    static final String SEND_NOW = "invite-send-now";
+    static final String REMIND = "invite-remind";
+    static final String BOUNCED = "invite-bounced";
 
-    /** The form as filled in. {@code campaign}: adding people to this campaign, or null for a new one. */
+    /**
+     * The form as filled in. {@code campaign}: adding people to this campaign, or
+     * null for a new one. {@code later}, {@code sendAt}, {@code reminderAt}: when a
+     * new one sends, as typed.
+     */
     record Form(List<Long> topicIds, List<String> statuses, String emails, String note,
-            EsSmallGroupCampaign campaign) {
+            EsSmallGroupCampaign campaign, boolean later, String sendAt, String reminderAt) {
     }
 
     private SmallGroupInvitePageRenderer() {
@@ -35,19 +46,28 @@ final class SmallGroupInvitePageRenderer {
 
     static void page(PrintWriter out, String smallGroupBase, EsInitiative initiative, EsSmallGroup group,
             EsTopic groupTopic, EsTopic primaryTopic, List<EsTopic> otherTopics, Map<Long, String> topicNames,
-            Form form, SmallGroupCampaignService.Preview preview, String sentBy, FormInput input) {
+            Form form, SmallGroupCampaignService.Preview preview, SmallGroupCampaignService.Summary summary,
+            ZoneId zone, FormInput input) {
         boolean adding = form.campaign() != null;
-        String title = adding ? "Add people to the invitation" : "Invite people";
+        String sentBy = summary == null ? null : summary.createdBy();
+        String title = adding ? "Invitation of " + ReviewTimes.date(form.campaign().getCreatedAt()) : "Invite people";
         out.println("      <p><a class=\"aira-inline-link\" href=\"" + attr(smallGroupBase) + "\">"
                 + InitiativeHtml.esc(group.getSmallGroupName()) + "</a></p>");
         out.println("      <div class=\"aira-page-header\"><div>");
         out.println("        <h1 class=\"aira-page-title\">" + InitiativeHtml.esc(title) + "</h1>");
         out.println("        <p class=\"aira-page-intro\">" + InitiativeHtml.esc(adding
-                ? "Invited " + ReviewTimes.date(form.campaign().getCreatedAt())
-                        + (sentBy == null ? "" : " by " + sentBy) + ". The people you add get the same email."
+                ? (summary != null && summary.sent() ? "Invited " : "Scheduled ")
+                        + ReviewTimes.date(form.campaign().getCreatedAt())
+                        + (sentBy == null ? "" : " by " + sentBy) + "."
                 : "Each person gets their own link to the participation page, with a button for each choice.")
                 + "</p>");
         out.println("      </div></div>");
+        if (adding) {
+            InitiativePageRenderer.formError(out, input, SCHEDULE);
+            InitiativePageRenderer.formError(out, input, SEND_NOW);
+            InitiativePageRenderer.formError(out, input, REMIND);
+            sending(out, smallGroupBase, form.campaign(), summary, zone, input);
+        }
 
         out.println("      <form class=\"aira-form aira-stack\" method=\"post\" action=\"" + attr(smallGroupBase
                 + "/invite" + (adding ? "?campaign=" + form.campaign().getEsSmallGroupCampaignId() : "")) + "\">");
@@ -60,7 +80,7 @@ final class SmallGroupInvitePageRenderer {
 
         out.println("      <section class=\"aira-section-card\" aria-labelledby=\"audience-title\">");
         out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
-                + " id=\"audience-title\">Who</h2></div>");
+                + " id=\"audience-title\">" + (adding ? "Add people" : "Who") + "</h2></div>");
         out.println("        <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
         if (adding) {
             out.println("          <p>" + InitiativeHtml.esc(audienceSentence(form, topicNames)) + " Anyone new in"
@@ -135,20 +155,178 @@ final class SmallGroupInvitePageRenderer {
                     + " a blank line starts a new paragraph. The email comes from you via InteropHub, and replies"
                     + " go to you.</p></div>");
         }
+        if (adding) {
+            previewButton(out);
+        }
+        out.println("        </div>");
+        out.println("      </section>");
+
+        if (!adding) {
+            when(out, form, zone);
+        }
+        if (preview != null) {
+            previewSection(out, preview, sendLabel(form, preview.result().recipients().size()));
+        }
+        out.println("      </form>");
+        if (adding) {
+            bounced(out, smallGroupBase, form.campaign(), input);
+        }
+    }
+
+    private static void previewButton(PrintWriter out) {
         out.println("          <div class=\"aira-cluster\">");
         out.println("            <button class=\"aira-button aira-button--secondary\" type=\"submit\" name=\"action\""
                 + " value=\"" + PREVIEW + "\">Preview</button>");
         out.println("          </div>");
-        out.println("        </div>");
-        out.println("      </section>");
-
-        if (preview != null) {
-            previewSection(out, preview);
-        }
-        out.println("      </form>");
     }
 
-    private static void previewSection(PrintWriter out, SmallGroupCampaignService.Preview preview) {
+    /** A new campaign: send now or later, and the one planned reminder. */
+    private static void when(PrintWriter out, Form form, ZoneId zone) {
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"when-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"when-title\">When</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
+        out.println("          <fieldset class=\"aira-fieldset\"><legend>Send the invitation</legend>");
+        out.println("            <label class=\"aira-radio\" for=\"when-now\"><input type=\"radio\" id=\"when-now\""
+                + " name=\"when\" value=\"now\"" + (form.later() ? "" : " checked") + "> <span>Now</span></label>");
+        out.println("            <label class=\"aira-radio\" for=\"when-later\"><input type=\"radio\""
+                + " id=\"when-later\" name=\"when\" value=\"later\"" + (form.later() ? " checked" : "")
+                + "> <span>Later, at this time</span></label>");
+        out.println("            <div class=\"aira-field\"><label for=\"sendAt\">Send at</label>");
+        out.println("              <input class=\"aira-input\" type=\"datetime-local\" id=\"sendAt\" name=\"sendAt\""
+                + " value=\"" + attr(form.sendAt()) + "\"></div>");
+        out.println("          </fieldset>");
+        out.println("          <div class=\"aira-field\"><label for=\"reminderAt\">Reminder</label>");
+        out.println("            <input class=\"aira-input\" type=\"datetime-local\" id=\"reminderAt\""
+                + " name=\"reminderAt\" value=\"" + attr(form.reminderAt()) + "\">");
+        out.println("            <p class=\"aira-field-help\">Optional. One reminder goes to everyone who hasn't"
+                + " answered by then, at least a day after the invitation. You can send more by hand later. Times are"
+                + " " + attr(zone.getId()) + ".</p></div>");
+        previewButton(out);
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    static String sendLabel(Form form, int count) {
+        if (form.campaign() != null) {
+            return "Add " + ReviewTimes.count(count, "person", "people");
+        }
+        String invitations = ReviewTimes.count(count, "invitation", "invitations");
+        return form.later() ? "Schedule " + invitations : "Send " + invitations + " now";
+    }
+
+    /** A campaign: when it sends, its planned reminder, and a reminder now. */
+    private static void sending(PrintWriter out, String smallGroupBase, EsSmallGroupCampaign campaign,
+            SmallGroupCampaignService.Summary summary, ZoneId zone, FormInput input) {
+        String action = attr(smallGroupBase + "/invite?campaign=" + campaign.getEsSmallGroupCampaignId());
+        boolean sent = summary != null && summary.sent();
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"sending-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"sending-title\">Sending and reminder</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
+        out.println("          <p>" + InitiativeHtml.esc(statusSentence(campaign, summary, zone)) + "</p>");
+        out.println("          <form class=\"aira-form aira-stack aira-stack--compact\" method=\"post\" action=\""
+                + action + "\">");
+        out.println("            <input type=\"hidden\" name=\"campaign\" value=\"" + campaign.getEsSmallGroupCampaignId()
+                + "\" />");
+        if (!sent) {
+            out.println("            <div class=\"aira-field\"><label for=\"sendAt\">Send at</label>");
+            out.println("              <input class=\"aira-input\" type=\"datetime-local\" id=\"sendAt\""
+                    + " name=\"sendAt\" value=\"" + attr(input.value(SCHEDULE, "sendAt",
+                            ReviewTimes.inputValue(campaign.getSendAt(), zone))) + "\"></div>");
+        }
+        if (campaign.getReminderSentAt() == null) {
+            out.println("            <div class=\"aira-field\"><label for=\"reminderAt\">Planned reminder</label>");
+            out.println("              <input class=\"aira-input\" type=\"datetime-local\" id=\"reminderAt\""
+                    + " name=\"reminderAt\" value=\"" + attr(input.value(SCHEDULE, "reminderAt",
+                            ReviewTimes.inputValue(campaign.getReminderAt(), zone))) + "\">");
+            out.println("              <p class=\"aira-field-help\">Leave it blank for no planned reminder. Times are "
+                    + attr(zone.getId()) + ".</p></div>");
+        }
+        out.println("            <div class=\"aira-cluster\">");
+        if (!sent || campaign.getReminderSentAt() == null) {
+            out.println("              <button class=\"aira-button aira-button--secondary\" type=\"submit\""
+                    + " name=\"action\" value=\"" + SCHEDULE + "\">Save</button>");
+        }
+        if (!sent) {
+            out.println("              <button class=\"aira-button aira-button--primary\" type=\"submit\""
+                    + " name=\"action\" value=\"" + SEND_NOW + "\">Send now</button>");
+        } else if (summary.remindable() > 0) {
+            out.println("              <button class=\"aira-button aira-button--primary\" type=\"submit\""
+                    + " name=\"action\" value=\"" + REMIND + "\">Send a reminder now to "
+                    + ReviewTimes.count(summary.remindable(), "person", "people") + "</button>");
+        }
+        out.println("            </div>");
+        if (sent) {
+            out.println("            <p class=\"aira-meta\">A reminder goes to people who were emailed the invitation,"
+                    + " haven't answered, and weren't emailed in the last day; bounced emails are left out.</p>");
+        }
+        out.println("          </form>");
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    /** "Sent 15 December 2026 to 27 people. 3 reminded, last on 18 December 2026. Planned reminder: ..." */
+    static String statusSentence(EsSmallGroupCampaign campaign, SmallGroupCampaignService.Summary summary,
+            ZoneId zone) {
+        StringBuilder text = new StringBuilder();
+        if (summary != null && summary.sent()) {
+            text.append("Emailed to ").append(ReviewTimes.count(summary.invited(), "person", "people"));
+            if (campaign.getSentAt() != null) {
+                text.append(" from ").append(ReviewTimes.date(campaign.getSentAt()));
+            }
+            text.append(".");
+            if (summary.waiting() > 0) {
+                text.append(" ").append(summary.waiting()).append(" waiting to send.");
+            }
+            text.append(" ").append(summary.answered()).append(" answered.");
+            if (summary.reminded() > 0) {
+                text.append(" ").append(ReviewTimes.count(summary.reminded(), "person", "people"))
+                        .append(" reminded, last on ").append(ReviewTimes.date(summary.lastReminded())).append(".");
+            }
+        } else {
+            text.append("Sends ").append(ReviewTimes.full(campaign.getSendAt(), zone)).append(", to ")
+                    .append(ReviewTimes.count(summary == null ? 0 : summary.waiting(), "person", "people"))
+                    .append(" so far.");
+        }
+        if (campaign.getReminderSentAt() != null) {
+            text.append(" The planned reminder went on ").append(ReviewTimes.date(campaign.getReminderSentAt()))
+                    .append(".");
+        } else if (campaign.getReminderAt() != null) {
+            text.append(" Planned reminder: ").append(ReviewTimes.full(campaign.getReminderAt(), zone)).append(".");
+        } else {
+            text.append(" No reminder planned.");
+        }
+        return text.toString();
+    }
+
+    /** Section 8.2: an invitation email came back undeliverable. */
+    private static void bounced(PrintWriter out, String smallGroupBase, EsSmallGroupCampaign campaign,
+            FormInput input) {
+        out.println("      <section class=\"aira-section-card\" aria-labelledby=\"bounced-title\">");
+        out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
+                + " id=\"bounced-title\">An email bounced</h2></div>");
+        out.println("        <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
+        out.println("          <form class=\"aira-form aira-stack aira-stack--compact\" method=\"post\" action=\""
+                + attr(smallGroupBase + "/invite?campaign=" + campaign.getEsSmallGroupCampaignId()) + "\">");
+        InitiativePageRenderer.formError(out, input, BOUNCED);
+        out.println("            <input type=\"hidden\" name=\"campaign\" value=\"" + campaign.getEsSmallGroupCampaignId()
+                + "\" />");
+        out.println("            <div class=\"aira-field\"><label for=\"bouncedEmail\">Email address</label>");
+        out.println("              <input class=\"aira-input\" type=\"email\" id=\"bouncedEmail\" name=\"email\""
+                + " maxlength=\"254\" required value=\"" + attr(input.value(BOUNCED, "email", "")) + "\">");
+        out.println("              <p class=\"aira-field-help\">When an invitation comes back undeliverable, enter the"
+                + " address. It is counted as bounced and gets no reminders. Addresses the mail server refuses are"
+                + " marked for you.</p></div>");
+        out.println("            <div class=\"aira-cluster\"><button class=\"aira-button aira-button--secondary\""
+                + " type=\"submit\" name=\"action\" value=\"" + BOUNCED + "\">Mark bounced</button></div>");
+        out.println("          </form>");
+        out.println("        </div>");
+        out.println("      </section>");
+    }
+
+    private static void previewSection(PrintWriter out, SmallGroupCampaignService.Preview preview,
+            String sendLabel) {
         SmallGroupCampaignAudience.Result result = preview.result();
         int count = result.recipients().size();
         out.println("      <section class=\"aira-section-card\" aria-labelledby=\"preview-title\">");
@@ -205,8 +383,7 @@ final class SmallGroupInvitePageRenderer {
                     + "background:#ffffff;\"></iframe>");
             out.println("          <div class=\"aira-cluster\">");
             out.println("            <button class=\"aira-button aira-button--primary\" type=\"submit\" name=\"action\""
-                    + " value=\"" + SEND + "\">Send " + ReviewTimes.count(count, "invitation", "invitations")
-                    + " now</button>");
+                    + " value=\"" + SEND + "\">" + InitiativeHtml.esc(sendLabel) + "</button>");
             out.println("            <span class=\"aira-meta\">If you change anything above, preview again first.</span>");
             out.println("          </div>");
         }

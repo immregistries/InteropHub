@@ -45,7 +45,8 @@ import org.airahub.interophub.service.SmallGroupCampaignAudience.Source;
  * ({@link #processDue()}, run by the campaign scheduler and kicked right after a
  * send) emails each person their own invitation link, marks them invited, and moves
  * a roster Prospect to Invited. People added to a campaign later wait the same way
- * and get the same email.
+ * and get the same email. A campaign can be sent later, and has at most one
+ * planned reminder; further reminders are sent by hand (piece 5b).
  */
 public class SmallGroupCampaignService {
 
@@ -58,9 +59,17 @@ public class SmallGroupCampaignService {
     public record Preview(SmallGroupCampaignAudience.Result result, EmailMessage sample) {
     }
 
-    /** A campaign with its creator and how far it has got. */
+    /**
+     * A campaign with its creator and how far it has got. {@code reminded}: people
+     * sent a reminder; {@code lastReminded}: the latest one, or null;
+     * {@code remindable}: who a reminder sent now would go to.
+     */
     public record Summary(EsSmallGroupCampaign campaign, String createdBy, int invited, int waiting, int answered,
-            int bounced) {
+            int bounced, int reminded, LocalDateTime lastReminded, int remindable) {
+
+        public boolean sent() {
+            return campaign.getSentAt() != null || invited > 0;
+        }
     }
 
     private final EsSmallGroupCampaignDao campaignDao = new EsSmallGroupCampaignDao();
@@ -81,13 +90,21 @@ public class SmallGroupCampaignService {
         String to = first == null ? staff.getEmail() : first.email();
         String firstName = first == null ? staff.getFirstName() : firstName(first);
         EmailMessage sample = message(initiative, group, to, firstName,
-                userFor(first == null ? null : first.userId(), to), "sample", cleanNote(note), staff);
+                userFor(first == null ? null : first.userId(), to), "sample", cleanNote(note), staff, null);
         return new Preview(result, sample);
     }
 
-    /** Creates the campaign and queues its emails; returns how many people it invites. */
-    public int send(User staff, EsInitiative initiative, EsSmallGroup group, Choice choice, String note) {
+    /**
+     * Creates the campaign and queues its emails, to go at {@code sendAt} (null:
+     * now), with one reminder at {@code reminderAt} (null: none). Returns how many
+     * people it invites.
+     */
+    public int send(User staff, EsInitiative initiative, EsSmallGroup group, Choice choice, String note,
+            LocalDateTime sendAt, LocalDateTime reminderAt) {
         requireAccepting(group);
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime when = SmallGroupCampaignRules.sendTime(sendAt, now);
+        LocalDateTime reminder = SmallGroupCampaignRules.reminderTime(reminderAt, when);
         if (choice.isEmpty()) {
             throw new IllegalArgumentException("Choose who to invite.");
         }
@@ -100,12 +117,17 @@ public class SmallGroupCampaignService {
         campaign.setEsSmallGroupId(group.getEsSmallGroupId());
         campaign.setAudienceJson(choice.withoutBadEmails().toJson());
         campaign.setOrganizerNote(cleanNote(note));
-        campaign.setSendAt(LocalDateTime.now());
+        campaign.setSendAt(when);
+        campaign.setReminderAt(reminder);
         campaign.setCreatedByUserId(staff.getUserId());
         campaign = campaignDao.save(campaign);
         queue(campaign, group, result.recipients());
-        record(initiative, group, staff, "Invited " + ReviewTimes.count(result.recipients().size(), "person",
-                "people") + " to the " + group.getSmallGroupName() + " small group"
+        boolean later = when.isAfter(now);
+        ZoneId zone = ReviewTimes.zone(staff);
+        record(initiative, group, staff, (later ? "Scheduled the invitation for " + ReviewTimes.shortTime(when, zone)
+                + " to " : "Invited ") + ReviewTimes.count(result.recipients().size(), "person", "people")
+                + " to the " + group.getSmallGroupName() + " small group"
+                + (reminder == null ? "" : ", with a reminder on " + ReviewTimes.shortTime(reminder, zone))
                 + (result.skippedSentence() == null ? "." : " (left out: " + result.skippedSentence() + ")."));
         SmallGroupCampaignScheduler.kick();
         return result.recipients().size();
@@ -145,6 +167,126 @@ public class SmallGroupCampaignService {
                 campaign.getOrganizerNote());
     }
 
+    /**
+     * Changes when a campaign sends (only before it has sent) and its one planned
+     * reminder (only before that has gone; null clears it).
+     */
+    public void schedule(User staff, EsInitiative initiative, EsSmallGroup group, Long campaignId,
+            LocalDateTime sendAt, LocalDateTime reminderAt) {
+        EsSmallGroupCampaign campaign = requireCampaign(group, campaignId);
+        LocalDateTime now = LocalDateTime.now();
+        boolean sent = isSent(campaign);
+        LocalDateTime when = campaign.getSendAt();
+        if (!sent && sendAt != null) {
+            when = SmallGroupCampaignRules.sendTime(sendAt, now);
+        }
+        if (campaign.getReminderSentAt() != null) {
+            if (reminderAt != null && !reminderAt.equals(campaign.getReminderAt())) {
+                throw new IllegalArgumentException("The planned reminder has gone. Send another with Send reminder"
+                        + " now.");
+            }
+            reminderAt = campaign.getReminderAt();
+        } else if (reminderAt != null) {
+            SmallGroupCampaignRules.reminderTime(reminderAt, when);
+            if (reminderAt.isBefore(now)) {
+                throw new IllegalArgumentException("That reminder time has passed. Choose a later time, or send a"
+                        + " reminder now.");
+            }
+        }
+        campaign.setSendAt(when);
+        campaign.setReminderAt(reminderAt);
+        campaignDao.save(campaign);
+        ZoneId zone = ReviewTimes.zone(staff);
+        record(initiative, group, staff, "Changed the invitation sent " + ReviewTimes.date(campaign.getCreatedAt())
+                + " for the " + group.getSmallGroupName() + " small group: "
+                + (sent ? "" : "it sends " + ReviewTimes.shortTime(when, zone) + ", ")
+                + (reminderAt == null ? "no reminder." : "reminder on " + ReviewTimes.shortTime(reminderAt, zone)
+                        + "."));
+        SmallGroupCampaignScheduler.kick();
+    }
+
+    /** Sends a scheduled campaign now. */
+    public void sendNow(User staff, EsInitiative initiative, EsSmallGroup group, Long campaignId) {
+        requireAccepting(group);
+        EsSmallGroupCampaign campaign = requireCampaign(group, campaignId);
+        LocalDateTime now = LocalDateTime.now();
+        if (campaign.getSendAt() != null && campaign.getSendAt().isAfter(now)) {
+            campaign.setSendAt(now);
+            if (campaign.getReminderAt() != null && campaign.getReminderAt().isBefore(now.plus(
+                    SmallGroupCampaignRules.QUIET))) {
+                campaign.setReminderAt(now.plus(SmallGroupCampaignRules.QUIET));
+            }
+            campaignDao.save(campaign);
+            record(initiative, group, staff, "Sent the invitation for the " + group.getSmallGroupName()
+                    + " small group now, instead of at its scheduled time.");
+        }
+        SmallGroupCampaignScheduler.kick();
+    }
+
+    /**
+     * Sends a reminder now to everyone in the campaign it would reach (see
+     * {@link SmallGroupCampaignRules#remindable}). Returns how many.
+     */
+    public int remindNow(User staff, EsInitiative initiative, EsSmallGroup group, Long campaignId) {
+        requireAccepting(group);
+        EsSmallGroupCampaign campaign = requireCampaign(group, campaignId);
+        LocalDateTime now = LocalDateTime.now();
+        int count = 0;
+        for (EsSmallGroupInvitation invitation : invitationDao.findByCampaignId(campaignId)) {
+            if (SmallGroupCampaignRules.remindable(invitation, now)) {
+                count++;
+            }
+        }
+        if (count == 0) {
+            throw new IllegalArgumentException("No one to remind: everyone has answered, bounced, or was emailed in"
+                    + " the last day.");
+        }
+        Long id = campaign.getEsSmallGroupCampaignId();
+        SmallGroupCampaignScheduler.submit(() -> {
+            int sent = remind(id, staff);
+            if (sent > 0) {
+                record(initiative, group, staff, "Sent a reminder to " + ReviewTimes.count(sent, "person", "people")
+                        + " about the " + group.getSmallGroupName() + " small group.");
+            }
+        });
+        return count;
+    }
+
+    /** Records that the invitation email to this address bounced: no reminders go to it. */
+    public void markBounced(User staff, EsInitiative initiative, EsSmallGroup group, String email) {
+        String normalized = EsNormalizer.normalizeEmail(email);
+        if (normalized == null || normalized.isBlank()) {
+            throw new IllegalArgumentException("Enter the email address that bounced.");
+        }
+        EsSmallGroupInvitation invitation = invitationDao.findByGroupAndEmail(group.getEsSmallGroupId(), normalized)
+                .orElseThrow(() -> new IllegalArgumentException("No invitation to " + email.trim()
+                        + " was found for this group."));
+        if (invitation.getBouncedAt() != null) {
+            return;
+        }
+        invitation.setBouncedAt(LocalDateTime.now());
+        invitationDao.save(invitation);
+        record(initiative, group, staff, "Marked the invitation email to " + invitation.getEmail() + " as bounced.");
+    }
+
+    private EsSmallGroupCampaign requireCampaign(EsSmallGroup group, Long campaignId) {
+        return campaign(group, campaignId)
+                .orElseThrow(() -> new IllegalArgumentException("That invitation was not found."));
+    }
+
+    private boolean isSent(EsSmallGroupCampaign campaign) {
+        if (campaign.getSentAt() != null) {
+            return true;
+        }
+        for (EsSmallGroupInvitation invitation : invitationDao.findByCampaignId(
+                campaign.getEsSmallGroupCampaignId())) {
+            if (invitation.getInvitedAt() != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Optional<EsSmallGroupCampaign> campaign(EsSmallGroup group, Long campaignId) {
         if (group == null || campaignId == null) {
             return Optional.empty();
@@ -159,11 +301,21 @@ public class SmallGroupCampaignService {
             return List.of();
         }
         Map<Long, int[]> counts = new HashMap<>();
+        Map<Long, LocalDateTime> lastReminded = new HashMap<>();
+        LocalDateTime now = LocalDateTime.now();
         for (EsSmallGroupInvitation invitation : invitationDao.findBySmallGroupId(group.getEsSmallGroupId())) {
             if (invitation.getEsSmallGroupCampaignId() == null) {
                 continue;
             }
-            int[] row = counts.computeIfAbsent(invitation.getEsSmallGroupCampaignId(), id -> new int[4]);
+            int[] row = counts.computeIfAbsent(invitation.getEsSmallGroupCampaignId(), id -> new int[6]);
+            if (invitation.getRemindedAt() != null) {
+                row[4]++;
+                lastReminded.merge(invitation.getEsSmallGroupCampaignId(), invitation.getRemindedAt(),
+                        (a, b) -> a.isAfter(b) ? a : b);
+            }
+            if (SmallGroupCampaignRules.remindable(invitation, now)) {
+                row[5]++;
+            }
             if (invitation.getInvitedAt() != null) {
                 row[0]++;
             } else if (invitation.getBouncedAt() == null && invitation.getAnswer() == null) {
@@ -186,9 +338,9 @@ public class SmallGroupCampaignService {
         }
         List<Summary> summaries = new ArrayList<>();
         for (EsSmallGroupCampaign campaign : campaigns) {
-            int[] row = counts.getOrDefault(campaign.getEsSmallGroupCampaignId(), new int[4]);
+            int[] row = counts.getOrDefault(campaign.getEsSmallGroupCampaignId(), new int[6]);
             summaries.add(new Summary(campaign, names.get(campaign.getCreatedByUserId()), row[0], row[1], row[2],
-                    row[3]));
+                    row[3], row[4], lastReminded.get(campaign.getEsSmallGroupCampaignId()), row[5]));
         }
         return summaries;
     }
@@ -197,7 +349,10 @@ public class SmallGroupCampaignService {
     // The sender
     // ------------------------------------------------------------------
 
-    /** Sends every due campaign's waiting emails. Run on one thread only (the campaign scheduler). */
+    /**
+     * Sends every due campaign's waiting emails, then any planned reminders that
+     * are due. Run on one thread only (the campaign scheduler).
+     */
     public void processDue() {
         LocalDateTime now = LocalDateTime.now();
         EsSmallGroupDao groupDao = new EsSmallGroupDao();
@@ -215,21 +370,70 @@ public class SmallGroupCampaignService {
             }
             for (EsSmallGroupInvitation invitation : invitationDao.findUnsentByCampaignId(
                     campaign.getEsSmallGroupCampaignId())) {
-                sendOne(campaign, initiative, group, sender, invitation);
+                deliver(campaign, initiative, group, sender, invitation, false);
             }
             if (campaign.getSentAt() == null) {
                 campaign.setSentAt(LocalDateTime.now());
                 campaignDao.save(campaign);
             }
         }
+        for (EsSmallGroupCampaign campaign : campaignDao.findReminderDue(LocalDateTime.now())) {
+            EsSmallGroup group = groupDao.findById(campaign.getEsSmallGroupId()).orElse(null);
+            if (group == null
+                    || !SmallGroupParticipationRules.accepting(group.isParticipationOpen(), group.getStatus())) {
+                // A closed page gets no reminder; it goes if the page opens again.
+                continue;
+            }
+            User sender = userDao.findById(campaign.getCreatedByUserId()).orElse(null);
+            int sent = remind(campaign.getEsSmallGroupCampaignId(), null);
+            EsSmallGroupCampaign fresh = campaignDao.findById(campaign.getEsSmallGroupCampaignId()).orElse(campaign);
+            fresh.setReminderSentAt(LocalDateTime.now());
+            campaignDao.save(fresh);
+            EsInitiative initiative = new EsInitiativeDao().findById(group.getEsInitiativeId()).orElse(null);
+            if (initiative != null) {
+                record(initiative, group, sender, sent == 0
+                        ? "The planned reminder about the " + group.getSmallGroupName() + " small group went to no one:"
+                                + " everyone had answered, bounced, or was emailed in the last day."
+                        : "Sent the planned reminder to " + ReviewTimes.count(sent, "person", "people") + " about the "
+                                + group.getSmallGroupName() + " small group.");
+            }
+        }
     }
 
-    private void sendOne(EsSmallGroupCampaign campaign, EsInitiative initiative, EsSmallGroup group, User sender,
-            EsSmallGroupInvitation invitation) {
+    /**
+     * Emails the reminder to everyone in the campaign it would reach now. Runs on
+     * the scheduler's thread. {@code staff}: who asked for it by hand, or null for
+     * the planned one. Returns how many were sent.
+     */
+    private int remind(Long campaignId, User staff) {
+        EsSmallGroupCampaign campaign = campaignDao.findById(campaignId).orElse(null);
+        if (campaign == null) {
+            return 0;
+        }
+        EsSmallGroup group = new EsSmallGroupDao().findById(campaign.getEsSmallGroupId()).orElse(null);
+        EsInitiative initiative = group == null ? null
+                : new EsInitiativeDao().findById(group.getEsInitiativeId()).orElse(null);
+        User sender = userDao.findById(campaign.getCreatedByUserId()).orElse(staff);
+        if (initiative == null || sender == null) {
+            return 0;
+        }
+        int sent = 0;
+        for (EsSmallGroupInvitation invitation : invitationDao.findByCampaignId(campaignId)) {
+            if (SmallGroupCampaignRules.remindable(invitation, LocalDateTime.now())
+                    && deliver(campaign, initiative, group, sender, invitation, true)) {
+                sent++;
+            }
+        }
+        return sent;
+    }
+
+    /** Emails one person the invitation, or the reminder. Returns whether it went. */
+    private boolean deliver(EsSmallGroupCampaign campaign, EsInitiative initiative, EsSmallGroup group, User sender,
+            EsSmallGroupInvitation invitation, boolean reminder) {
         try {
             if (subscriptionDao.hasGeneralUnsubscribed(invitation.getEmailNormalized())) {
                 // Opted out since the campaign was made: left waiting, never sent.
-                return;
+                return false;
             }
             if (invitation.getToken() == null) {
                 invitation.setToken(SmallGroupParticipationService.newToken());
@@ -238,12 +442,20 @@ public class SmallGroupCampaignService {
             User recipient = userFor(invitation.getUserId(), invitation.getEmailNormalized());
             String firstName = recipient != null ? recipient.getFirstName() : rosterFirstName(initiative, invitation);
             EmailMessage message = message(initiative, group, invitation.getEmail(), firstName, recipient,
-                    invitation.getToken(), campaign.getOrganizerNote(), sender);
+                    invitation.getToken(), campaign.getOrganizerNote(), sender,
+                    reminder ? invitation.getInvitedAt() : null);
             EmailService.SendResult result = new EmailService().send(message);
-            invitation.setInvitedAt(LocalDateTime.now());
+            if (reminder) {
+                invitation.setRemindedAt(LocalDateTime.now());
+            } else {
+                invitation.setInvitedAt(LocalDateTime.now());
+            }
             invitationDao.save(invitation);
             log(message, recipient, invitation, result);
-            markInvited(initiative, group, sender, invitation);
+            if (!reminder) {
+                markInvited(initiative, group, sender, invitation);
+            }
+            return true;
         } catch (EmailService.EmailSendException ex) {
             String code = ex.getSmtpReplyCode();
             if (code != null && code.startsWith("5")) {
@@ -255,6 +467,7 @@ public class SmallGroupCampaignService {
         } catch (RuntimeException ex) {
             LOGGER.log(Level.WARNING, "Could not send the Small Group invitation to " + invitation.getEmail(), ex);
         }
+        return false;
     }
 
     /** Section 8.3: being sent an invitation moves a Prospect to Invited, with a timeline entry. */
@@ -276,7 +489,7 @@ public class SmallGroupCampaignService {
     private void log(EmailMessage message, User recipient, EsSmallGroupInvitation invitation,
             EmailService.SendResult result) {
         EmailSendLog entry = new EmailSendLog();
-        entry.setEmailReason(EmailReason.SMALL_GROUP_INVITATION);
+        entry.setEmailReason(message.reason());
         entry.setRecipientEmail(invitation.getEmail());
         entry.setRecipientEmailNormalized(invitation.getEmailNormalized());
         entry.setUserId(recipient == null ? null : recipient.getUserId());
@@ -291,8 +504,9 @@ public class SmallGroupCampaignService {
     // The email
     // ------------------------------------------------------------------
 
+    /** The invitation, or with {@code invitedAt} the reminder of the invitation sent then. */
     EmailMessage message(EsInitiative initiative, EsSmallGroup group, String to, String firstName, User recipient,
-            String token, String note, User sender) {
+            String token, String note, User sender, LocalDateTime invitedAt) {
         ZoneId zone = ReviewTimes.zone(recipient);
         boolean groupOpen = !SmallGroupParticipationRules.groupClosed(group.getGroupRegistrationClosesAt(),
                 LocalDateTime.now());
@@ -303,7 +517,8 @@ public class SmallGroupCampaignService {
                 day(group.getCycleStartDate()),
                 group.getGroupRegistrationClosesAt() == null ? null
                         : ReviewTimes.full(group.getGroupRegistrationClosesAt(), zone),
-                pageUrl, groupOpen, note, senderName(sender), sender == null ? null : sender.getEmail()));
+                pageUrl, groupOpen, note, senderName(sender), sender == null ? null : sender.getEmail(),
+                invitedAt == null ? null : ReviewTimes.date(invitedAt)));
     }
 
     static String day(LocalDate date) {

@@ -52,28 +52,43 @@ public final class EmailTemplates {
      * pre-selected answer that the page asks them to confirm. {@code closesText}:
      * when Group registration closes, in the recipient's zone, or null.
      * {@code groupOpen}: false once Group registration has closed, so the Group
-     * choice is left out.
+     * choice is left out. {@code invitedOnText}: for the reminder, the day the
+     * invitation was sent ("15 December 2026"); null for the invitation itself.
      */
     public record SmallGroupInvite(String to, String firstName, String groupName, String initiativeName,
             String description, String cycleStartText, String closesText, String pageUrl, boolean groupOpen,
-            String organizerNote, String senderName, String senderEmail) {
+            String organizerNote, String senderName, String senderEmail, String invitedOnText) {
+
+        public boolean reminder() {
+            return invitedOnText != null;
+        }
     }
 
     public static EmailMessage smallGroupInvitationMessage(SmallGroupInvite invite) {
         String group = invite.groupName();
-        String subject = "Join the " + group + " work group?"
+        boolean reminder = invite.reminder();
+        String subject = (reminder ? "Reminder: join the " : "Join the ") + group + " work group?"
                 + (invite.closesText() != null && invite.groupOpen() ? " Answer by " + dayOf(invite.closesText()) : "");
         String sender = invite.senderName() == null || invite.senderName().isBlank() ? null : invite.senderName().trim();
-        EmailMessage.Builder builder = EmailMessage.builder(EmailReason.SMALL_GROUP_INVITATION, invite.to(), subject)
+        EmailMessage.Builder builder = EmailMessage.builder(reminder ? EmailReason.SMALL_GROUP_REMINDER
+                : EmailReason.SMALL_GROUP_INVITATION, invite.to(), subject)
                 .preheader(invite.initiativeName() + ": tell us whether you'd like to join the group, review its"
                         + " work, or just follow along.")
                 .contextLine(invite.initiativeName() + " \u00b7 " + group)
-                .heading("Would you like to join the " + group + " work group?");
+                .heading(reminder ? "A reminder: would you like to join the " + group + " work group?"
+                        : "Would you like to join the " + group + " work group?");
         if (invite.firstName() != null && !invite.firstName().isBlank()) {
             builder.paragraph("Hi " + invite.firstName().trim() + ",");
         }
-        for (String paragraph : EmailMessage.splitParagraphs(invite.organizerNote())) {
-            builder.paragraph(paragraph);
+        if (reminder) {
+            // The reminder leaves the organizer's note out: it was in the invitation.
+            builder.paragraph((sender == null ? "We" : sender) + " invited you to this work group on "
+                    + invite.invitedOnText() + ", and we haven't heard back from you yet. One click below tells us"
+                    + " what you'd like.");
+        } else {
+            for (String paragraph : EmailMessage.splitParagraphs(invite.organizerNote())) {
+                builder.paragraph(paragraph);
+            }
         }
         if (invite.description() != null && !invite.description().isBlank()) {
             builder.paragraph(invite.description().trim());

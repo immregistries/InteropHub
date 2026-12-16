@@ -890,7 +890,7 @@ public class EsInitiativeServlet extends HttpServlet {
         String target = request.getContextPath() + "/es/initiatives/" + current.getInitiativeCode() + suffix;
         String query = request.getQueryString();
         if (query != null && !query.isBlank() && query.indexOf('\r') < 0 && query.indexOf('\n') < 0
-                && !"commit".equals(param(request, "action"))) {
+                && !"commit".equals(param(request, "action")) && !request.getRequestURI().endsWith("/invite")) {
             target += "?" + query;
         }
         response.sendRedirect(target + fragment);
@@ -1323,7 +1323,7 @@ public class EsInitiativeServlet extends HttpServlet {
             return;
         }
         if (parts.length == 4 && "invite".equals(parts[3])) {
-            renderInvite(request, response, initiative, group, level, input, null);
+            renderInvite(request, response, user, initiative, group, level, input, null);
             return;
         }
         if (parts.length != 3) {
@@ -1454,17 +1454,58 @@ public class EsInitiativeServlet extends HttpServlet {
             SmallGroupCampaignService.Preview preview = campaignId != null
                     ? campaigns.previewAdd(user, initiative, group, campaignId, emails)
                     : campaigns.preview(user, initiative, group, inviteChoice(request, emails), param(request, "note"));
-            renderInvite(request, response, initiative, group, level, FormInput.none(), preview);
+            renderInvite(request, response, user, initiative, group, level, FormInput.none(), preview);
             return;
         }
-        if (!SmallGroupInvitePageRenderer.SEND.equals(action)) {
-            throw new IllegalArgumentException("That action is not recognized.");
+        String back = "/small-groups/" + group.getEsSmallGroupId();
+        String campaignPage = back + "/invite?campaign=" + campaignId;
+        ZoneId zone = ReviewTimes.zone(user);
+        switch (action == null ? "" : action) {
+            case SmallGroupInvitePageRenderer.SEND -> {
+                if (campaignId != null) {
+                    int count = campaigns.addPeople(user, initiative, group, campaignId, emails);
+                    flash(request, "success", "Adding " + ReviewTimes.count(count, "person", "people")
+                            + " to the invitation. They get the same email, when the invitation sends.");
+                } else {
+                    boolean later = "later".equals(param(request, "when"));
+                    LocalDateTime sendAt = later ? localTime(param(request, "sendAt"), zone) : null;
+                    if (later && sendAt == null) {
+                        throw new IllegalArgumentException("Choose when to send the invitation, or send it now.");
+                    }
+                    int count = campaigns.send(user, initiative, group, inviteChoice(request, emails),
+                            param(request, "note"), sendAt, localTime(param(request, "reminderAt"), zone));
+                    flash(request, "success", (later ? "The invitation to " + ReviewTimes.count(count, "person",
+                            "people") + " sends " + ReviewTimes.shortTime(sendAt, zone) + "."
+                            : "Sending the invitation to " + ReviewTimes.count(count, "person", "people") + ".")
+                            + " Each gets their own link; the list below shows how far it has got.");
+                }
+                redirect(response, request, initiative, back);
+            }
+            case SmallGroupInvitePageRenderer.SCHEDULE -> {
+                campaigns.schedule(user, initiative, group, campaignId, localTime(param(request, "sendAt"), zone),
+                        localTime(param(request, "reminderAt"), zone));
+                flash(request, "success", "Saved.");
+                redirect(response, request, initiative, campaignPage);
+            }
+            case SmallGroupInvitePageRenderer.SEND_NOW -> {
+                campaigns.sendNow(user, initiative, group, campaignId);
+                flash(request, "success", "Sending the invitation now.");
+                redirect(response, request, initiative, back);
+            }
+            case SmallGroupInvitePageRenderer.REMIND -> {
+                int count = campaigns.remindNow(user, initiative, group, campaignId);
+                flash(request, "success", "Sending a reminder to " + ReviewTimes.count(count, "person", "people")
+                        + ".");
+                redirect(response, request, initiative, campaignPage);
+            }
+            case SmallGroupInvitePageRenderer.BOUNCED -> {
+                campaigns.markBounced(user, initiative, group, param(request, "email"));
+                flash(request, "success", "Marked " + param(request, "email").trim() + " as bounced. No reminders"
+                        + " go to it.");
+                redirect(response, request, initiative, campaignId == null ? back : campaignPage);
+            }
+            default -> throw new IllegalArgumentException("That action is not recognized.");
         }
-        int count = campaignId != null ? campaigns.addPeople(user, initiative, group, campaignId, emails)
-                : campaigns.send(user, initiative, group, inviteChoice(request, emails), param(request, "note"));
-        flash(request, "success", "Sending the invitation to " + ReviewTimes.count(count, "person", "people")
-                + ". Each gets their own link; the list below shows how far it has got.");
-        redirect(response, request, initiative, "/small-groups/" + group.getEsSmallGroupId());
     }
 
     private SmallGroupCampaignAudience.Choice inviteChoice(HttpServletRequest request, List<String> emails) {
@@ -1503,7 +1544,12 @@ public class EsInitiativeServlet extends HttpServlet {
         return list;
     }
 
-    private void renderInvite(HttpServletRequest request, HttpServletResponse response, EsInitiative initiative,
+    private static String orEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    private void renderInvite(HttpServletRequest request, HttpServletResponse response, User user,
+            EsInitiative initiative,
             EsSmallGroup group, InitiativeAccess.Level level, FormInput input,
             SmallGroupCampaignService.Preview preview) throws IOException {
         String back = "/small-groups/" + group.getEsSmallGroupId();
@@ -1560,22 +1606,26 @@ public class EsInitiativeServlet extends HttpServlet {
         }
         otherTopics.sort(java.util.Comparator.comparing(topic -> topic.getTopicName() == null ? ""
                 : topic.getTopicName().toLowerCase(java.util.Locale.ROOT)));
-        String sentBy = null;
+        SmallGroupCampaignService.Summary summary = null;
         if (campaign != null) {
-            for (SmallGroupCampaignService.Summary summary : campaigns.summaries(group)) {
-                if (summary.campaign().getEsSmallGroupCampaignId().equals(campaign.getEsSmallGroupCampaignId())) {
-                    sentBy = summary.createdBy();
+            for (SmallGroupCampaignService.Summary each : campaigns.summaries(group)) {
+                if (each.campaign().getEsSmallGroupCampaignId().equals(campaign.getEsSmallGroupCampaignId())) {
+                    summary = each;
                 }
             }
         }
+        ZoneId zone = ReviewTimes.zone(user);
         SmallGroupInvitePageRenderer.Form form = new SmallGroupInvitePageRenderer.Form(topicIds, statuses,
                 posted ? (param(request, "emails") == null ? "" : param(request, "emails")) : "",
-                note == null ? "" : note, campaign);
+                note == null ? "" : note, campaign, posted && "later".equals(param(request, "when")),
+                posted ? orEmpty(param(request, "sendAt")) : "",
+                posted ? orEmpty(param(request, "reminderAt")) : "");
         String base = request.getContextPath() + "/es/initiatives/" + initiative.getInitiativeCode() + back;
-        String smallSentBy = sentBy;
+        SmallGroupCampaignService.Summary campaignSummary = summary;
         page(request, response, "Invite people - " + group.getSmallGroupName() + " - InteropHub", initiative,
                 "small-groups", input, out -> SmallGroupInvitePageRenderer.page(out, base, initiative, group,
-                        groupTopic, primaryTopic, otherTopics, topicNames, form, preview, smallSentBy, input));
+                        groupTopic, primaryTopic, otherTopics, topicNames, form, preview, campaignSummary, zone,
+                        input));
     }
 
     /** A datetime-local value read in the zone, as a stored time; null when blank. */

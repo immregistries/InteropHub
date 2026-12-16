@@ -13,6 +13,7 @@ import org.airahub.interophub.model.EsInitiativeManager;
 import org.airahub.interophub.model.EsInitiativeMember;
 import org.airahub.interophub.model.EsInitiativeTimelineEntry;
 import org.airahub.interophub.model.EsSmallGroup;
+import org.airahub.interophub.model.EsSmallGroupCampaign;
 import org.airahub.interophub.model.EsSmallGroupParticipant;
 import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.EsTopicMeeting;
@@ -583,18 +584,38 @@ final class SmallGroupPageRenderer {
                 + "</caption><thead><tr>");
         out.println("            <th scope=\"col\">Sent</th><th scope=\"col\">By</th><th scope=\"col\">Emailed</th>"
                 + "<th scope=\"col\">Waiting to send</th><th scope=\"col\">Answered</th><th scope=\"col\">Bounced</th>"
+                + "<th scope=\"col\">Reminder</th>"
                 + (accepting ? "<th scope=\"col\"><span class=\"aira-visually-hidden\">Actions</span></th>" : ""));
         out.println("          </tr></thead><tbody>");
         for (SmallGroupCampaignService.Summary summary : campaigns) {
-            out.println("            <tr><td>" + InitiativeHtml.esc(ReviewTimes.date(summary.campaign().getCreatedAt()))
+            EsSmallGroupCampaign campaign = summary.campaign();
+            String sent = summary.sent()
+                    ? ReviewTimes.date(campaign.getSentAt() != null ? campaign.getSentAt() : campaign.getCreatedAt())
+                    : "Sends " + ReviewTimes.date(campaign.getSendAt());
+            out.println("            <tr><td>" + InitiativeHtml.esc(sent)
                     + "</td><td>" + InitiativeHtml.esc(summary.createdBy() == null ? "" : summary.createdBy())
                     + "</td><td>" + summary.invited() + "</td><td>" + summary.waiting() + "</td><td>"
-                    + summary.answered() + "</td><td>" + summary.bounced() + "</td>"
+                    + summary.answered() + "</td><td>" + summary.bounced() + "</td><td>"
+                    + InitiativeHtml.esc(reminderText(summary)) + "</td>"
                     + (accepting ? "<td><a class=\"aira-inline-link\" href=\"" + attr(base + "/invite?campaign="
-                            + summary.campaign().getEsSmallGroupCampaignId()) + "\">Add people</a></td>" : "")
+                            + campaign.getEsSmallGroupCampaignId()) + "\">Reminders and adding people</a></td>" : "")
                     + "</tr>");
         }
         out.println("          </tbody></table></div>");
+    }
+
+    /** "Planned for 5 January 2027", "3 sent, last on 6 January 2027", or "None". */
+    static String reminderText(SmallGroupCampaignService.Summary summary) {
+        EsSmallGroupCampaign campaign = summary.campaign();
+        StringBuilder text = new StringBuilder();
+        if (summary.reminded() > 0) {
+            text.append(summary.reminded()).append(" sent, last on ").append(ReviewTimes.date(summary.lastReminded()));
+        }
+        if (campaign.getReminderAt() != null && campaign.getReminderSentAt() == null) {
+            text.append(text.length() == 0 ? "Planned for " : "; planned for ")
+                    .append(ReviewTimes.date(campaign.getReminderAt()));
+        }
+        return text.length() == 0 ? "None" : text.toString();
     }
 
     /** Section 5.5: a link that opens the participation page as one person, without signing in. */
