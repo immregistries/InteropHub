@@ -1349,11 +1349,16 @@ public class EsInitiativeServlet extends HttpServlet {
             members.put(member.getEsInitiativeMemberId(), member);
         }
         List<SmallGroupPageRenderer.ParticipantRow> participants = new ArrayList<>();
+        org.airahub.interophub.service.SmallGroupMeetingService.Overview meetingOverview =
+                new org.airahub.interophub.service.SmallGroupMeetingService().overview(group);
         for (EsSmallGroupParticipant row : rows) {
             if (row.getParticipantStatus() != EsSmallGroupParticipant.Status.ACTIVE) {
                 continue;
             }
-            participants.add(new SmallGroupPageRenderer.ParticipantRow(row, members.get(row.getEsInitiativeMemberId())));
+            EsInitiativeMember member = members.get(row.getEsInitiativeMemberId());
+            participants.add(new SmallGroupPageRenderer.ParticipantRow(row, member,
+                    member == null ? null : meetingOverview.summary(member.getUserId()),
+                    !meetingOverview.meetings().isEmpty()));
         }
         List<EsSmallGroup> earlier = new ArrayList<>();
         for (EsSmallGroup candidate : smallGroups.list(initiative.getEsInitiativeId())) {
@@ -1579,7 +1584,8 @@ public class EsInitiativeServlet extends HttpServlet {
         SmallGroupCoveragePageRenderer.Filter filter = new SmallGroupCoveragePageRenderer.Filter(
                 enumOrNull(SmallGroupCoverage.Reached.class, param(request, "reached")),
                 blankToNull(param(request, "answer")), blankToNull(param(request, "org")),
-                enumOrNull(SmallGroupCoverage.OrgState.class, param(request, "orgState")));
+                enumOrNull(SmallGroupCoverage.OrgState.class, param(request, "orgState")),
+                enumOrNull(SmallGroupCoverage.Meetings.class, param(request, "meetings")));
         String base = request.getContextPath() + "/es/initiatives/" + initiative.getInitiativeCode() + back;
         page(request, response, "Coverage - " + group.getSmallGroupName() + " - InteropHub", initiative,
                 "small-groups", input, out -> SmallGroupCoveragePageRenderer.page(out, base, group, report, filter));

@@ -405,7 +405,9 @@ public class SmallGroupCampaignService {
         if (facts != null && facts.roundId() != null) {
             kickoff = new GuideReviewService().statusLabels(facts.roundId());
         }
-        return SmallGroupCoverage.build(invitations, participants, members, orgs, names, kickoff);
+        Map<Long, SmallGroupMeetingRules.Summary> meetings = new SmallGroupMeetingService().overview(group)
+                .summaries(userIds);
+        return SmallGroupCoverage.build(invitations, participants, members, orgs, names, kickoff, meetings);
     }
 
     // ------------------------------------------------------------------

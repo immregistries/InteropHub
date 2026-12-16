@@ -9,6 +9,7 @@ import org.airahub.interophub.model.EsSmallGroup;
 import org.airahub.interophub.service.ReviewTimes;
 import org.airahub.interophub.service.SmallGroupCoverage;
 import org.airahub.interophub.service.SmallGroupCoverage.Answer;
+import org.airahub.interophub.service.SmallGroupCoverage.Meetings;
 import org.airahub.interophub.service.SmallGroupCoverage.OrgState;
 import org.airahub.interophub.service.SmallGroupCoverage.Person;
 import org.airahub.interophub.service.SmallGroupCoverage.Reached;
@@ -26,13 +27,16 @@ final class SmallGroupCoveragePageRenderer {
     static final String NO_ORG = "none";
 
     /** The chosen filters; null means any. */
-    record Filter(Reached reached, String answer, String org, OrgState orgState) {
+    record Filter(Reached reached, String answer, String org, OrgState orgState, Meetings meetings) {
 
         boolean any() {
-            return reached != null || answer != null || org != null;
+            return reached != null || answer != null || org != null || meetings != null;
         }
 
         boolean matches(Person person) {
+            if (meetings != null && person.meetings() != meetings) {
+                return false;
+            }
             if (reached != null && person.reached() != reached) {
                 return false;
             }
@@ -97,6 +101,11 @@ final class SmallGroupCoveragePageRenderer {
         for (Map.Entry<Answer, Integer> entry : report.answerCounts().entrySet()) {
             stat(out, base, entry.getValue(), entry.getKey().label(), "answer", entry.getKey().name());
         }
+        Map<Meetings, Integer> meetingCounts = report.meetingCounts();
+        for (Map.Entry<Meetings, Integer> entry : meetingCounts.entrySet()) {
+            stat(out, base, entry.getValue(), "Meetings: " + entry.getKey().label(), "meetings",
+                    entry.getKey().name());
+        }
         out.println("          </div>");
 
         out.println("          <form class=\"aira-toolbar\" method=\"get\" action=\"" + attr(base) + "\">");
@@ -115,6 +124,14 @@ final class SmallGroupCoveragePageRenderer {
         option(out, FOLLOW_UP, "To follow up (no answer yet or following)", FOLLOW_UP.equals(filter.answer()));
         for (Answer answer : Answer.values()) {
             option(out, answer.name(), answer.label(), answer.name().equals(filter.answer()));
+        }
+        out.println("                </select></div>");
+        out.println("              <div class=\"aira-field\"><label class=\"aira-label\" for=\"meetings\">Meetings"
+                + " (Group)</label>");
+        out.println("                <select class=\"aira-select\" id=\"meetings\" name=\"meetings\">");
+        option(out, "", "Any", filter.meetings() == null);
+        for (Meetings meetings : Meetings.values()) {
+            option(out, meetings.name(), meetings.label(), meetings == filter.meetings());
         }
         out.println("                </select></div>");
         out.println("              <div class=\"aira-field\"><label class=\"aira-label\" for=\"org\">Organization"
@@ -142,7 +159,8 @@ final class SmallGroupCoveragePageRenderer {
         } else {
             out.println("          <div class=\"aira-table-wrap\"><table class=\"aira-table aira-table--compact\">"
                     + "<thead><tr><th scope=\"col\">Person</th><th scope=\"col\">Organization</th>"
-                    + "<th scope=\"col\">Reached</th><th scope=\"col\">Answer</th><th scope=\"col\">How they came</th>"
+                    + "<th scope=\"col\">Reached</th><th scope=\"col\">Answer</th><th scope=\"col\">Meetings</th>"
+                    + "<th scope=\"col\">How they came</th>"
                     + "<th scope=\"col\">Next steps</th></tr></thead><tbody>");
             for (Person person : shown) {
                 String name = person.name() == null || person.name().isBlank() ? person.email() : person.name();
@@ -155,6 +173,7 @@ final class SmallGroupCoveragePageRenderer {
                         + "</td><td>" + esc(person.reached().label()) + when(person.reachedAt())
                         + "</td><td><span class=\"aira-badge " + answerBadge(person.answer()) + "\">"
                         + esc(person.answer().label()) + "</span>" + when(person.answeredAt())
+                        + "</td><td>" + meetingsCell(person)
                         + "</td><td>" + esc(person.source())
                         + "</td><td>" + (person.kickoff() == null ? "" : "Kickoff round: " + esc(person.kickoff()))
                         + "</td></tr>");
@@ -211,6 +230,16 @@ final class SmallGroupCoveragePageRenderer {
         }
         out.println("        </div>");
         out.println("      </section>");
+    }
+
+    /** "Can't attend 3 of 6", flagged when they'll miss two or more. */
+    static String meetingsCell(Person person) {
+        if (person.meetings() == null) {
+            return "";
+        }
+        String text = esc(person.meetingsDetail());
+        return person.meetings() == Meetings.MISS_MANY
+                ? "<span class=\"aira-badge aira-badge--warning\">" + text + "</span>" : text;
     }
 
     private static void stat(PrintWriter out, String base, int value, String label, String param, String code) {

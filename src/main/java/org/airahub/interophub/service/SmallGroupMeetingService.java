@@ -57,16 +57,39 @@ public class SmallGroupMeetingService {
                 SmallGroupMeetingRules.offerSwitch(lines, participant == null ? null : participant.getGroupKeptAt()));
     }
 
-    /**
-     * Every answer for the group's meetings, by user id then meeting id: for the
-     * organizer's views (participant table and Coverage).
-     */
-    public Map<Long, Map<Long, EsMeetingAvailability>> answersByUser(List<EsMeeting> meetings) {
+    /** The group's meetings and everyone's answers, for the organizer's views (participant table and Coverage). */
+    public record Overview(List<EsMeeting> meetings, Map<Long, Map<Long, EsMeetingAvailability>> answers,
+            Instant now) {
+
+        /** One person's totals; null when the group has no meetings yet or the person has no account. */
+        public Summary summary(Long userId) {
+            if (meetings.isEmpty() || userId == null) {
+                return null;
+            }
+            return SmallGroupMeetingRules.summary(SmallGroupMeetingRules.lines(meetings,
+                    answers.getOrDefault(userId, Map.of()), now));
+        }
+
+        /** Totals for each of these people, by user id (none for a group without meetings). */
+        public Map<Long, Summary> summaries(Collection<Long> userIds) {
+            Map<Long, Summary> result = new HashMap<>();
+            for (Long userId : userIds) {
+                Summary summary = summary(userId);
+                if (summary != null) {
+                    result.put(userId, summary);
+                }
+            }
+            return result;
+        }
+    }
+
+    public Overview overview(EsSmallGroup group) {
+        List<EsMeeting> meetings = meetings(group);
         Map<Long, Map<Long, EsMeetingAvailability>> byUser = new HashMap<>();
         for (EsMeetingAvailability answer : availabilityDao.findByMeetingIds(ids(meetings))) {
             byUser.computeIfAbsent(answer.getUserId(), key -> new HashMap<>()).put(answer.getEsMeetingId(), answer);
         }
-        return byUser;
+        return new Overview(meetings, byUser, Instant.now());
     }
 
     /**

@@ -37,7 +37,16 @@ final class SmallGroupPageRenderer {
             {"SOFTWARE", "Software"}
     };
 
-    record ParticipantRow(EsSmallGroupParticipant participant, EsInitiativeMember member) {
+    /**
+     * {@code meetings}: the person's step 2 totals (null without an account or meetings);
+     * {@code hasMeetings}: the group has meetings in its cycle.
+     */
+    record ParticipantRow(EsSmallGroupParticipant participant, EsInitiativeMember member,
+            org.airahub.interophub.service.SmallGroupMeetingRules.Summary meetings, boolean hasMeetings) {
+
+        ParticipantRow(EsSmallGroupParticipant participant, EsInitiativeMember member) {
+            this(participant, member, null, false);
+        }
     }
 
     private SmallGroupPageRenderer() {
@@ -227,10 +236,14 @@ final class SmallGroupPageRenderer {
             out.println("        <p class=\"aira-meta\">" + groupRows.size() + " in the Group, " + reviewerRows.size()
                     + (reviewerRows.size() == 1 ? " Reviewer" : " Reviewers")
                     + ". Group members attend the meetings and take on assignments. Reviewers review what the group produces.</p>");
+            boolean meetingsColumn = false;
+            for (ParticipantRow row : groupRows) {
+                meetingsColumn |= row.hasMeetings();
+            }
             participantTable(out, base, "Group", groupRows, peopleUrl, users, organizationNames, registeredIds,
-                    followingIds, registrationUrl, canEdit);
+                    followingIds, registrationUrl, canEdit, meetingsColumn);
             participantTable(out, base, "Reviewers", reviewerRows, peopleUrl, users, organizationNames, registeredIds,
-                    followingIds, registrationUrl, canEdit);
+                    followingIds, registrationUrl, canEdit, false);
         }
         out.println("      </section>");
         if (canEdit) {
@@ -244,7 +257,7 @@ final class SmallGroupPageRenderer {
 
     private static void participantTable(PrintWriter out, String base, String heading, List<ParticipantRow> rows,
             String peopleUrl, Map<Long, User> users, Map<Long, String> organizationNames, Set<Long> registeredIds,
-            Set<Long> followingIds, String registrationUrl, boolean canEdit) {
+            Set<Long> followingIds, String registrationUrl, boolean canEdit, boolean meetingsColumn) {
         out.println("        <h3>" + InitiativeHtml.esc(heading) + " (" + rows.size() + ")</h3>");
         if (rows.isEmpty()) {
             out.println("        <p class=\"aira-meta\">None yet.</p>");
@@ -252,7 +265,8 @@ final class SmallGroupPageRenderer {
         }
         out.println("        <div class=\"aira-table-wrap\"><table class=\"aira-table aira-table--compact\"><thead><tr>");
         out.println("          <th scope=\"col\">Name</th><th scope=\"col\">Organization</th><th scope=\"col\">Email</th>");
-        out.println("          <th scope=\"col\">Level</th><th scope=\"col\">Role or team</th><th scope=\"col\">Registered</th><th scope=\"col\">Follows topic</th>");
+        out.println("          <th scope=\"col\">Level</th><th scope=\"col\">Role or team</th><th scope=\"col\">Registered</th><th scope=\"col\">Follows topic</th>"
+                + (meetingsColumn ? "<th scope=\"col\">Meetings</th>" : ""));
         if (canEdit) {
             out.println("          <th scope=\"col\"><span class=\"aira-visually-hidden\">Remove</span></th>");
         }
@@ -319,6 +333,9 @@ final class SmallGroupPageRenderer {
             out.println("            </td>");
             boolean follows = memberId != null && followingIds != null && followingIds.contains(memberId);
             out.println("            <td>" + (follows ? "✓" : "—") + "</td>");
+            if (meetingsColumn) {
+                out.println("            <td>" + meetingsCell(row) + "</td>");
+            }
             if (canEdit) {
                 out.println("            <td><button class=\"aira-button aira-button--link\" type=\"button\" data-dialog-open=\"remove-participant\" data-record-id=\""
                         + row.participant().getEsSmallGroupParticipantId() + "\" data-dialog-title=\"Remove "
@@ -328,6 +345,21 @@ final class SmallGroupPageRenderer {
             out.println("          </tr>");
         }
         out.println("        </tbody></table></div>");
+    }
+
+    /** Section 5.3: "Can't attend 3 of 6", flagged when they'll miss two or more. */
+    private static String meetingsCell(ParticipantRow row) {
+        org.airahub.interophub.service.SmallGroupMeetingRules.Summary summary = row.meetings();
+        if (summary == null) {
+            return "<span class=\"aira-meta\">Not answered</span>";
+        }
+        String text = InitiativeHtml.esc(org.airahub.interophub.service.SmallGroupMeetingRules.organizerLabel(summary));
+        if (summary.missesMany()) {
+            return "<span class=\"aira-badge aira-badge--warning\">" + text + "</span>"
+                    + (row.participant().getGroupKeptAt() != null
+                            ? "<br><span class=\"aira-meta\">Chose to stay in the group</span>" : "");
+        }
+        return text;
     }
 
     private static void bringIn(PrintWriter out, String base, EsInitiative initiative, PeopleToBringIn.Page page,

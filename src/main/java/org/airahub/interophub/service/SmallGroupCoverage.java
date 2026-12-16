@@ -22,7 +22,7 @@ import org.airahub.interophub.model.EsSmallGroupParticipant;
  * added without one), and one per organization on the initiative roster, showing
  * whether any of its contacts has been reached or has answered. Pure: no
  * database. Next steps shows the person's kickoff review round status (Small Group
- * design 6.4); the Meetings column and meeting invites come with the meeting pieces.
+ * design 6.4); Meetings shows a Group member's answers to step 2 (Section 5.3).
  */
 public final class SmallGroupCoverage {
 
@@ -81,6 +81,38 @@ public final class SmallGroupCoverage {
         }
     }
 
+    /** A Group member's answers about the meetings (Section 8.2). */
+    public enum Meetings {
+        NOT_ANSWERED("Not answered"),
+        ALL("Can attend all"),
+        MISS_ONE("Can't attend 1"),
+        MISS_MANY("Can't attend 2 or more");
+
+        private final String label;
+
+        Meetings(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        /** Null when there are no meetings to answer for. */
+        public static Meetings of(SmallGroupMeetingRules.Summary summary) {
+            if (summary == null || summary.counted() == 0) {
+                return null;
+            }
+            if (summary.cantAttend() >= SmallGroupMeetingRules.MANY_MISSED) {
+                return MISS_MANY;
+            }
+            if (summary.cantAttend() == 1) {
+                return MISS_ONE;
+            }
+            return summary.toAnswer() > 0 ? NOT_ANSWERED : ALL;
+        }
+    }
+
     /** Whether an organization on the roster has a contact for this group. */
     public enum OrgState {
         NEEDS_CONTACT("Needs a contact"),
@@ -105,7 +137,14 @@ public final class SmallGroupCoverage {
     /** One person. {@code orgId}: their roster organization (es_initiative_organization id), or null. */
     public record Person(String name, String email, Long orgId, String organization, String rosterStatus,
             Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source,
-            String kickoff) {
+            String kickoff, Meetings meetings, String meetingsDetail) {
+
+        public Person(String name, String email, Long orgId, String organization, String rosterStatus,
+                Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source,
+                String kickoff) {
+            this(name, email, orgId, organization, rosterStatus, reached, reachedAt, answer, answeredAt, source, kickoff,
+                    null, null);
+        }
 
         public Person(String name, String email, Long orgId, String organization, String rosterStatus,
                 Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source) {
@@ -143,6 +182,16 @@ public final class SmallGroupCoverage {
                 }
             }
             return n;
+        }
+
+        public Map<Meetings, Integer> meetingCounts() {
+            Map<Meetings, Integer> counts = new EnumMap<>(Meetings.class);
+            for (Person person : people) {
+                if (person.meetings() != null) {
+                    counts.merge(person.meetings(), 1, Integer::sum);
+                }
+            }
+            return counts;
         }
 
         public Map<OrgState, Integer> orgCounts() {
@@ -198,6 +247,13 @@ public final class SmallGroupCoverage {
     /** {@code kickoff}: each reviewer's status label in the group's kickoff review round, by user id. */
     public static Report build(List<EsSmallGroupInvitation> invitations, List<ParticipantRow> participants,
             List<EsInitiativeMember> members, List<Org> orgs, Map<Long, String> names, Map<Long, String> kickoff) {
+        return build(invitations, participants, members, orgs, names, kickoff, Map.of());
+    }
+
+    /** {@code meetings}: each person's step 2 totals, by user id; shown for Group members only. */
+    public static Report build(List<EsSmallGroupInvitation> invitations, List<ParticipantRow> participants,
+            List<EsInitiativeMember> members, List<Org> orgs, Map<Long, String> names, Map<Long, String> kickoff,
+            Map<Long, SmallGroupMeetingRules.Summary> meetings) {
         Map<Long, EsInitiativeMember> membersById = new HashMap<>();
         Map<String, EsInitiativeMember> membersByEmail = new HashMap<>();
         Map<Long, EsInitiativeMember> membersByUser = new HashMap<>();
@@ -251,7 +307,8 @@ public final class SmallGroupCoverage {
                     : member == null ? null : member.getUserId();
             people.add(person(name(invitation.getUserId(), member, names), invitation.getEmail(), member, orgsById,
                     reached, reachedAt(invitation, reached), answer, answeredAt,
-                    sourceLabel(invitation.getSource()), userId == null ? null : kickoff.get(userId)));
+                    sourceLabel(invitation.getSource()), userId == null ? null : kickoff.get(userId),
+                    userId == null ? null : meetings.get(userId)));
         }
         for (ParticipantRow row : participants) {
             EsSmallGroupParticipant participant = row.participant();
@@ -264,7 +321,7 @@ public final class SmallGroupCoverage {
             people.add(person(name(userId, member, names),
                     member == null ? null : member.getEmail(), member, orgsById, Reached.ADDED,
                     participant.getCreatedAt(), level(participant), participant.getCreatedAt(), "Added by staff",
-                    userId == null ? null : kickoff.get(userId)));
+                    userId == null ? null : kickoff.get(userId), userId == null ? null : meetings.get(userId)));
         }
         people.sort(Comparator.comparing((Person p) -> sortKey(p.organization()))
                 .thenComparing(p -> sortKey(p.name() == null || p.name().isBlank() ? p.email() : p.name())));
@@ -308,12 +365,14 @@ public final class SmallGroupCoverage {
 
     private static Person person(String name, String email, EsInitiativeMember member, Map<Long, Org> orgsById,
             Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source,
-            String kickoff) {
+            String kickoff, SmallGroupMeetingRules.Summary meetings) {
         Long orgId = member == null ? null : member.getEsInitiativeOrganizationId();
         Org org = orgId == null ? null : orgsById.get(orgId);
+        Meetings state = answer == Answer.GROUP ? Meetings.of(meetings) : null;
         return new Person(name, email, org == null ? null : orgId, org == null ? null : org.name(),
                 member == null || member.getMemberStatus() == null ? null : member.getMemberStatus().getLabel(),
-                reached, reachedAt, answer, answeredAt, source, kickoff);
+                reached, reachedAt, answer, answeredAt, source, kickoff, state,
+                state == null ? null : SmallGroupMeetingRules.organizerLabel(meetings));
     }
 
     private static Answer level(EsSmallGroupParticipant participant) {
@@ -358,7 +417,7 @@ public final class SmallGroupCoverage {
     private static final DateTimeFormatter CSV_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT);
 
     static final List<String> PEOPLE_HEADERS = List.of("Name", "Email", "Organization", "Roster status", "Reached",
-            "Reached on", "Answer", "Answered on", "Follow up", "How they came", "Kickoff round");
+            "Reached on", "Answer", "Answered on", "Meetings", "Follow up", "How they came", "Kickoff round");
     static final List<String> ORG_HEADERS = List.of("Organization", "Roster status", "Contacts on roster",
             "Contacts reached", "Contacts answered", "Answers", "Coverage");
 
@@ -368,7 +427,7 @@ public final class SmallGroupCoverage {
         for (Person p : people) {
             line(csv, List.of(nz(p.name()), nz(p.email()), nz(p.organization()), nz(p.rosterStatus()),
                     p.reached().label(), date(p.reachedAt(), zone), p.answer().label(), date(p.answeredAt(), zone),
-                    p.answer().followUp() ? "Yes" : "No", nz(p.source()), nz(p.kickoff())));
+                    nz(p.meetingsDetail()), p.answer().followUp() ? "Yes" : "No", nz(p.source()), nz(p.kickoff())));
         }
         return csv.toString();
     }

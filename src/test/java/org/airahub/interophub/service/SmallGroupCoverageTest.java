@@ -95,6 +95,47 @@ class SmallGroupCoverageTest {
     }
 
     @Test
+    void groupMembersShowTheirMeetingAnswersAndTwoOrMoreMissedIsFlagged() {
+        EsInitiativeMember ann = member(1L, "ann@state.gov", 10L, "Ann", "Lee");
+        ann.setUserId(101L);
+        EsInitiativeMember bob = member(2L, "bob@state.gov", 10L, "Bob", "Day");
+        bob.setUserId(102L);
+        EsInitiativeMember cat = member(3L, "cat@school.org", 20L, "Cat", "Ray");
+        cat.setUserId(103L);
+        List<SmallGroupCoverage.ParticipantRow> rows = List.of(
+                new SmallGroupCoverage.ParticipantRow(participant(1L, EsSmallGroupParticipant.Level.GROUP), ann),
+                new SmallGroupCoverage.ParticipantRow(participant(2L, EsSmallGroupParticipant.Level.GROUP), bob),
+                new SmallGroupCoverage.ParticipantRow(participant(3L, EsSmallGroupParticipant.Level.REVIEWER), cat));
+        Map<Long, SmallGroupMeetingRules.Summary> meetings = Map.of(
+                101L, new SmallGroupMeetingRules.Summary(6, 3, 3, 0),
+                102L, new SmallGroupMeetingRules.Summary(6, 6, 0, 0),
+                103L, new SmallGroupMeetingRules.Summary(6, 0, 0, 6));
+        SmallGroupCoverage.Report report = SmallGroupCoverage.build(List.of(), rows, List.of(ann, bob, cat),
+                List.of(), Map.of(), Map.of(), meetings);
+        Person annRow = find(report.people(), "ann@state.gov");
+        assertEquals(SmallGroupCoverage.Meetings.MISS_MANY, annRow.meetings());
+        assertEquals("Can't attend 3 of 6", annRow.meetingsDetail());
+        assertEquals(SmallGroupCoverage.Meetings.ALL, find(report.people(), "bob@state.gov").meetings());
+        // Reviewers aren't asked about the meetings.
+        assertEquals(null, find(report.people(), "cat@school.org").meetings());
+        assertEquals(Map.of(SmallGroupCoverage.Meetings.MISS_MANY, 1, SmallGroupCoverage.Meetings.ALL, 1),
+                report.meetingCounts());
+        assertEquals(SmallGroupCoverage.Meetings.MISS_ONE,
+                SmallGroupCoverage.Meetings.of(new SmallGroupMeetingRules.Summary(6, 4, 1, 1)));
+        assertEquals(SmallGroupCoverage.Meetings.NOT_ANSWERED,
+                SmallGroupCoverage.Meetings.of(new SmallGroupMeetingRules.Summary(6, 4, 0, 2)));
+        assertEquals(null, SmallGroupCoverage.Meetings.of(new SmallGroupMeetingRules.Summary(0, 0, 0, 0)));
+    }
+
+    private static EsSmallGroupParticipant participant(Long memberId, EsSmallGroupParticipant.Level level) {
+        EsSmallGroupParticipant participant = new EsSmallGroupParticipant();
+        participant.setEsInitiativeMemberId(memberId);
+        participant.setParticipantStatus(EsSmallGroupParticipant.Status.ACTIVE);
+        participant.setParticipationLevel(level);
+        return participant;
+    }
+
+    @Test
     void theExportHasAHeaderAndOneLinePerPerson() {
         Person person = new Person("Ann Lee", "ann@state.gov", 10L, "State Health, Indiana", "Joined",
                 Reached.EMAILED, DAY, Answer.NONE, null, "Invitation email");
@@ -103,7 +144,8 @@ class SmallGroupCoverageTest {
         assertEquals(2, lines.length);
         assertTrue(lines[0].startsWith("Name,Email,Organization,Roster status,Reached,Reached on,Answer"));
         assertTrue(lines[1].contains("\"State Health, Indiana\""));
-        assertTrue(lines[1].contains("Emailed,2026-12-16,No answer yet,,Yes,"));
+        assertTrue(lines[1].contains("Emailed,2026-12-16,No answer yet,,,Yes,"));
+        assertTrue(lines[0].contains(",Answered on,Meetings,Follow up,"));
         assertTrue(lines[0].endsWith(",How they came,Kickoff round"));
         String withKickoff = SmallGroupCoverage.peopleCsv(List.of(new Person("Ann Lee", "ann@state.gov", 10L,
                 "State Health, Indiana", "Joined", Reached.EMAILED, DAY, Answer.REVIEWER, DAY, "Invitation email",
