@@ -414,6 +414,11 @@ final class ChecklistPageRenderer {
         if (hint != null) {
             out.println("            <br /><span class=\"aira-meta\">" + InitiativeHtml.esc(hint) + "</span>");
         }
+        ChecklistHints.Link link = ChecklistHints.link(item.getCheckCode(), facts);
+        if (link != null) {
+            out.println("            <a class=\"aira-inline-link\" href=\"" + InitiativeHtml.esc(contextOf(action) + link.path())
+                    + "\">" + InitiativeHtml.esc(link.label()) + "</a>");
+        }
         out.println("          </td>");
         out.println("          <td>");
         if (editable) {
@@ -535,6 +540,12 @@ final class ChecklistPageRenderer {
                 + InitiativeHtml.esc(input.failed("add-phase") ? input.posted("title") : "") + "\" /></div>");
         InitiativePageRenderer.dialogActions(out, "add-phase", "Add phase");
         out.println("        </form></dialog>");
+    }
+
+    /** The context path, from a form action under {@code /es/}. */
+    static String contextOf(String action) {
+        int at = action == null ? -1 : action.indexOf("/es/");
+        return at < 0 ? "" : action.substring(0, at);
     }
 
     private static void dueCell(PrintWriter out, LocalDate due, ChecklistDueDates.Urgency urgency, boolean override) {

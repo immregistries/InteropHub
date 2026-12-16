@@ -2122,6 +2122,26 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         return new ArrayList<>(gaps.values());
     }
 
+    /**
+     * Each reviewer's status label in a round (Invited, Not started, Started,
+     * Complete, Not this round), by user id. No access check: for staff pages such
+     * as Small Group Coverage. Empty for an unknown round.
+     */
+    public Map<Long, String> statusLabels(long roundId) {
+        RoundRow round = store.round(roundId);
+        if (round == null) {
+            return Map.of();
+        }
+        List<RoundRow> rounds = store.rounds(round.documentId);
+        Map<Long, String> labels = new HashMap<>();
+        for (Map.Entry<Long, ReviewStatus.Reviewer> entry
+                : ReviewStatus.compute(data(round, rounds), store.comments(round.documentId)).entrySet()) {
+            ReviewStatus.Reviewer reviewer = entry.getValue();
+            labels.put(entry.getKey(), ReviewTimes.statusLabel(reviewer.status, reviewer.completedAfterClose(round)));
+        }
+        return labels;
+    }
+
     /** True when the user may grant access to the topic's private space. */
     public boolean canGrantSpaceAccess(User user, String documentKey) {
         Loaded loaded = requireAuthor(user, documentKey);

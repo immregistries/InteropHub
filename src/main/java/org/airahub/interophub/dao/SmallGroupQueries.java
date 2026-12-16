@@ -87,6 +87,43 @@ public final class SmallGroupQueries {
         }
     }
 
+    /** The group's own guide and the newest round on it drawn from the group (Small Group design 6.4). */
+    public record KickoffFacts(String documentKey, Long topicId, Integer roundNumber, String state, int reviewers,
+            Long roundId) {
+    }
+
+    /** Null when the guide is not found. A cancelled round does not count. */
+    public static KickoffFacts kickoff(Long guideDocumentId, Long smallGroupId) {
+        if (guideDocumentId == null || smallGroupId == null) {
+            return null;
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            EsGuideDocument document = session.get(EsGuideDocument.class, guideDocumentId);
+            if (document == null) {
+                return null;
+            }
+            List<org.airahub.interophub.model.EsGuideReviewRound> rounds = session.createQuery(
+                    "from EsGuideReviewRound r where r.guideDocumentId = :doc and r.state <> 'CANCELLED'"
+                            + " and exists (select s.reviewRoundSourceId from EsGuideReviewRoundSource s"
+                            + " where s.reviewRoundId = r.reviewRoundId and s.esSmallGroupId = :group)"
+                            + " order by r.roundNumber desc",
+                    org.airahub.interophub.model.EsGuideReviewRound.class)
+                    .setParameter("doc", guideDocumentId)
+                    .setParameter("group", smallGroupId)
+                    .setMaxResults(1)
+                    .getResultList();
+            if (rounds.isEmpty()) {
+                return new KickoffFacts(document.getDocumentKey(), document.getEsTopicId(), null, null, 0, null);
+            }
+            org.airahub.interophub.model.EsGuideReviewRound round = rounds.get(0);
+            Long reviewers = session.createQuery(
+                    "select count(m.reviewMemberId) from EsGuideReviewMember m where m.reviewRoundId = :round",
+                    Long.class).setParameter("round", round.getReviewRoundId()).uniqueResult();
+            return new KickoffFacts(document.getDocumentKey(), document.getEsTopicId(), round.getRoundNumber(),
+                    round.getState(), reviewers == null ? 0 : reviewers.intValue(), round.getReviewRoundId());
+        }
+    }
+
     /** The Topic Reference type a Small Group's own guide is written in (topic-reference-kit v0.31.0). */
     public static final String SMALL_GROUP_REFERENCE_TYPE = "small-group";
 

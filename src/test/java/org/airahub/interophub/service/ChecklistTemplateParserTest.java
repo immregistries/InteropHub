@@ -52,6 +52,21 @@ class ChecklistTemplateParserTest {
     }
 
     @Test
+    void smallGroupTemplateV2AddsTheKickoffRound() throws Exception {
+        ChecklistTemplateParser.Parsed v2 = parseFile("small-group-checklist-v2.md");
+        assertTrue(v2.ok(), v2.errorText());
+        assertEquals(2, v2.version());
+        assertEquals(47, v2.items().size());
+        ChecklistTemplateParser.Item kickoff = find(v2, "kickoff-round");
+        assertEquals("Roles and recruitment", kickoff.phase());
+        assertEquals("Open the kickoff review round on the group plan.", kickoff.title());
+        assertEquals("cycle-start", kickoff.dueAnchor());
+        assertEquals(-7, kickoff.dueOffsetDays());
+        assertEquals("kickoff-review-round", kickoff.checkCode());
+        assertTrue(kickoff.guidance().contains("with Both"));
+    }
+
+    @Test
     void missingKeyIsGeneratedAndGuidanceIsKept() {
         ChecklistTemplateParser.Parsed parsed = ChecklistTemplateParser.parse("""
                 # Example

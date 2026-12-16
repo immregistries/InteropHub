@@ -15,7 +15,35 @@ public final class ChecklistHints {
     public record GroupSignals(boolean topicHasActiveSeries, boolean seriesSelected, int unregisteredParticipants,
             int participantsMissingFollow, boolean cycleDatesSet, int meetingsInCycle, int agendaItems,
             int agendaItemsLinked, int meetingsMissingNotes, boolean orientationBundle,
-            boolean starterPacketDuringCycle) {
+            boolean starterPacketDuringCycle, Kickoff kickoff) {
+
+        public GroupSignals(boolean topicHasActiveSeries, boolean seriesSelected, int unregisteredParticipants,
+                int participantsMissingFollow, boolean cycleDatesSet, int meetingsInCycle, int agendaItems,
+                int agendaItemsLinked, int meetingsMissingNotes, boolean orientationBundle,
+                boolean starterPacketDuringCycle) {
+            this(topicHasActiveSeries, seriesSelected, unregisteredParticipants, participantsMissingFollow,
+                    cycleDatesSet, meetingsInCycle, agendaItems, agendaItemsLinked, meetingsMissingNotes,
+                    orientationBundle, starterPacketDuringCycle, null);
+        }
+
+        public GroupSignals withKickoff(Kickoff value) {
+            return new GroupSignals(topicHasActiveSeries, seriesSelected, unregisteredParticipants,
+                    participantsMissingFollow, cycleDatesSet, meetingsInCycle, agendaItems, agendaItemsLinked,
+                    meetingsMissingNotes, orientationBundle, starterPacketDuringCycle, value);
+        }
+    }
+
+    /**
+     * The kickoff review round (Small Group design 6.4): the newest round on the
+     * group's own Topic Reference that draws on the group. {@code setupPath} is the
+     * review rounds page (under the context path), with the group and Both chosen
+     * ahead when there is no round yet; null when no Topic Reference is linked.
+     */
+    public record Kickoff(String setupPath, Integer roundNumber, String state, int reviewers) {
+    }
+
+    /** A link shown after a hint. {@code path} is under the context path. */
+    public record Link(String label, String path) {
     }
 
     public record Facts(InitiativeRosterRules.Representation representation, int organizationsNeedingContact,
@@ -48,7 +76,39 @@ public final class ChecklistHints {
             case "series-exists", "members-registered-for-series", "members-follow-topic", "meetings-scheduled",
                     "agenda-topics-linked", "notes-finalized", "orientation-bundle", "technical-bundle" ->
                     groupHint(checkCode, facts.group());
+            case "kickoff-review-round" -> kickoff(facts.group() == null ? null : facts.group().kickoff());
             default -> null;
+        };
+    }
+
+    /** A link to act on the check, or null. */
+    public static Link link(String checkCode, Facts facts) {
+        if (!"kickoff-review-round".equals(checkCode) || facts == null || facts.group() == null
+                || facts.group().kickoff() == null || facts.group().kickoff().setupPath() == null) {
+            return null;
+        }
+        Kickoff kickoff = facts.group().kickoff();
+        return new Link(kickoff.roundNumber() == null ? "Set up the kickoff round" : "Open review rounds",
+                kickoff.setupPath());
+    }
+
+    private static String kickoff(Kickoff kickoff) {
+        if (kickoff == null) {
+            return null;
+        }
+        if (kickoff.setupPath() == null) {
+            return "Link the group's Topic Reference to this Small Group first (Edit details).";
+        }
+        if (kickoff.roundNumber() == null) {
+            return "No review round on the group's Topic Reference draws on this Small Group yet.";
+        }
+        String reviewers = kickoff.reviewers() + (kickoff.reviewers() == 1 ? " reviewer" : " reviewers");
+        String round = "Round " + kickoff.roundNumber();
+        return switch (kickoff.state() == null ? "" : kickoff.state()) {
+            case "PLANNED" -> round + " is planned, with " + reviewers + " so far.";
+            case "OPEN" -> round + " is open, with " + reviewers + ".";
+            case "PAST_DUE" -> round + " is past due, with " + reviewers + ".";
+            default -> round + " is over.";
         };
     }
 

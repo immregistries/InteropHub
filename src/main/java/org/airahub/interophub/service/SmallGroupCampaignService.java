@@ -23,6 +23,7 @@ import org.airahub.interophub.dao.EsSmallGroupDao;
 import org.airahub.interophub.dao.EsSmallGroupInvitationDao;
 import org.airahub.interophub.dao.EsSmallGroupParticipantDao;
 import org.airahub.interophub.dao.EsSubscriptionDao;
+import org.airahub.interophub.dao.SmallGroupQueries;
 import org.airahub.interophub.dao.UserDao;
 import org.airahub.interophub.model.EmailSendLog;
 import org.airahub.interophub.model.EsInitiative;
@@ -398,7 +399,13 @@ public class SmallGroupCampaignService {
                 names.put(user.getUserId(), name);
             }
         }
-        return SmallGroupCoverage.build(invitations, participants, members, orgs, names);
+        Map<Long, String> kickoff = Map.of();
+        SmallGroupQueries.KickoffFacts facts = SmallGroupQueries.kickoff(group.getGuideDocumentId(),
+                group.getEsSmallGroupId());
+        if (facts != null && facts.roundId() != null) {
+            kickoff = new GuideReviewService().statusLabels(facts.roundId());
+        }
+        return SmallGroupCoverage.build(invitations, participants, members, orgs, names, kickoff);
     }
 
     // ------------------------------------------------------------------

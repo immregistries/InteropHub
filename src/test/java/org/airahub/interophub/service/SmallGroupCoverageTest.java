@@ -104,6 +104,11 @@ class SmallGroupCoverageTest {
         assertTrue(lines[0].startsWith("Name,Email,Organization,Roster status,Reached,Reached on,Answer"));
         assertTrue(lines[1].contains("\"State Health, Indiana\""));
         assertTrue(lines[1].contains("Emailed,2026-12-16,No answer yet,,Yes,"));
+        assertTrue(lines[0].endsWith(",How they came,Kickoff round"));
+        String withKickoff = SmallGroupCoverage.peopleCsv(List.of(new Person("Ann Lee", "ann@state.gov", 10L,
+                "State Health, Indiana", "Joined", Reached.EMAILED, DAY, Answer.REVIEWER, DAY, "Invitation email",
+                "Not started")), ZoneId.of("UTC"));
+        assertTrue(withKickoff.split("\r\n")[1].endsWith(",Invitation email,Not started"));
         assertEquals("technical-small-work-group-jan-2027-coverage-people-2026-12-16.csv",
                 SmallGroupCoverage.fileName("Technical Small Work Group - Jan 2027", "people",
                         java.time.LocalDate.of(2026, 12, 16)));

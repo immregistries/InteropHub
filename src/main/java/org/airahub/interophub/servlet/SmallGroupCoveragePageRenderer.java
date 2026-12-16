@@ -143,7 +143,7 @@ final class SmallGroupCoveragePageRenderer {
             out.println("          <div class=\"aira-table-wrap\"><table class=\"aira-table aira-table--compact\">"
                     + "<thead><tr><th scope=\"col\">Person</th><th scope=\"col\">Organization</th>"
                     + "<th scope=\"col\">Reached</th><th scope=\"col\">Answer</th><th scope=\"col\">How they came</th>"
-                    + "</tr></thead><tbody>");
+                    + "<th scope=\"col\">Next steps</th></tr></thead><tbody>");
             for (Person person : shown) {
                 String name = person.name() == null || person.name().isBlank() ? person.email() : person.name();
                 out.println("            <tr><th scope=\"row\" class=\"aira-table__cell--primary\">" + esc(name)
@@ -155,7 +155,9 @@ final class SmallGroupCoveragePageRenderer {
                         + "</td><td>" + esc(person.reached().label()) + when(person.reachedAt())
                         + "</td><td><span class=\"aira-badge " + answerBadge(person.answer()) + "\">"
                         + esc(person.answer().label()) + "</span>" + when(person.answeredAt())
-                        + "</td><td>" + esc(person.source()) + "</td></tr>");
+                        + "</td><td>" + esc(person.source())
+                        + "</td><td>" + (person.kickoff() == null ? "" : "Kickoff round: " + esc(person.kickoff()))
+                        + "</td></tr>");
             }
             out.println("          </tbody></table></div>");
         }

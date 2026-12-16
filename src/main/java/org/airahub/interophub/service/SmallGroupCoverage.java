@@ -21,7 +21,8 @@ import org.airahub.interophub.model.EsSmallGroupParticipant;
  * do they want? One row per person (every invitation, plus active participants
  * added without one), and one per organization on the initiative roster, showing
  * whether any of its contacts has been reached or has answered. Pure: no
- * database. The Meetings and Next steps columns come with the meeting pieces.
+ * database. Next steps shows the person's kickoff review round status (Small Group
+ * design 6.4); the Meetings column and meeting invites come with the meeting pieces.
  */
 public final class SmallGroupCoverage {
 
@@ -103,7 +104,13 @@ public final class SmallGroupCoverage {
 
     /** One person. {@code orgId}: their roster organization (es_initiative_organization id), or null. */
     public record Person(String name, String email, Long orgId, String organization, String rosterStatus,
-            Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source) {
+            Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source,
+            String kickoff) {
+
+        public Person(String name, String email, Long orgId, String organization, String rosterStatus,
+                Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source) {
+            this(name, email, orgId, organization, rosterStatus, reached, reachedAt, answer, answeredAt, source, null);
+        }
     }
 
     /** One roster organization: its contacts on the roster, how many were reached, and how many answered. */
@@ -185,6 +192,12 @@ public final class SmallGroupCoverage {
      */
     public static Report build(List<EsSmallGroupInvitation> invitations, List<ParticipantRow> participants,
             List<EsInitiativeMember> members, List<Org> orgs, Map<Long, String> names) {
+        return build(invitations, participants, members, orgs, names, Map.of());
+    }
+
+    /** {@code kickoff}: each reviewer's status label in the group's kickoff review round, by user id. */
+    public static Report build(List<EsSmallGroupInvitation> invitations, List<ParticipantRow> participants,
+            List<EsInitiativeMember> members, List<Org> orgs, Map<Long, String> names, Map<Long, String> kickoff) {
         Map<Long, EsInitiativeMember> membersById = new HashMap<>();
         Map<String, EsInitiativeMember> membersByEmail = new HashMap<>();
         Map<Long, EsInitiativeMember> membersByUser = new HashMap<>();
@@ -234,9 +247,11 @@ public final class SmallGroupCoverage {
                     }
                 }
             }
+            Long userId = invitation.getUserId() != null ? invitation.getUserId()
+                    : member == null ? null : member.getUserId();
             people.add(person(name(invitation.getUserId(), member, names), invitation.getEmail(), member, orgsById,
                     reached, reachedAt(invitation, reached), answer, answeredAt,
-                    sourceLabel(invitation.getSource())));
+                    sourceLabel(invitation.getSource()), userId == null ? null : kickoff.get(userId)));
         }
         for (ParticipantRow row : participants) {
             EsSmallGroupParticipant participant = row.participant();
@@ -245,9 +260,11 @@ public final class SmallGroupCoverage {
                 continue;
             }
             EsInitiativeMember member = row.member();
-            people.add(person(name(member == null ? null : member.getUserId(), member, names),
+            Long userId = member == null ? null : member.getUserId();
+            people.add(person(name(userId, member, names),
                     member == null ? null : member.getEmail(), member, orgsById, Reached.ADDED,
-                    participant.getCreatedAt(), level(participant), participant.getCreatedAt(), "Added by staff"));
+                    participant.getCreatedAt(), level(participant), participant.getCreatedAt(), "Added by staff",
+                    userId == null ? null : kickoff.get(userId)));
         }
         people.sort(Comparator.comparing((Person p) -> sortKey(p.organization()))
                 .thenComparing(p -> sortKey(p.name() == null || p.name().isBlank() ? p.email() : p.name())));
@@ -290,12 +307,13 @@ public final class SmallGroupCoverage {
     }
 
     private static Person person(String name, String email, EsInitiativeMember member, Map<Long, Org> orgsById,
-            Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source) {
+            Reached reached, LocalDateTime reachedAt, Answer answer, LocalDateTime answeredAt, String source,
+            String kickoff) {
         Long orgId = member == null ? null : member.getEsInitiativeOrganizationId();
         Org org = orgId == null ? null : orgsById.get(orgId);
         return new Person(name, email, org == null ? null : orgId, org == null ? null : org.name(),
                 member == null || member.getMemberStatus() == null ? null : member.getMemberStatus().getLabel(),
-                reached, reachedAt, answer, answeredAt, source);
+                reached, reachedAt, answer, answeredAt, source, kickoff);
     }
 
     private static Answer level(EsSmallGroupParticipant participant) {
@@ -340,7 +358,7 @@ public final class SmallGroupCoverage {
     private static final DateTimeFormatter CSV_DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT);
 
     static final List<String> PEOPLE_HEADERS = List.of("Name", "Email", "Organization", "Roster status", "Reached",
-            "Reached on", "Answer", "Answered on", "Follow up", "How they came");
+            "Reached on", "Answer", "Answered on", "Follow up", "How they came", "Kickoff round");
     static final List<String> ORG_HEADERS = List.of("Organization", "Roster status", "Contacts on roster",
             "Contacts reached", "Contacts answered", "Answers", "Coverage");
 
@@ -350,7 +368,7 @@ public final class SmallGroupCoverage {
         for (Person p : people) {
             line(csv, List.of(nz(p.name()), nz(p.email()), nz(p.organization()), nz(p.rosterStatus()),
                     p.reached().label(), date(p.reachedAt(), zone), p.answer().label(), date(p.answeredAt(), zone),
-                    p.answer().followUp() ? "Yes" : "No", nz(p.source())));
+                    p.answer().followUp() ? "Yes" : "No", nz(p.source()), nz(p.kickoff())));
         }
         return csv.toString();
     }

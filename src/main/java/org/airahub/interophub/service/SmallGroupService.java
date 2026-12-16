@@ -555,7 +555,21 @@ public class SmallGroupService {
                 group.getCloseoutDate());
         return SmallGroupSignals.summarize(topicHasActive, selectedActive, unregistered, missingFollow,
                 group.getCycleStartDate(), group.getCloseoutDate(), meetings,
-                SmallGroupQueries.topicHasOrientationBundle(group.getEsTopicId()), packet, today);
+                SmallGroupQueries.topicHasOrientationBundle(group.getEsTopicId()), packet, today)
+                .withKickoff(kickoff(group));
+    }
+
+    /** The kickoff review round check (Small Group design 6.4). */
+    static ChecklistHints.Kickoff kickoff(EsSmallGroup group) {
+        SmallGroupQueries.KickoffFacts facts = SmallGroupQueries.kickoff(group.getGuideDocumentId(),
+                group.getEsSmallGroupId());
+        if (facts == null || facts.topicId() == null) {
+            return new ChecklistHints.Kickoff(null, null, null, 0);
+        }
+        String path = "/es/topic-guide-reviews/" + facts.topicId() + "?document="
+                + java.net.URLEncoder.encode(facts.documentKey(), java.nio.charset.StandardCharsets.UTF_8)
+                + (facts.roundNumber() == null ? "&smallGroup=" + group.getEsSmallGroupId() + "&level=both" : "");
+        return new ChecklistHints.Kickoff(path, facts.roundNumber(), facts.state(), facts.reviewers());
     }
 
     public SmallGroupSeriesComparison.Result comparison(EsSmallGroup group) {

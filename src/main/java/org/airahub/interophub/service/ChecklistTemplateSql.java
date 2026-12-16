@@ -20,6 +20,19 @@ public final class ChecklistTemplateSql {
         return sql.toString();
     }
 
+    /** The seed for one later template version: makes it the current one of its kind. */
+    public static String generateVersion(String markdown) {
+        ChecklistTemplateParser.Parsed parsed = ChecklistTemplateParser.parse(markdown);
+        if (!parsed.ok()) {
+            throw new IllegalArgumentException(parsed.errorText());
+        }
+        StringBuilder sql = new StringBuilder();
+        sql.append("UPDATE es_checklist_template SET is_current = 0 WHERE template_kind = '").append(parsed.kind())
+                .append("';\n");
+        append(sql, markdown);
+        return sql.toString();
+    }
+
     private static void append(StringBuilder sql, String markdown) {
         ChecklistTemplateParser.Parsed parsed = ChecklistTemplateParser.parse(markdown);
         if (!parsed.ok()) {
