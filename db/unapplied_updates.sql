@@ -476,3 +476,108 @@ CREATE TABLE es_meeting_calendar_invite (
     REFERENCES es_meeting (es_meeting_id),
   CONSTRAINT fk_es_meeting_calendar_invite_user FOREIGN KEY (user_id) REFERENCES auth_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------------
+-- InteropHub Testing: the space for a dry run of the Small Group flow in
+-- production (Small Group design, Section 12, piece 10-3; the test script and
+-- cleanup notes are in docs/tasks/small-group-production-test.md).
+--
+-- Kept afterwards: Sabrina's admin flag and the space with its members.
+-- Removed in a later release (see the cleanup notes): the test topic, the
+-- initiative, the meeting series and its meetings, and everything the dry run
+-- adds to them. Rows are found by code and email, not by id, because the
+-- production ids aren't known when this is written.
+-- ---------------------------------------------------------------------------
+
+-- Sabrina runs Small Groups, including their meetings (decided 16 December 2026).
+UPDATE auth_user SET is_admin = 1 WHERE email_normalized = 'smatlock@immregistries.org';
+
+INSERT INTO es_topic_space
+  (space_code, space_name, description, visibility, auto_member_email_domains, display_order, is_active,
+   created_at, updated_at)
+VALUES
+  ('interophub-testing', 'InteropHub Testing',
+   'Private space for AIRA staff and invited partners to try out new InteropHub features with test topics, groups and meetings before they are used for real work.',
+   'PRIVATE', 'immregistries.org', 99, 1, NOW(), NOW());
+
+-- AIRA staff already registered, by the same rule the app applies on sign-in.
+INSERT INTO es_topic_space_member
+  (es_topic_space_id, user_id, role, member_status, member_source, created_at, updated_at)
+SELECT s.es_topic_space_id, u.user_id, 'MEMBER', 'ACTIVE', 'AUTO_DOMAIN', NOW(), NOW()
+FROM es_topic_space s
+JOIN auth_user u
+  ON u.status = 'ACTIVE'
+ AND u.email_verified = 1
+ AND SUBSTRING_INDEX(u.email_normalized, '@', -1) = 'immregistries.org'
+WHERE s.space_code = 'interophub-testing';
+
+-- Testers outside the domain: Nick MacDonald (HLN, on the Indiana project) and
+-- Nathan's Gmail account, to see the invites in Gmail and Google Calendar.
+INSERT INTO es_topic_space_member
+  (es_topic_space_id, user_id, role, member_status, member_source, created_at, updated_at)
+SELECT s.es_topic_space_id, u.user_id, 'MEMBER', 'ACTIVE', 'MANUAL', NOW(), NOW()
+FROM es_topic_space s
+JOIN auth_user u ON u.email_normalized IN ('nmacdonald@hln.com', 'nathan.bunker@gmail.com')
+WHERE s.space_code = 'interophub-testing'
+  AND NOT EXISTS (
+    SELECT 1 FROM es_topic_space_member m
+    WHERE m.es_topic_space_id = s.es_topic_space_id AND m.user_id = u.user_id
+  );
+
+-- The test work group's topic (its Topic Reference is a copy of the Indiana
+-- work group's, uploaded after the release).
+INSERT INTO es_topic
+  (topic_code, topic_name, topic_summary, description, status, priority_cdc, priority_ehr, priority_iis,
+   es_topic_space_id, created_by_user_id, created_at, updated_at)
+SELECT 'interophub-test-work-group', 'Test Work Group (dry run)',
+  'A test Small Group for trying out invitations, meeting availability, calendar invites and review rounds. Not real work.',
+  'A dry run of the Small Group self-service flow, modelled on the Indiana School Roster Technical Work Group. Everything here is test data and will be removed.',
+  'ACTIVE', 0, 0, 0, s.es_topic_space_id, u.user_id, NOW(6), NOW(6)
+FROM es_topic_space s
+JOIN auth_user u ON u.email_normalized = 'nbunker@immregistries.org'
+WHERE s.space_code = 'interophub-testing';
+
+INSERT INTO es_initiative
+  (initiative_code, initiative_name, primary_es_topic_id, status, visibility, join_policy, created_at, updated_at)
+SELECT 'interophub-test-work-group', 'InteropHub Test Work Group (dry run)', t.es_topic_id, 'PLANNING', 'PRIVATE',
+  'APPLY', NOW(6), NOW(6)
+FROM es_topic t
+WHERE t.topic_code = 'interophub-test-work-group';
+
+INSERT INTO es_initiative_manager (es_initiative_id, user_id, manager_role, created_by_user_id, created_at)
+SELECT i.es_initiative_id, u.user_id, 'ADMIN', n.user_id, NOW(6)
+FROM es_initiative i
+JOIN auth_user u ON u.email_normalized IN ('smatlock@immregistries.org', 'nbunker@immregistries.org')
+JOIN auth_user n ON n.email_normalized = 'nbunker@immregistries.org'
+WHERE i.initiative_code = 'interophub-test-work-group';
+
+-- The group's meeting series, managed by InteropHub, with four draft meetings
+-- at 1:00 PM Eastern for half an hour: the Tuesday at least a week after this
+-- is applied, the Thursday after, and the same two days a week later.
+INSERT INTO es_topic_meeting
+  (es_topic_id, meeting_name, meeting_description, status, join_requires_approval, default_calendar_managed_by,
+   created_at, updated_at)
+SELECT t.es_topic_id, 'Test Work Group meetings (dry run)',
+  'Test meetings for the Small Group dry run. Nobody needs to attend.', 'ACTIVE', 0, 'INTEROPHUB', NOW(6), NOW(6)
+FROM es_topic t
+WHERE t.topic_code = 'interophub-test-work-group';
+
+SET @test_first_tuesday = DATE_ADD(CURDATE(), INTERVAL ((3 - DAYOFWEEK(CURDATE()) + 7) % 7) + 7 DAY);
+
+INSERT INTO es_meeting
+  (es_topic_meeting_id, es_topic_space_id, meeting_name, status, scheduled_start, scheduled_end, timezone_id,
+   calendar_managed_by, created_by_user_id, created_at, updated_at)
+SELECT tm.es_topic_meeting_id, t.es_topic_space_id, d.meeting_name, 'DRAFT',
+  TIMESTAMP(DATE_ADD(@test_first_tuesday, INTERVAL d.day_offset DAY), '13:00:00'),
+  TIMESTAMP(DATE_ADD(@test_first_tuesday, INTERVAL d.day_offset DAY), '13:30:00'),
+  'America/New_York', 'INTEROPHUB', u.user_id, NOW(6), NOW(6)
+FROM es_topic_meeting tm
+JOIN es_topic t ON t.es_topic_id = tm.es_topic_id
+JOIN auth_user u ON u.email_normalized = 'nbunker@immregistries.org'
+JOIN (
+  SELECT 'Test meeting 1' AS meeting_name, 0 AS day_offset
+  UNION ALL SELECT 'Test meeting 2', 2
+  UNION ALL SELECT 'Test meeting 3', 7
+  UNION ALL SELECT 'Test meeting 4', 9
+) d
+WHERE t.topic_code = 'interophub-test-work-group';
