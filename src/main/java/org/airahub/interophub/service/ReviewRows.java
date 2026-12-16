@@ -120,6 +120,36 @@ public final class ReviewRows {
     public record Option(String key, String text) {
     }
 
+    /** Small Group participation levels a round can draw on (Small Group design 6.2). */
+    public static final String LEVEL_GROUP = "GROUP";
+    public static final String LEVEL_REVIEWER = "REVIEWER";
+    public static final String LEVEL_BOTH = "BOTH";
+
+    /** A Small Group audience a round was given (es_guide_review_round_source). */
+    public static final class SourceRow {
+        public Long id;
+        public long roundId;
+        public long smallGroupId;
+        public String level;
+        public long addedByUserId;
+        public LocalDateTime createdAt;
+
+        public boolean matches(String participantLevel) {
+            return LEVEL_BOTH.equals(level) || level.equals(participantLevel);
+        }
+    }
+
+    /** An active participant of a Small Group: an account, or only an email on the initiative roster. */
+    public record GroupPerson(Long userId, String email, String level) {
+    }
+
+    /** A Small Group the caller can draw reviewers from, with its active participants. */
+    public record SmallGroupRow(long id, String name, String initiativeName, String status, List<GroupPerson> people) {
+        public long count(String level) {
+            return people.stream().filter(p -> LEVEL_BOTH.equals(level) || level.equals(p.level())).count();
+        }
+    }
+
     public static final class QuestionRow {
         public Long id;
         public long roundId;

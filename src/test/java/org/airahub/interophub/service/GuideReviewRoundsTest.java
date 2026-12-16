@@ -287,6 +287,78 @@ class GuideReviewRoundsTest {
     }
 
     @Test
+    void smallGroupParticipantsStartNotStartedAndTheRoundRemembersTheGroup() {
+        world.optOuts.put(sam.getUserId(), LocalDateTime.now().minusDays(3));
+        world.smallGroups.add(new ReviewRows.SmallGroupRow(12, "Indiana Cycle 1", "Indiana", "RECRUITING", List.of(
+                new ReviewRows.GroupPerson(lee.getUserId(), lee.getEmail(), "GROUP"),
+                new ReviewRows.GroupPerson(pat.getUserId(), pat.getEmail(), "REVIEWER"),
+                new ReviewRows.GroupPerson(sam.getUserId(), sam.getEmail(), "GROUP"),
+                new ReviewRows.GroupPerson(null, "new.member@example.org", "REVIEWER"))));
+        JSONObject created = createRound(new JSONObject().put("confirmMode", "everyone")
+                .put("reviewers", new JSONArray())
+                .put("smallGroups", new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "both"))));
+        long roundId = created.getLong("roundId");
+        assertEquals(3, created.getJSONObject("counts").getInt("reviewers"), "Lee, Pat and the email-only member");
+        assertEquals(3, created.getJSONObject("counts").getInt("notStarted"), "no will-you-review invitation");
+        assertEquals(0, created.getJSONObject("counts").getInt("invited"));
+        assertFalse(world.member(roundId, lee.getUserId()).needsConfirmation);
+        assertTrue(world.member(roundId, lee.getUserId()).invitedAt == null);
+        assertNotNull(world.accountByEmail("new.member@example.org"), "an email-only member gets an account");
+        JSONArray skipped = created.getJSONArray("skipped");
+        assertEquals(1, skipped.length());
+        assertEquals(sam.getUserId(), skipped.getJSONObject(0).getLong("userId"));
+        assertEquals("opted_out_future", skipped.getJSONObject(0).getString("reason"));
+        assertEquals(1, world.sources.size());
+        assertEquals("BOTH", world.sources.get(0).level);
+        assertEquals(roundId, world.sources.get(0).roundId);
+        JSONObject source = world.reviews.rounds(author, KEY).getJSONArray("rounds").getJSONObject(0)
+                .getJSONArray("smallGroups").getJSONObject(0);
+        assertEquals("Indiana Cycle 1", source.getString("name"));
+        assertEquals("both", source.getString("level"));
+        assertEquals("NOT_STARTED", status(lee));
+
+        world.reviews.respond(lee, KEY, roundId, new JSONObject().put("response", "not_this_round"));
+        assertEquals("NOT_THIS_ROUND", status(lee), "the ways out still work");
+    }
+
+    @Test
+    void addingASmallGroupLevelToAnOpenRoundAddsOnlyThatLevel() {
+        world.smallGroups.add(new ReviewRows.SmallGroupRow(12, "Indiana Cycle 1", "Indiana", "RECRUITING", List.of(
+                new ReviewRows.GroupPerson(lee.getUserId(), lee.getEmail(), "GROUP"),
+                new ReviewRows.GroupPerson(pat.getUserId(), pat.getEmail(), "REVIEWER"))));
+        long roundId = createRound(new JSONObject().put("confirmMode", "everyone").put("reviewers", reviewers(sam)))
+                .getLong("roundId");
+        JSONObject body = new JSONObject().put("addSmallGroups",
+                new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "reviewers")));
+        JSONObject patched = world.reviews.patchRound(author, 5L, KEY, roundId, body, false);
+        assertEquals(1, patched.getInt("addedCount"));
+        assertFalse(world.member(roundId, pat.getUserId()).needsConfirmation);
+        assertTrue(world.members(roundId).stream().noneMatch(m -> m.userId == lee.getUserId()));
+        assertTrue(world.member(roundId, sam.getUserId()).needsConfirmation, "a hand-picked reviewer still confirms");
+        assertEquals(1, world.notices.added);
+
+        JSONObject again = world.reviews.patchRound(author, 5L, KEY, roundId, new JSONObject(body.toString()), false);
+        assertEquals(0, again.getInt("addedCount"));
+        assertEquals(1, world.sources.size(), "an audience is recorded once");
+        world.reviews.patchRound(author, 5L, KEY, roundId, new JSONObject().put("addSmallGroups",
+                new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "both"))), false);
+        assertEquals(2, world.sources.size(), "Both is wider than Reviewers");
+        assertTrue(world.member(roundId, lee.getUserId()) != null);
+        world.reviews.patchRound(author, 5L, KEY, roundId, new JSONObject().put("addSmallGroups",
+                new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "group"))), false);
+        assertEquals(2, world.sources.size(), "Group is already covered by Both");
+
+        GuideApiException hidden = assertThrows(GuideApiException.class, () -> world.reviews.patchRound(author, 5L,
+                KEY, roundId, new JSONObject().put("addSmallGroups",
+                        new JSONArray().put(new JSONObject().put("smallGroupId", 99).put("level", "group"))), false));
+        assertEquals("addSmallGroups", hidden.getField());
+        GuideApiException level = assertThrows(GuideApiException.class, () -> world.reviews.patchRound(author, 5L,
+                KEY, roundId, new JSONObject().put("addSmallGroups",
+                        new JSONArray().put(new JSONObject().put("smallGroupId", 12).put("level", "some"))), false));
+        assertEquals("addSmallGroups", level.getField());
+    }
+
+    @Test
     void theSchedulerOpensRemindsAndMovesRoundsPastDue() {
         long roundId = world.reviews.createRound(author, 5L, KEY, roundBody()
                 .put("startsAt", world.iso(Duration.ofHours(1)))
@@ -607,7 +679,36 @@ class GuideReviewRoundsTest {
         final List<AnswerRow> answers = new ArrayList<>();
         final Map<Long, LocalDateTime> optOuts = new HashMap<>();
         final Set<String> followed = new HashSet<>();
+        final List<ReviewRows.SmallGroupRow> smallGroups = new ArrayList<>();
+        final List<ReviewRows.SourceRow> sources = new ArrayList<>();
         long nextId = 100;
+
+        @Override
+        public List<ReviewRows.SmallGroupRow> smallGroupChoices(User caller, TopicRow topic, long documentId) {
+            return new ArrayList<>(smallGroups);
+        }
+
+        @Override
+        public List<ReviewRows.SourceRow> sources(long roundId) {
+            return sources.stream().filter(s -> s.roundId == roundId).toList();
+        }
+
+        @Override
+        public Map<Long, String> smallGroupNames(Collection<Long> ids) {
+            Map<Long, String> names = new HashMap<>();
+            for (ReviewRows.SmallGroupRow group : smallGroups) {
+                names.put(group.id(), group.name());
+            }
+            return names;
+        }
+
+        @Override
+        public void saveSources(List<ReviewRows.SourceRow> rows) {
+            for (ReviewRows.SourceRow row : rows) {
+                row.id = nextId++;
+                sources.add(row);
+            }
+        }
 
         World() {
             comments = new GuideCommentService(this, null);

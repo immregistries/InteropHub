@@ -133,6 +133,7 @@
     <mapping class="org.airahub.interophub.model.EsGuideReviewRound"/>
     <mapping class="org.airahub.interophub.model.EsGuideReviewMember"/>
     <mapping class="org.airahub.interophub.model.EsGuideReviewerOptOut"/>
+    <mapping class="org.airahub.interophub.model.EsGuideReviewRoundSource"/>
     <mapping class="org.airahub.interophub.model.EsGuideReviewQuestion"/>
     <mapping class="org.airahub.interophub.model.EsGuideReviewAnswer"/>
   </session-factory>

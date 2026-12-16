@@ -142,3 +142,26 @@ ALTER TABLE es_small_group_invitation
   ADD KEY idx_es_small_group_invitation_campaign (es_small_group_campaign_id),
   ADD CONSTRAINT fk_es_small_group_invitation_campaign FOREIGN KEY (es_small_group_campaign_id)
     REFERENCES es_small_group_campaign (es_small_group_campaign_id);
+
+-- Review rounds from a Small Group (Small Group design, Sections 6.1-6.3 and 9;
+-- piece 6). Which Small Group audiences a review round was given: GROUP,
+-- REVIEWER or BOTH of the group's active participants. People added this way
+-- start Not started (es_guide_review_member.needs_confirmation = 0). While the
+-- round is Planned, Open or Past due, people who later join the group at a
+-- matching level are added to it too (piece 6, step 2).
+CREATE TABLE es_guide_review_round_source (
+  review_round_source_id BIGINT NOT NULL AUTO_INCREMENT,
+  review_round_id BIGINT NOT NULL,
+  es_small_group_id BIGINT NOT NULL,
+  participation_level VARCHAR(16) NOT NULL,
+  added_by_user_id BIGINT NOT NULL,
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (review_round_source_id),
+  UNIQUE KEY uq_es_guide_review_round_source (review_round_id, es_small_group_id, participation_level),
+  KEY idx_es_guide_review_round_source_group (es_small_group_id),
+  CONSTRAINT fk_es_guide_review_round_source_round FOREIGN KEY (review_round_id)
+    REFERENCES es_guide_review_round (review_round_id),
+  CONSTRAINT fk_es_guide_review_round_source_group FOREIGN KEY (es_small_group_id)
+    REFERENCES es_small_group (es_small_group_id),
+  CONSTRAINT fk_es_guide_review_round_source_user FOREIGN KEY (added_by_user_id) REFERENCES auth_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

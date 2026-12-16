@@ -35,6 +35,8 @@ import org.airahub.interophub.service.ReviewRows.Option;
 import org.airahub.interophub.service.ReviewRows.QuestionRow;
 import org.airahub.interophub.service.ReviewRows.RoundData;
 import org.airahub.interophub.service.ReviewRows.RoundRow;
+import org.airahub.interophub.service.ReviewRows.SmallGroupRow;
+import org.airahub.interophub.service.ReviewRows.SourceRow;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -64,9 +66,10 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
 
     private static final Set<String> SUMMARY_FIELDS = Set.of("text", "pageUrl", "expectedUpdatedAt");
     private static final Set<String> CREATE_FIELDS = Set.of("label", "startsAt", "remindAt", "closesAt", "focus",
-            "roundAuthorUserId", "confirmMode", "reviewers", "grantSpaceAccess", "copyQuestionIds");
+            "roundAuthorUserId", "confirmMode", "reviewers", "smallGroups", "grantSpaceAccess", "copyQuestionIds");
     private static final Set<String> PATCH_FIELDS = Set.of("label", "startsAt", "remindAt", "closesAt", "focus",
-            "roundAuthorUserId", "addReviewers", "removeReviewers", "grantSpaceAccess", "state", "expectedUpdatedAt");
+            "roundAuthorUserId", "addReviewers", "addSmallGroups", "removeReviewers", "grantSpaceAccess", "state",
+            "expectedUpdatedAt");
     private static final Set<String> ANSWER_FIELDS = Set.of("choices", "otherText", "text", "note");
     private static final Set<String> QUESTION_FIELDS = Set.of("anchor", "blockIndex", "snippet", "text", "type",
             "options", "allowOther", "required");
@@ -307,6 +310,8 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
                 }
             }
         }
+        List<SourceRow> sources = fromSmallGroups(loaded, user, body, "smallGroups", List.of(), roster, grant,
+                dryRun, now);
         List<MemberRow> members = newMembers(round, roster, previousMembers, loaded.topic, user, now);
         JSONArray signals = signals(loaded, rounds, previous, members);
 
@@ -327,17 +332,24 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         change.put("roundAuthorUserId", authorId);
         change.put("confirmMode", api(confirmMode));
         change.put("reviewers", members.size());
+        if (!sources.isEmpty()) {
+            change.put("smallGroups", sourcesChange(sources));
+        }
         change.put("copiedQuestions", copies.size());
         if (!dryRun) {
             store.saveRound(round, others, members, List.of(), copies,
                     change(loaded, "reviewRound", change, round, user, tokenId));
+            for (SourceRow source : sources) {
+                source.roundId = round.id;
+            }
+            store.saveSources(sources);
             change.put("roundId", round.id);
             if (opening) {
                 safely(() -> notifier.roundOpened(round, members));
             }
         }
         JSONObject json = roundJson(loaded, new RoundData(round, null, members, copies, List.of()),
-                store.comments(loaded.document.id), store.optOuts(loaded.topic.id), roster.pending);
+                store.comments(loaded.document.id), store.optOuts(loaded.topic.id), roster.pending, sources);
         json.put("skipped", roster.skipped);
         json.put("signals", signals);
         json.put("dryRun", dryRun);
@@ -415,13 +427,24 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         Roster roster = new Roster();
         List<MemberRow> added = new ArrayList<>();
         List<Long> removedIds = new ArrayList<>();
-        if (!cancelling && body.has("addReviewers") && !body.isNull("addReviewers")) {
+        List<SourceRow> existingSources = round.id == null ? List.of() : store.sources(round.id);
+        List<SourceRow> newSources = new ArrayList<>();
+        boolean adding = body.has("addReviewers") && !body.isNull("addReviewers");
+        boolean addingGroups = body.has("addSmallGroups") && !body.isNull("addSmallGroups");
+        if (!cancelling && (adding || addingGroups)) {
             boolean grant = optionalBoolean(body, "grantSpaceAccess");
             for (MemberRow member : current) {
                 roster.users.add(member.userId);
             }
-            for (Candidate candidate : candidates(body, "addReviewers", dryRun)) {
-                admit(loaded, user, roster, candidate, grant, dryRun);
+            if (adding) {
+                for (Candidate candidate : candidates(body, "addReviewers", dryRun)) {
+                    admit(loaded, user, roster, candidate, grant, dryRun);
+                }
+            }
+            newSources.addAll(fromSmallGroups(loaded, user, body, "addSmallGroups", existingSources, roster, grant,
+                    dryRun, now));
+            if (!newSources.isEmpty()) {
+                change.put("addSmallGroups", sourcesChange(newSources));
             }
             RoundRow previous = previousRound(rounds, round);
             List<MemberRow> previousMembers = previous == null ? List.of() : store.members(previous.id);
@@ -482,6 +505,7 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         if (change.isEmpty()) {
             JSONObject json = roundJson(loaded, data(stored, rounds), comments, store.optOuts(loaded.topic.id), Map.of());
             json.put("skipped", roster.skipped);
+            json.put("addedCount", 0);
             json.put("signals", new JSONArray());
             json.put("dryRun", dryRun);
             return json;
@@ -495,6 +519,10 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         if (!dryRun) {
             store.saveRound(round, others, toSave, removedIds, List.of(),
                     change(loaded, "reviewRound", change, round, user, tokenId));
+            for (SourceRow source : newSources) {
+                source.roundId = round.id;
+            }
+            store.saveSources(newSources);
             if (opening) {
                 safely(() -> notifier.roundOpened(round, kept));
             } else if (round.active() && !added.isEmpty()) {
@@ -510,8 +538,11 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         }
         RoundData data = new RoundData(round, ReviewStatus.nextOpenedAt(round, all), kept,
                 store.questions(round.id), store.answers(round.id));
-        JSONObject json = roundJson(loaded, data, comments, store.optOuts(loaded.topic.id), roster.pending);
+        List<SourceRow> allSources = new ArrayList<>(existingSources);
+        allSources.addAll(newSources);
+        JSONObject json = roundJson(loaded, data, comments, store.optOuts(loaded.topic.id), roster.pending, allSources);
         json.put("skipped", roster.skipped);
+        json.put("addedCount", added.size());
         json.put("signals", signals(loaded, rounds, previousRound(rounds, round), added));
         json.put("dryRun", dryRun);
         return json;
@@ -1392,6 +1423,13 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
     private JSONObject roundJson(Loaded loaded, RoundData data, List<CommentRow> comments,
             Map<Long, LocalDateTime> optOuts, Map<Long, String> pending) {
         RoundRow round = data.round();
+        return roundJson(loaded, data, comments, optOuts, pending,
+                round.id == null ? List.of() : store.sources(round.id));
+    }
+
+    private JSONObject roundJson(Loaded loaded, RoundData data, List<CommentRow> comments,
+            Map<Long, LocalDateTime> optOuts, Map<Long, String> pending, List<SourceRow> sources) {
+        RoundRow round = data.round();
         Map<Long, ReviewStatus.Reviewer> statuses = ReviewStatus.compute(data, comments);
         Set<Long> ids = new LinkedHashSet<>();
         ids.add(round.authorUserId);
@@ -1458,6 +1496,7 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         countJson.put("resolvedQuestions", questionCounts.resolved());
         json.put("counts", countJson);
         json.put("reviewers", reviewers);
+        json.put("smallGroups", sourcesJson(sources));
         return json;
     }
 
@@ -1691,7 +1730,10 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         return previous;
     }
 
-    private record Candidate(User user, String email, long userIdHint) {
+    private record Candidate(User user, String email, long userIdHint, boolean fromSmallGroup) {
+        Candidate(User user, String email, long userIdHint) {
+            this(user, email, userIdHint, false);
+        }
     }
 
     private static final class Roster {
@@ -1699,6 +1741,9 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         final Set<Long> users = new HashSet<>();
         final JSONArray skipped = new JSONArray();
         final Map<Long, String> pending = new HashMap<>();
+        /** People added through a Small Group: they start Not started (Small Group design 6.1). */
+        final Set<Long> preconfirmed = new HashSet<>();
+        final Set<String> skippedKeys = new HashSet<>();
         long nextPending = -1;
     }
 
@@ -1740,7 +1785,13 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
             roster.skipped.put(skip);
             return;
         }
-        if (GuideAudience.groupOnly(loaded.document)
+        if (GuideAudience.groupOnly(loaded.document) && person == null && candidate.fromSmallGroup() && !dryRun) {
+            // A participant on the roster by email only: make the account first, so the
+            // group-only check below can find them as a reader.
+            person = store.createAccount(candidate.email());
+        }
+        boolean previewParticipant = person == null && candidate.fromSmallGroup() && dryRun;
+        if (GuideAudience.groupOnly(loaded.document) && !previewParticipant
                 && (person == null || !canRead(person, loaded.topic, loaded.document))) {
             // A group-only guide (Small Group design 3.3): only its readers can review it.
             JSONObject skip = new JSONObject();
@@ -1783,6 +1834,141 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
         if (roster.users.add(userId)) {
             roster.admitted.add(new Candidate(person, candidate.email(), userId));
         }
+        if (candidate.fromSmallGroup()) {
+            roster.preconfirmed.add(userId);
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Reviewers from a Small Group (Small Group design, Section 6)
+    // ------------------------------------------------------------------
+
+    /** The Small Groups the caller can add reviewers from, for the round setup page. */
+    public List<SmallGroupRow> smallGroupChoices(User user, String documentKey) {
+        Loaded loaded = requireAuthor(user, documentKey);
+        return store.smallGroupChoices(user, loaded.topic, loaded.document.id);
+    }
+
+    /**
+     * Admits the active participants of each Small Group audience in {@code field}
+     * ({@code [{smallGroupId, level}]}, level group, reviewer or both) and returns the
+     * audiences the round did not have yet. People who removed themselves from future
+     * review rounds on the topic are not added: they are listed in {@code skipped}.
+     */
+    private List<SourceRow> fromSmallGroups(Loaded loaded, User caller, JSONObject body, String field,
+            List<SourceRow> existing, Roster roster, boolean grant, boolean dryRun, LocalDateTime now) {
+        if (!body.has(field) || body.isNull(field)) {
+            return List.of();
+        }
+        if (!(body.get(field) instanceof JSONArray array)) {
+            throw GuideApiException.invalidField(field, field + " must be a list of {smallGroupId, level} entries.");
+        }
+        if (array.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, SmallGroupRow> choices = new LinkedHashMap<>();
+        for (SmallGroupRow group : store.smallGroupChoices(caller, loaded.topic, loaded.document.id)) {
+            choices.put(group.id(), group);
+        }
+        Map<Long, LocalDateTime> optOuts = store.optOuts(loaded.topic.id);
+        List<SourceRow> added = new ArrayList<>();
+        for (int i = 0; i < array.length(); i++) {
+            if (!(array.get(i) instanceof JSONObject entry) || !entry.has("smallGroupId")) {
+                throw GuideApiException.invalidField(field, "Each entry needs a smallGroupId and a level.");
+            }
+            long groupId = positiveLong(entry.get("smallGroupId"), field);
+            String level = sourceLevel(entry.opt("level"), field);
+            SmallGroupRow group = choices.get(groupId);
+            if (group == null) {
+                throw GuideApiException.invalidField(field,
+                        "Small Group " + groupId + " was not found, or you cannot add reviewers from it.");
+            }
+            for (GroupPersonCandidate person : groupPeople(group, level)) {
+                Long userId = person.user() == null ? null : person.user().getUserId();
+                if (userId != null && optOuts.containsKey(userId)) {
+                    skip(roster, userId, displayName(person.user()), "opted_out_future");
+                    continue;
+                }
+                admit(loaded, caller, roster, new Candidate(person.user(), person.email(),
+                        userId == null ? 0 : userId, true), grant, dryRun);
+            }
+            // An audience already covered (the same level, or Both) is not recorded again.
+            boolean known = existing.stream().anyMatch(s -> s.smallGroupId == groupId && s.matches(level))
+                    || added.stream().anyMatch(s -> s.smallGroupId == groupId && s.matches(level));
+            if (!known) {
+                SourceRow source = new SourceRow();
+                source.smallGroupId = groupId;
+                source.level = level;
+                source.addedByUserId = caller.getUserId();
+                source.createdAt = now;
+                added.add(source);
+            }
+        }
+        return added;
+    }
+
+    private record GroupPersonCandidate(User user, String email) {
+    }
+
+    /** The group's active participants at the level, with their accounts where they have one. */
+    private List<GroupPersonCandidate> groupPeople(SmallGroupRow group, String level) {
+        List<GroupPersonCandidate> people = new ArrayList<>();
+        for (ReviewRows.GroupPerson person : group.people()) {
+            if (!ReviewRows.LEVEL_BOTH.equals(level) && !level.equals(person.level())) {
+                continue;
+            }
+            User account = person.userId() != null ? store.user(person.userId())
+                    : person.email() == null ? null : store.accountByEmail(person.email());
+            if (account == null && (person.email() == null || person.email().isBlank())) {
+                continue;
+            }
+            people.add(new GroupPersonCandidate(account, account == null ? person.email() : null));
+        }
+        return people;
+    }
+
+    private static void skip(Roster roster, Long userId, String displayName, String reason) {
+        String key = (userId == null ? displayName : userId.toString()) + "|" + reason;
+        if (!roster.skippedKeys.add(key)) {
+            return;
+        }
+        JSONObject skip = new JSONObject();
+        skip.put("userId", userId == null ? JSONObject.NULL : userId);
+        skip.put("displayName", displayName == null ? "" : displayName);
+        skip.put("reason", reason);
+        roster.skipped.put(skip);
+    }
+
+    private static String sourceLevel(Object raw, String field) {
+        String text = raw instanceof String value ? value.trim().toUpperCase(Locale.ROOT) : "";
+        return switch (text) {
+            case "GROUP" -> ReviewRows.LEVEL_GROUP;
+            case "REVIEWER", "REVIEWERS" -> ReviewRows.LEVEL_REVIEWER;
+            case "BOTH" -> ReviewRows.LEVEL_BOTH;
+            default -> throw GuideApiException.invalidField(field, "level must be group, reviewer, or both.");
+        };
+    }
+
+    private JSONArray sourcesChange(List<SourceRow> sources) {
+        JSONArray array = new JSONArray();
+        for (SourceRow source : sources) {
+            array.put(new JSONObject().put("smallGroupId", source.smallGroupId).put("level", api(source.level)));
+        }
+        return array;
+    }
+
+    private JSONArray sourcesJson(List<SourceRow> sources) {
+        JSONArray array = new JSONArray();
+        if (sources.isEmpty()) {
+            return array;
+        }
+        Map<Long, String> names = store.smallGroupNames(sources.stream().map(s -> s.smallGroupId).toList());
+        for (SourceRow source : sources) {
+            array.put(new JSONObject().put("smallGroupId", source.smallGroupId)
+                    .put("name", names.getOrDefault(source.smallGroupId, "Small Group " + source.smallGroupId))
+                    .put("level", api(source.level)));
+        }
+        return array;
     }
 
     private List<MemberRow> newMembers(RoundRow round, Roster roster, List<MemberRow> previousMembers,
@@ -1801,8 +1987,10 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
             member.userId = userId;
             member.addedByUserId = addedBy.getUserId();
             member.carriedFromMemberId = carried == null ? null : carried.id;
-            member.needsConfirmation = ReviewRows.EVERYONE.equals(round.confirmMode) || carried == null
-                    || optOuts.containsKey(userId);
+            // Small Group design 6.1: choosing Group or Reviewer was already a yes to reviewing.
+            member.needsConfirmation = !roster.preconfirmed.contains(userId)
+                    && (ReviewRows.EVERYONE.equals(round.confirmMode) || carried == null
+                            || optOuts.containsKey(userId));
             member.createdAt = now;
             member.updatedAt = now;
             members.add(member);
@@ -2627,6 +2815,29 @@ public class GuideReviewService implements GuideCommentService.ReviewHook {
                 List<QuestionRow> questions, Change change);
 
         void saveMembers(List<MemberRow> members);
+
+        /**
+         * The Small Groups the caller can draw reviewers from (Small Group design 6.2):
+         * those of initiatives they can see, and those on this topic or linked to this
+         * guide. Cancelled groups are left out. Each comes with its active participants.
+         */
+        default List<SmallGroupRow> smallGroupChoices(User caller, TopicRow topic, long documentId) {
+            return List.of();
+        }
+
+        /** The Small Group audiences a round was given, oldest first. */
+        default List<SourceRow> sources(long roundId) {
+            return List.of();
+        }
+
+        /** Small Group names by id. */
+        default Map<Long, String> smallGroupNames(Collection<Long> smallGroupIds) {
+            return Map.of();
+        }
+
+        /** Inserts the round's new Small Group audiences. */
+        default void saveSources(List<SourceRow> sources) {
+        }
 
         /** Inserts or updates the question, with an {@code es_topic_change} row when {@code change} is not null. */
         void saveQuestion(QuestionRow question, Change change);

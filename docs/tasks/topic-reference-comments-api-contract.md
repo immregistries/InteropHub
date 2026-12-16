@@ -1046,6 +1046,7 @@ Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 do
   "roundAuthorUserId": 9,
   "confirmMode": "new_only",
   "reviewers": [ { "userId": 77 }, { "email": "new.reviewer@example.org" } ],
+  "smallGroups": [ { "smallGroupId": 12, "level": "both" } ],
   "grantSpaceAccess": false,
   "copyQuestionIds": [41, 42]
 }
@@ -1058,6 +1059,7 @@ Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 do
 - `confirmMode` defaults to `new_only` when the guide's previous round closed less than 90 days ago, else `everyone`. Case is ignored.
 - `reviewers` is the whole roster. Each entry has `userId` or `email`; an email with no account gets a pending account through the existing invitation path. When `reviewers` is absent, the roster is **carried forward**: the previous round's reviewers, without anyone who chose `not_this_round` or `opt_out_future` there.
 - **Private spaces** (rounds design 4.0.2): a reviewer who is not a member of the topic's private space is added only when the caller is a space admin or global admin and sends `grantSpaceAccess: true`; they are then made an approved member of the space. Otherwise they are left out and listed in `skipped`. The rest of the roster is saved.
+- `smallGroups` (optional; Small Group design, Section 6) adds a Small Group's active participants: `level` is `group`, `reviewer` or `both`. The caller must be able to see the group: a manager of its initiative (or a global admin), or the group is on this guide's topic or linked to this guide (else `400 invalid_field`, `field: smallGroups`). People added this way start `NOT_STARTED` (`needsConfirmation` false, whatever `confirmMode`) and get the round-open notice. Anyone who chose `opt_out_future` on the topic is left out and listed in `skipped` with reason `opted_out_future`. Private spaces and group-only guides apply as for `reviewers`. The round remembers each audience (`es_guide_review_round_source`), and the 11.5 round object lists them in `smallGroups` (`smallGroupId`, `name`, `level`). Given alongside an absent `reviewers`, the carried-forward roster is still used.
 - `copyQuestionIds` (optional) copies questions of the guide's previous round into the new one: same place, text, type, options, Other, and required flag, state `OPEN`, no answers, `copiedFromQuestionId` set. Each ID must be a question of the previous round that is not `WITHDRAWN` (`400 invalid_field`, `field: copyQuestionIds`). Absent or empty: no questions are copied. The champion UI pre-checks the previous round's `OPEN` questions; the API copies only what is named. The 11.5 round object in the response counts the copies; with `dryRun=true` nothing is copied, but the IDs are checked.
 - An existing `PLANNED` round: `409 invalid_state`. An `OPEN` or `PAST_DUE` round is allowed; it becomes `SUPERSEDED` when the new round opens.
 - When `startsAt` is now or earlier, the round opens in the same request; otherwise it is `PLANNED` and the scheduler opens it. Opening sends the invitations and round-open notices (rounds design 4.1).
@@ -1072,7 +1074,7 @@ Scope: `topics:write`. Requires `isAuthor`. The document must be active (`409 do
 }
 ```
 
-- `skipped[].reason` is `not_space_member` or `unknown_user`. `signals` lists the negative signals of rounds design 4.0 for people on the roster: `opted_out_future` (with `at`), `not_this_round` (with `rounds`, a list of round numbers), or `did_not_start` (the last round). Information only.
+- `skipped[].reason` is `not_space_member`, `not_in_group` (a group-only guide's non-reader), `opted_out_future` (from `smallGroups` only), or `unknown_user`. `signals` lists the negative signals of rounds design 4.0 for people on the roster: `opted_out_future` (with `at`), `not_this_round` (with `rounds`, a list of round numbers), or `did_not_start` (the last round). Information only.
 - With `dryRun=true` every check runs, nothing is saved or sent, and the response is `200` with the round as it would be saved, including a carried-forward roster. An agent uses this to show the champion the roster and signals before creating.
 
 ### 11.7 `PATCH /api/guide/{documentKey}/review-rounds/{roundId}?dryRun=false`
@@ -1087,12 +1089,13 @@ Scope: `topics:write`. Requires `isAuthor`. Any of:
 | `focus` | `null` clears it. |
 | `roundAuthorUserId` | Must pass `isAuthor`. |
 | `addReviewers` | Entries as in 11.6 `reviewers`, with `grantSpaceAccess` and `skipped` as there. Added to an open round, each gets the invitation or round-open notice at once (rounds design 15.1). |
+| `addSmallGroups` | Entries as in 11.6 `smallGroups`, with the same rules. An audience the round already has is not recorded twice, but its new participants are added. |
 | `removeReviewers` | User IDs. Their comments and summaries are kept, and stop counting toward the round. |
 | `state` | Only `CANCELLED`, from `PLANNED`, `OPEN`, or `PAST_DUE`. Nothing further is sent. |
 | `expectedUpdatedAt` | As in 5.6. |
 
 - A `SUPERSEDED` or `CANCELLED` round cannot be changed: `409 invalid_state`.
-- `200` with the round object from 11.5, plus `skipped`, `signals`, and `dryRun` as in 11.6. A request that changes nothing returns `200` and records nothing.
+- `200` with the round object from 11.5, plus `skipped`, `signals`, and `dryRun` as in 11.6, and `addedCount`, the number of people added. A request that changes nothing returns `200` and records nothing.
 - Each create and change is recorded in `es_topic_change` (`change_type` `GUIDE`, `{"reviewRound": {"documentKey", "roundId", …changed fields with "from" and "to"}}`).
 
 ### 11.8 Not in this contract

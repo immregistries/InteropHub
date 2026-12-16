@@ -34,6 +34,7 @@ import org.airahub.interophub.service.PersonPickerService;
 import org.airahub.interophub.service.ReviewRoundPickerContext;
 import org.airahub.interophub.service.ReviewRows;
 import org.airahub.interophub.service.ReviewRows.RoundRow;
+import org.airahub.interophub.service.ReviewRows.SmallGroupRow;
 import org.airahub.interophub.service.ReviewTimes;
 import org.immregistries.aira.web.AiraPage;
 import org.json.JSONArray;
@@ -207,6 +208,10 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
             }
         }
         body.put("reviewers", reviewers);
+        JSONArray groups = smallGroups(request);
+        if (!groups.isEmpty()) {
+            body.put("smallGroups", groups);
+        }
         // Check the round before the picker creates accounts or grants space access.
         reviews.createRound(viewer.user, null, key, new JSONObject(body.toString()), true);
         Picked picked = picked(request, viewer, true);
@@ -272,22 +277,47 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
     private String addReviewers(HttpServletRequest request, Viewer viewer) {
         long roundId = requiredLong(request, "roundId");
         reviews.roundFor(viewer.user, viewer.document.documentKey, roundId);
+        JSONArray groups = smallGroups(request);
         Picked picked = picked(request, viewer, false);
-        if (picked.userIds.isEmpty()) {
-            return picked.message == null ? "Choose people to add." : picked.message;
+        if (picked.userIds.isEmpty() && groups.isEmpty()) {
+            return picked.message == null ? "Choose people or a Small Group to add." : picked.message;
         }
-        JSONArray add = new JSONArray();
-        for (Long id : picked.userIds) {
-            add.put(new JSONObject().put("userId", id));
+        JSONObject body = new JSONObject();
+        if (!picked.userIds.isEmpty()) {
+            JSONArray add = new JSONArray();
+            for (Long id : picked.userIds) {
+                add.put(new JSONObject().put("userId", id));
+            }
+            body.put("addReviewers", add);
         }
-        JSONObject result = reviews.patchRound(viewer.user, null, viewer.document.documentKey, roundId,
-                new JSONObject().put("addReviewers", add), false);
-        String notice = ReviewTimes.count(picked.userIds.size(), "reviewer", "reviewers") + " added."
+        if (!groups.isEmpty()) {
+            body.put("addSmallGroups", groups);
+        }
+        JSONObject result = reviews.patchRound(viewer.user, null, viewer.document.documentKey, roundId, body, false);
+        String notice = ReviewTimes.count(result.optInt("addedCount"), "reviewer", "reviewers") + " added."
                 + skippedNote(result.optJSONArray("skipped"));
         return picked.message == null ? notice : notice + " " + picked.message;
     }
 
     private record Picked(List<Long> userIds, String message) {
+    }
+
+    /** The Small Group audience chosen in the form, as the API's {@code [{smallGroupId, level}]}. */
+    private static JSONArray smallGroups(HttpServletRequest request) {
+        JSONArray groups = new JSONArray();
+        String raw = trim(request.getParameter("smallGroupId"));
+        if (raw == null) {
+            return groups;
+        }
+        long id;
+        try {
+            id = Long.parseLong(raw);
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("Choose a Small Group from the list.");
+        }
+        String level = trim(request.getParameter("smallGroupLevel"));
+        groups.put(new JSONObject().put("smallGroupId", id).put("level", level == null ? "both" : level));
+        return groups;
     }
 
     /**
@@ -390,9 +420,13 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
         for (int i = 0; i < skipped.length(); i++) {
             JSONObject skip = skipped.getJSONObject(i);
             String name = skip.optString("displayName", "");
-            String reason = "not_space_member".equals(skip.optString("reason"))
-                    ? "not a member of this private topic space; ask a space admin to add them"
-                    : "account not found";
+            String reason = switch (skip.optString("reason")) {
+                case "not_space_member" -> "needs space access: not a member of this private topic space;"
+                        + " ask a space admin to add them";
+                case "opted_out_future" -> "removed themselves from future review rounds on this topic";
+                case "not_in_group" -> "cannot read this work group only guide";
+                default -> "account not found";
+            };
             names.add((name.isBlank() ? "Someone" : name) + " (" + reason + ")");
         }
         return " Not added: " + String.join("; ", names) + ".";
@@ -481,6 +515,20 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
             this.failedIntent = failedIntent;
             this.action = contextPath + PATH + viewer.topic.id;
             this.key = viewer.document.documentKey;
+        }
+
+        private List<SmallGroupRow> groups;
+
+        /** The Small Groups the champion can add reviewers from (Small Group design 6.2). */
+        List<SmallGroupRow> groups() {
+            if (groups == null) {
+                try {
+                    groups = reviews.smallGroupChoices(viewer.user, key);
+                } catch (RuntimeException ex) {
+                    groups = List.of();
+                }
+            }
+            return groups;
         }
 
         List<GuideAnchors.Heading> anchors(String label) {
@@ -632,6 +680,10 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
         if (!round.isNull("focus")) {
             meta(out, "Focus", round.optString("focus"));
         }
+        JSONArray sources = round.optJSONArray("smallGroups");
+        if (sources != null && !sources.isEmpty()) {
+            meta(out, "From Small Groups", sourcesLine(sources));
+        }
         out.println("          </dl>");
         out.println("          <p class=\"aira-meta\">" + esc(summaryLine(counts)) + "</p>");
 
@@ -651,6 +703,20 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
             editForm(out, page, round);
             cancelForm(out, page, roundId, planned);
         }
+    }
+
+    static String sourcesLine(JSONArray sources) {
+        List<String> parts = new ArrayList<>();
+        for (int i = 0; i < sources.length(); i++) {
+            JSONObject source = sources.getJSONObject(i);
+            String level = switch (source.optString("level")) {
+                case "group" -> "Group";
+                case "reviewer" -> "Reviewers";
+                default -> "Both";
+            };
+            parts.add(source.optString("name") + " (" + level + ")");
+        }
+        return String.join(", ", parts);
     }
 
     static String summaryLine(JSONObject counts) {
@@ -1236,6 +1302,7 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
         PersonPickerRenderer.render(out, page.contextPath, new PersonPickerRenderer.Config(ReviewRoundPickerContext.KEY,
                 page.viewer.document.id(), "startPicker", true, "Add reviewers",
                 pickerService.gate(new ReviewRoundPickerContext(), page.viewer.document.id(), page.viewer.user)));
+        smallGroupField(out, page, "start");
         out.println("          </fieldset>");
 
         // 6. Confirmation
@@ -1430,6 +1497,47 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
         return apiTime == null ? "" : ReviewTimes.inputValue(ApiTime.parse(apiTime), page.zone);
     }
 
+    /**
+     * Add people from a Small Group (Small Group design 6.2): a group and Group,
+     * Reviewers or Both. {@code ?smallGroup=} and {@code ?level=} choose them ahead.
+     */
+    private void smallGroupField(PrintWriter out, Page page, String prefix) {
+        List<SmallGroupRow> groups = page.groups();
+        if (groups.isEmpty()) {
+            return;
+        }
+        String chosen = page.kept("smallGroupId", Optional.ofNullable(trim(page.request.getParameter("smallGroup")))
+                .orElse(""));
+        String level = page.kept("smallGroupLevel", Optional.ofNullable(trim(page.request.getParameter("level")))
+                .orElse("both")).toLowerCase(Locale.ROOT);
+        out.println("          <fieldset class=\"aira-fieldset aira-stack aira-stack--compact\">");
+        out.println("            <legend>Add people from a Small Group</legend>");
+        out.println("            <div class=\"aira-field\">");
+        out.println("              <label class=\"aira-label\" for=\"" + prefix + "-group\">Small Group</label>");
+        out.println("              <select class=\"aira-select\" id=\"" + prefix + "-group\" name=\"smallGroupId\">");
+        out.println("                <option value=\"\">None</option>");
+        for (SmallGroupRow group : groups) {
+            String id = String.valueOf(group.id());
+            String label = group.name() + (group.initiativeName().isBlank() ? "" : " (" + group.initiativeName() + ")")
+                    + ": " + ReviewTimes.count((int) group.count(ReviewRows.LEVEL_GROUP), "in the Group", "in the Group")
+                    + ", " + ReviewTimes.count((int) group.count(ReviewRows.LEVEL_REVIEWER), "Reviewer", "Reviewers");
+            out.println("                <option value=\"" + id + "\"" + (id.equals(chosen) ? " selected" : "") + ">"
+                    + esc(label) + "</option>");
+        }
+        out.println("              </select>");
+        out.println("            </div>");
+        for (String[] option : new String[][] {{"both", "Both"}, {"group", "Group"}, {"reviewer", "Reviewers"}}) {
+            out.println("            <label class=\"aira-radio\"><input type=\"radio\" name=\"smallGroupLevel\" value=\""
+                    + option[0] + "\"" + (option[0].equals(level) ? " checked" : "") + "> " + option[1] + "</label>");
+        }
+        out.println("            <p class=\"aira-field-help\">The group's active participants at that level are added"
+                + " as Not started: choosing Group or Reviewer was already a yes to reviewing, so they get the"
+                + " round-open notice, not an invitation. People who removed themselves from future review rounds on"
+                + " this topic are not added. While the round is planned or open, people who join the group later"
+                + " are added too.</p>");
+        out.println("          </fieldset>");
+    }
+
     private void addReviewersForm(PrintWriter out, Page page, long roundId) {
         out.println("          <details>");
         out.println("            <summary>Add reviewers</summary>");
@@ -1438,6 +1546,7 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
         PersonPickerRenderer.render(out, page.contextPath, new PersonPickerRenderer.Config(ReviewRoundPickerContext.KEY,
                 page.viewer.document.id(), "addPicker" + roundId, true, "Reviewers to add",
                 pickerService.gate(new ReviewRoundPickerContext(), page.viewer.document.id(), page.viewer.user)));
+        smallGroupField(out, page, "add" + roundId);
         out.println("              <p class=\"aira-field-help\">People added to an open round get an invitation or the"
                 + " round-open notice right away, as at opening.</p>");
         out.println("              <p><button class=\"aira-button aira-button--primary\" type=\"submit\" name=\"intent\""
