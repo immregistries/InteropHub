@@ -191,8 +191,8 @@ Each phase ships on its own and leaves the admin area usable. Database changes g
 |---|---|---|
 | Plan written and reviewed | done 2026-12-16 | action 798408 |
 | Phase 0: quick fixes | done 2026-12-17 | action 799546, commit 9e373ca. Survey Results was already linked from survey assignments; `/admin/es` now redirects to the space list; the `/admin/workspaces` page stays (IG Topics links to it) until the retire step. |
-| Phase 1: space drill-in shell | next, scheduled 2026-12-17 | |
-| Phase 2: move space-scoped pages inside, campaigns per space | not started | |
+| Phase 1: space drill-in shell | done 2026-12-17 | action 799593, commit bc2267d. `/admin/spaces` (list with search filter, `js/table-filter.js`) and `/admin/spaces/{code}` with Overview, Settings, Members & Roles, Report, space rail and breadcrumb; `/admin/spaces/new` creates (code "new" reserved). Old `/admin/es` and `/admin/es/topic-spaces` URLs redirect. Overview links to the old Topics/Neighborhoods/Stages/Paths/Dandelion Sync pages until Phase 2. Breadcrumb uses `aira-meta` (no shared breadcrumb component yet). Space switcher not built. |
+| Phase 2: move space-scoped pages inside, campaigns per space | next, scheduled 2026-12-17 | |
 | Retire IG Topics + Workspaces | not started | after Phase 2 |
 | Phase 3: top-level re-sort, Overview, space groups (DB) | not started | |
 | Phase 4: space admins in their own space, managed topic types, consistent Manage rail | not started | |
