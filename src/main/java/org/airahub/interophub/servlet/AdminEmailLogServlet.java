@@ -101,7 +101,7 @@ public class AdminEmailLogServlet extends HttpServlet {
                     for (EmailSendLog row : rows) {
                         String sentAt = row.getSentAt() != null ? DATETIME_FMT.format(row.getSentAt()) : "";
                         String userLink = row.getUserId() != null
-                                ? "<a class=\"aira-inline-link\" href=\"" + contextPath + "/admin/users/" + row.getUserId() + "\">"
+                                ? "<a class=\"aira-inline-link\" href=\"" + contextPath + "/admin/users/detail?userId=" + row.getUserId() + "\">"
                                         + escapeHtml(row.getRecipientEmail()) + "</a>"
                                 : escapeHtml(row.getRecipientEmail());
 

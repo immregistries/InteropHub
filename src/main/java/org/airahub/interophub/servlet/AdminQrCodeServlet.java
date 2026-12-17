@@ -160,7 +160,7 @@ public class AdminQrCodeServlet extends HttpServlet {
         } catch (IllegalArgumentException ex) {
             // Fall back to the default admin landing page.
         }
-        return contextPath + "/admin/es";
+        return contextPath + "/admin/es/topic-spaces";
     }
 
     private String trimToNull(String value) {

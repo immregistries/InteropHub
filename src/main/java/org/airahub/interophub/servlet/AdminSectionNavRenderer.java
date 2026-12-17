@@ -52,18 +52,21 @@ final class AdminSectionNavRenderer {
 
         private static List<NavGroup> groupsFor(AdminSection section) {
                 return switch (section) {
-                        case PLATFORM -> List.of(new NavGroup(null, List.of(
-                                        new NavItem("Admin Home", "/admin"),
-                                        new NavItem("Hub Settings", "/admin/settings"),
-                                        new NavItem("App Registry", "/admin/apps"),
-                                        new NavItem("App Login Statistics", "/admin/app-login-stats"),
-                                        new NavItem("QR Generator", "/admin/qr"))));
+                        case PLATFORM -> List.of(
+                                        new NavGroup(null, List.of(
+                                                        new NavItem("Admin Home", "/admin"),
+                                                        new NavItem("Hub Settings", "/admin/settings"),
+                                                        new NavItem("App Registry", "/admin/apps"),
+                                                        new NavItem("App Login Statistics", "/admin/app-login-stats"),
+                                                        new NavItem("QR Generator", "/admin/qr"))),
+                                        new NavGroup("Diagnostics", List.of(
+                                                        new NavItem("Artifact Storage Test",
+                                                                        "/admin/es/artifact-test"))));
                         case PEOPLE -> List.of(new NavGroup(null, List.of(
                                         new NavItem("Registered Users", "/admin/users"),
                                         new NavItem("Admins", "/admin/users/admins"),
                                         new NavItem("Emails", "/admin/emails"),
-                                        new NavItem("Email Preview", "/admin/email-preview"),
-                                        new NavItem("Workspaces", "/admin/workspaces"))));
+                                        new NavItem("Email Preview", "/admin/email-preview"))));
                         case CONTENT -> List.of(new NavGroup(null, List.of(
                                         new NavItem("IG Topics", "/admin/topics"),
                                         new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"))));
@@ -79,16 +82,13 @@ final class AdminSectionNavRenderer {
                                                         new NavItem("Campaigns", "/admin/es/campaigns"),
                                                         new NavItem("ES Topic Import", "/admin/es-topic-import"),
                                                         new NavItem("Supporters", "/admin/es/supporters"),
-                                                        new NavItem("Guide Registrations", "/admin/es/guides"),
-                                                        new NavItem("Artifact Storage Test",
-                                                                        "/admin/es/artifact-test"))),
+                                                        new NavItem("Guide Registrations", "/admin/es/guides"))),
                                         new NavGroup("Meetings", List.of(
                                                         new NavItem("Meeting Series", "/admin/es/meetings"),
                                                         new NavItem("Meeting Polls", "/admin/es/meeting-polls"),
                                                         new NavItem("Meeting Surveys", "/admin/es/meeting-survey"))),
                                         new NavGroup("Feedback & Sync", List.of(
                                                         new NavItem("Surveys", "/admin/es/surveys"),
-                                                        new NavItem("Review Results", "/admin/es/review-results"),
                                                         new NavItem("Registrations Display", "/admin/es/registrations"),
                                                         new NavItem("Dandelion Sync", "/admin/es/dandelion-sync"))));
                 };

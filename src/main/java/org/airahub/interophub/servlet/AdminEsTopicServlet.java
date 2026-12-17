@@ -229,7 +229,7 @@ public class AdminEsTopicServlet extends HttpServlet {
                 ACTIVE_HREF, out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">ES Topics</h2>");
-                    out.println("            <p class=\"aira-meta\">View and manage Emerging Standards topics.</p>");
+                    out.println("            <p class=\"aira-meta\">View and manage topics across all Topic Spaces.</p>");
                     if (message != null && !message.isBlank()) {
                         out.println("            <div class=\"aira-alert aira-alert--danger\"><p>"
                                 + escapeHtml(message) + "</p></div>");
@@ -238,7 +238,7 @@ public class AdminEsTopicServlet extends HttpServlet {
                     out.println("            <form class=\"aira-form\" method=\"get\" action=\"" + contextPath
                             + "/admin/es/topics\">");
                     out.println("              <div class=\"aira-field\">");
-                    out.println("                <label for=\"space\">Workspace (required)</label>");
+                    out.println("                <label for=\"space\">Topic Space (required)</label>");
                     out.println(
                             "                <select class=\"aira-select\" id=\"space\" name=\"space\" required onchange=\"this.form.submit()\">");
                     out.println("                  <option value=\"\">— Select —</option>");
@@ -317,7 +317,7 @@ public class AdminEsTopicServlet extends HttpServlet {
                         out.println("            </div>");
                     }
                     out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                            + "/admin/es\">Back to Emerging Standards</a></p>");
+                            + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
                     out.println("          </section>");
                 });
     }

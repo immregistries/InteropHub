@@ -31,7 +31,7 @@ public class AdminEsArtifactTestServlet extends HttpServlet {
         boolean saved = "1".equals(request.getParameter("saved"));
         List<EsArtifactDemo> demos = artifacts.findAll();
         AdminShellRenderer.render(request, response, "Artifact Storage Test - InteropHub",
-                AdminSection.TOPIC_SPACES, ACTIVE_HREF, out -> {
+                AdminSection.PLATFORM, ACTIVE_HREF, out -> {
                     out.println("<section class=\"aira-panel\"><h2 class=\"aira-section-title\">Artifact Storage Test</h2>");
                     out.println("<p>Upload a test image or a document. New uploads go to the configured default backend; "
                             + "replacements keep their recorded backend. File URLs remain stable on replacement.</p>");

@@ -309,7 +309,7 @@ public class AdminEsNeighborhoodServlet extends HttpServlet {
                         out.println(
                                 "            <p class=\"aira-meta\">Select a Topic Space to view, add, or bulk import neighborhoods.</p>");
                         out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                                + "/admin/es\">Back to Emerging Standards</a></p>");
+                                + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
                         out.println("          </section>");
                         return;
                     }
@@ -393,7 +393,7 @@ public class AdminEsNeighborhoodServlet extends HttpServlet {
                     out.println("              </form>");
                     out.println("            </section>");
                     out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                            + "/admin/es\">Back to Emerging Standards</a></p>");
+                            + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
                     out.println("          </section>");
                 });
     }

@@ -466,7 +466,7 @@ public class AdminEsTopicSpaceServlet extends HttpServlet {
                             + buildTopicSpaceTopicsUrl(contextPath, topicSpace) + "\">View Topic Space</a>");
                     out.println("              <a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
                             + "/admin/es/topics?space=" + topicSpace.getEsTopicSpaceId()
-                            + "\">Manage ES Topics for this Workspace</a>");
+                            + "\">Manage topics in this Topic Space</a>");
                     out.println("              <a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
                             + "/admin/es/topic-spaces?esTopicSpaceId=" + topicSpace.getEsTopicSpaceId()
                             + "&mode=report\">Printable Topic Narrative Report</a>");

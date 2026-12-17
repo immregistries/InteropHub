@@ -74,7 +74,7 @@ public class AdminEsCampaignCreateServlet extends HttpServlet {
             return;
         }
         if (sourceTopicId == null) {
-            renderForm(request, response, "Select Project is required.", campaignCode, campaignName,
+            renderForm(request, response, "Source topic is required.", campaignCode, campaignName,
                     null, sourceTopics);
             return;
         }
@@ -195,7 +195,7 @@ public class AdminEsCampaignCreateServlet extends HttpServlet {
                     out.println("              </div>");
 
                     out.println("              <div class=\"aira-field\">");
-                    out.println("                <label for=\"sourceTopicId\">Select Project</label>");
+                    out.println("                <label for=\"sourceTopicId\">Source topic</label>");
                     out.println("                <select class=\"aira-select\" id=\"sourceTopicId\" name=\"sourceTopicId\" required>");
                     out.println("                  <option value=\"\">(select a project)</option>");
                     for (EsTopic topic : sourceTopics) {

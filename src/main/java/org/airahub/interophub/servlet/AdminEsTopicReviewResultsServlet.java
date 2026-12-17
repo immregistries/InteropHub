@@ -71,7 +71,7 @@ public class AdminEsTopicReviewResultsServlet extends HttpServlet {
         DecimalFormat scoreFormat = new DecimalFormat("0.00");
 
         AdminShellRenderer.render(request, response, "ES Topic Review Results - InteropHub", AdminSection.TOPIC_SPACES,
-                "/admin/es/review-results", out -> {
+                "/admin/es/campaigns", out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">ES Topic Review Results</h2>");
                     out.println(
@@ -175,7 +175,7 @@ public class AdminEsTopicReviewResultsServlet extends HttpServlet {
         response.setStatus(HttpServletResponse.SC_NOT_FOUND);
         String contextPath = request.getContextPath();
         AdminShellRenderer.render(request, response, "Campaign Not Found - InteropHub", AdminSection.TOPIC_SPACES,
-                "/admin/es/review-results", out -> {
+                "/admin/es/campaigns", out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Campaign Not Found</h2>");
                     out.println("            <p>No campaign found for code <strong>"

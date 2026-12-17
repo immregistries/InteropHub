@@ -163,7 +163,7 @@ public class AdminEsSupporterServlet extends HttpServlet {
                             + "/admin/es/supporters?mode=new\">Add Supporter</a>");
                     out.println("            </div>");
                     out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                            + "/admin/es\">Back to Emerging Standards</a></p>");
+                            + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
                     out.println("          </section>");
                 });
     }
