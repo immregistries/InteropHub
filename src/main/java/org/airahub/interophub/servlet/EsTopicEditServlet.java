@@ -41,7 +41,7 @@ import org.immregistries.aira.web.AiraPage;
  * Lets an admin, or a Topic Champion / Support person for this specific
  * topic, edit an existing ES topic. Mapped to {@code /es/topic-edit/{id}}.
  * Replaces the admin-only edit form that used to live at
- * {@code /admin/es/topics?esTopicId=...&mode=edit}.
+ * {@code /admin/es/topics?esTopicId=...&mode=edit} (that URL now redirects to the Topic Space's Topics page).
  */
 public class EsTopicEditServlet extends HttpServlet {
 
@@ -443,9 +443,11 @@ public class EsTopicEditServlet extends HttpServlet {
                 out.println("              })();");
                 out.println("            </script>");
             }
-            if (isAdminViewer) {
+            if (isAdminViewer && currentTopicSpace != null) {
                 out.println("            <p style=\"margin-top: 0.75em;\"><a class=\"aira-inline-link\" href=\""
-                        + contextPath + "/admin/es/neighborhoods\">Manage neighborhoods</a></p>");
+                        + escapeHtml(contextPath + AdminSpacesServlet.spaceHref(currentTopicSpace.getSpaceCode(),
+                                AdminSpacesServlet.Tab.NEIGHBORHOODS))
+                        + "\">Manage neighborhoods</a></p>");
             }
             out.println("          </fieldset>");
 

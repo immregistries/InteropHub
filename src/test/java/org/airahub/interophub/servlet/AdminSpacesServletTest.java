@@ -31,6 +31,27 @@ class AdminSpacesServletTest {
         assertNull(AdminSpacesServlet.parseRoute("/cdc/nope"));
         assertNull(AdminSpacesServlet.parseRoute("/cdc/settings/extra"));
         assertNull(AdminSpacesServlet.parseRoute("/new/settings"));
+        assertNull(AdminSpacesServlet.parseRoute("/cdc/topics/12"));
+        assertNull(AdminSpacesServlet.parseRoute("/cdc/neighborhoods/12/edit/more"));
+        assertNull(AdminSpacesServlet.parseRoute("/cdc/boards/12/edit"));
+    }
+
+    @Test
+    void parsesPagesUnderATab() {
+        var list = AdminSpacesServlet.parseRoute("/cdc/neighborhoods");
+        assertEquals(AdminSpacesServlet.Tab.NEIGHBORHOODS, list.tab());
+        assertTrue(list.rest().isEmpty());
+
+        var edit = AdminSpacesServlet.parseRoute("/cdc/stages/12/edit");
+        assertEquals(AdminSpacesServlet.Tab.STAGES, edit.tab());
+        assertEquals(java.util.List.of("12", "edit"), edit.rest());
+
+        assertEquals(java.util.List.of("new"), AdminSpacesServlet.parseRoute("/cdc/paths/new").rest());
+        assertEquals(java.util.List.of("7"), AdminSpacesServlet.parseRoute("/cdc/boards/7").rest());
+        assertEquals(AdminSpacesServlet.Tab.ADD_TOPIC, AdminSpacesServlet.parseRoute("/cdc/add-topic").tab());
+        assertEquals(AdminSpacesServlet.Tab.IMPORT, AdminSpacesServlet.parseRoute("/cdc/import").tab());
+        assertEquals(AdminSpacesServlet.Tab.DANDELION_SYNC,
+                AdminSpacesServlet.parseRoute("/cdc/dandelion-sync").tab());
     }
 
     @Test
@@ -51,6 +72,21 @@ class AdminSpacesServletTest {
         assertTrue(html.contains("Members &amp; Roles"));
         assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/report\""));
         assertTrue(html.contains("href=\"/hub/admin/spaces\""));
+        assertTrue(html.contains(">Structure</h3>"));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/neighborhoods\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/boards\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/add-topic\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/import\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/dandelion-sync\""));
+        assertTrue(html.indexOf("Neighborhoods") < html.indexOf("Topic Boards"));
+        assertTrue(html.indexOf("Dandelion Sync") < html.indexOf(">Report<"));
+    }
+
+    @Test
+    void railGroupsFollowTheTabOrder() {
+        var groups = AdminSpacesServlet.spaceRailGroups("cdc");
+        assertEquals(java.util.Arrays.asList(null, "Structure", "Topics", "Integrations", null, "Topic Spaces"),
+                groups.stream().map(AdminSectionNavRenderer.NavGroup::title).toList());
     }
 
     @Test
@@ -60,6 +96,72 @@ class AdminSpacesServletTest {
         assertTrue(html.contains("<a href=\"/hub/admin/spaces\">Topic Spaces</a>"));
         assertTrue(html.contains("<a href=\"/hub/admin/spaces/a-b\">A &amp; B</a>"));
         assertTrue(html.contains("<span aria-current=\"page\">Members &amp; Roles</span>"));
+    }
+
+    @Test
+    void breadcrumbLinksTheTabWhenOnAPageUnderIt() {
+        String html = AdminSpacesServlet.breadcrumbHtml("/hub", "CDC", "cdc", AdminSpacesServlet.Tab.STAGES,
+                "Edit Draft");
+        assertTrue(html.contains("<a href=\"/hub/admin/spaces/cdc/stages\">Stages</a>"));
+        assertTrue(html.contains("<span aria-current=\"page\">Edit Draft</span>"));
+    }
+
+    @Test
+    void oldSpaceScopedUrlsRedirectInsideTheSpace() {
+        assertEquals("/admin/spaces",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/neighborhoods", null, null, null));
+        assertEquals("/admin/spaces/cdc/neighborhoods",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/neighborhoods", "cdc", null, null));
+        assertEquals("/admin/spaces/cdc/neighborhoods/new",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/neighborhoods", "cdc", null, "new"));
+        assertEquals("/admin/spaces/cdc/stages/4",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/stages", "cdc", 4L, null));
+        assertEquals("/admin/spaces/cdc/paths/4/edit",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/paths", "cdc", 4L, "edit"));
+        assertEquals("/admin/spaces/cdc/boards/9",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/topic-boards", "cdc", 9L, "edit"));
+        assertEquals("/admin/spaces/cdc/topics",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/topics", "cdc", null, null));
+        assertEquals("/admin/spaces/cdc/add-topic",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es/topics", "cdc", null, "new"));
+        assertEquals("/admin/spaces/cdc/import",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es-topic-import", "cdc", null, null));
+        assertEquals("/admin/spaces",
+                AdminEsLegacyRedirectServlet.legacyPath("/admin/es-topic-import", null, null, null));
+    }
+
+    @Test
+    void bulkBlockParsesNameAndDescription() {
+        var lines = AdminSpaceStructurePages.parseBlock("Draft: First stage\n\n  Final :  Done \nNo text:", "Stage");
+        assertEquals(3, lines.size());
+        assertEquals("Draft", lines.get(0).name());
+        assertEquals("First stage", lines.get(0).description());
+        assertEquals("Final", lines.get(1).name());
+        assertEquals("Done", lines.get(1).description());
+        assertNull(lines.get(2).description());
+        var ex = assertThrows(IllegalArgumentException.class,
+                () -> AdminSpaceStructurePages.parseBlock("no colon here", "Stage"));
+        assertTrue(ex.getMessage().contains("'Stage: Description'"));
+    }
+
+    @Test
+    void generatedCodesAreUniqueInTheSpace() {
+        var used = new java.util.HashSet<>(java.util.Set.of("advanced-access"));
+        assertEquals("advanced-access-2",
+                AdminSpaceStructurePages.generateUniqueCode("Advanced Access", "neighborhood", used));
+        assertEquals("advanced-access-3",
+                AdminSpaceStructurePages.generateUniqueCode("Advanced  Access!", "neighborhood", used));
+        assertEquals("advancement-path",
+                AdminSpaceStructurePages.generateUniqueCode("???", "advancement path", used));
+    }
+
+    @Test
+    void topicFiltersMatchStageAndPath() {
+        assertTrue(AdminSpaceTopicPages.matchesDefinition(null, 3L));
+        assertTrue(AdminSpaceTopicPages.matchesDefinition("none", null));
+        assertFalse(AdminSpaceTopicPages.matchesDefinition("none", 3L));
+        assertTrue(AdminSpaceTopicPages.matchesDefinition("3", 3L));
+        assertFalse(AdminSpaceTopicPages.matchesDefinition("3", null));
     }
 
     @Test

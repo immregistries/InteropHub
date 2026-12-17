@@ -482,11 +482,6 @@
   </servlet-mapping>
 
   <servlet>
-    <servlet-name>AdminEsTopicImportServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsTopicImportServlet</servlet-class>
-  </servlet>
-
-  <servlet>
     <servlet-name>EsCampaignRegistrationServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.EsCampaignRegistrationServlet</servlet-class>
   </servlet>
@@ -547,14 +542,24 @@
   </servlet>
 
   <servlet>
-    <servlet-name>AdminEsTopicServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsTopicServlet</servlet-class>
-  </servlet>
-
-  <servlet>
     <servlet-name>AdminEsTopicSpaceServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminEsTopicSpaceServlet</servlet-class>
   </servlet>
+
+  <servlet>
+    <servlet-name>AdminEsLegacyRedirectServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.AdminEsLegacyRedirectServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>AdminEsLegacyRedirectServlet</servlet-name>
+    <url-pattern>/admin/es/neighborhoods</url-pattern>
+    <url-pattern>/admin/es/stages</url-pattern>
+    <url-pattern>/admin/es/paths</url-pattern>
+    <url-pattern>/admin/es/topic-boards</url-pattern>
+    <url-pattern>/admin/es/topics</url-pattern>
+    <url-pattern>/admin/es-topic-import</url-pattern>
+  </servlet-mapping>
 
   <servlet>
     <servlet-name>AdminSpacesServlet</servlet-name>
@@ -574,21 +579,6 @@
   <servlet>
     <servlet-name>AdminEsMeetingPollServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminEsMeetingPollServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsNeighborhoodServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsNeighborhoodServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsStageDefinitionServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsStageDefinitionServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsPathDefinitionServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsPathDefinitionServlet</servlet-class>
   </servlet>
 
   <servlet>
@@ -741,11 +731,6 @@
   </servlet>
 
   <servlet>
-    <servlet-name>AdminEsTopicBoardServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsTopicBoardServlet</servlet-class>
-  </servlet>
-
-  <servlet>
     <servlet-name>EsTopicBoardServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.EsTopicBoardServlet</servlet-class>
   </servlet>
@@ -824,11 +809,6 @@
     <servlet-name>EsMeetingPollServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.EsMeetingPollServlet</servlet-class>
   </servlet>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsTopicImportServlet</servlet-name>
-    <url-pattern>/admin/es-topic-import</url-pattern>
-  </servlet-mapping>
 
   <servlet-mapping>
     <servlet-name>EsCampaignRegistrationServlet</servlet-name>
@@ -931,11 +911,6 @@
   </servlet-mapping>
 
   <servlet-mapping>
-    <servlet-name>AdminEsTopicServlet</servlet-name>
-    <url-pattern>/admin/es/topics</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
     <servlet-name>AdminEsTopicSpaceServlet</servlet-name>
     <url-pattern>/admin/es/topic-spaces</url-pattern>
   </servlet-mapping>
@@ -969,21 +944,6 @@
   <servlet-mapping>
     <servlet-name>AdminDandelionSyncServlet</servlet-name>
     <url-pattern>/admin/es/dandelion-sync</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsNeighborhoodServlet</servlet-name>
-    <url-pattern>/admin/es/neighborhoods</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsStageDefinitionServlet</servlet-name>
-    <url-pattern>/admin/es/stages</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsPathDefinitionServlet</servlet-name>
-    <url-pattern>/admin/es/paths</url-pattern>
   </servlet-mapping>
 
   <servlet-mapping>
@@ -1083,11 +1043,6 @@
   <servlet-mapping>
     <servlet-name>EsTopicMeetingToggleServlet</servlet-name>
     <url-pattern>/es/topics/meeting-toggle</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsTopicBoardServlet</servlet-name>
-    <url-pattern>/admin/es/topic-boards</url-pattern>
   </servlet-mapping>
 
   <servlet-mapping>

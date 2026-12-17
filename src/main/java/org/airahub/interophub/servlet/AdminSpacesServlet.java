@@ -51,19 +51,34 @@ public class AdminSpacesServlet extends HttpServlet {
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    /** The tabs inside one Topic Space, in menu order. */
+    /**
+     * The tabs inside one Topic Space, in menu order. {@code group} is the rail heading the tab sits under;
+     * {@code maxRest} is how many path parts may follow the tab ({@code neighborhoods/12/edit} has two).
+     */
     enum Tab {
-        OVERVIEW("", "Overview"),
-        SETTINGS("settings", "Settings"),
-        MEMBERS("members", "Members & Roles"),
-        REPORT("report", "Report");
+        OVERVIEW("", "Overview", null, 0),
+        SETTINGS("settings", "Settings", null, 0),
+        MEMBERS("members", "Members & Roles", null, 0),
+        NEIGHBORHOODS("neighborhoods", "Neighborhoods", "Structure", 2),
+        STAGES("stages", "Stages", "Structure", 2),
+        PATHS("paths", "Advancement Paths", "Structure", 2),
+        BOARDS("boards", "Topic Boards", "Structure", 1),
+        TOPICS("topics", "Topics", "Topics", 0),
+        ADD_TOPIC("add-topic", "Add Topic", "Topics", 0),
+        IMPORT("import", "Import", "Topics", 0),
+        DANDELION_SYNC("dandelion-sync", "Dandelion Sync", "Integrations", 0),
+        REPORT("report", "Report", null, 0);
 
         final String slug;
         final String label;
+        final String group;
+        final int maxRest;
 
-        Tab(String slug, String label) {
+        Tab(String slug, String label, String group, int maxRest) {
             this.slug = slug;
             this.label = label;
+            this.group = group;
+            this.maxRest = maxRest;
         }
 
         static Tab fromSlug(String slug) {
@@ -76,8 +91,15 @@ public class AdminSpacesServlet extends HttpServlet {
         }
     }
 
-    /** Where a request points: the list ({@code code == null}), the create page, or a space and tab. */
-    record Route(String code, Tab tab) {
+    /**
+     * Where a request points: the list ({@code code == null}), the create page, or a space, a tab and the path
+     * parts after the tab ({@code rest}).
+     */
+    record Route(String code, Tab tab, List<String> rest) {
+        Route(String code, Tab tab) {
+            this(code, tab, List.of());
+        }
+
         boolean isList() {
             return code == null;
         }
@@ -96,6 +118,14 @@ public class AdminSpacesServlet extends HttpServlet {
     private final PersonPickerService pickerService = new PersonPickerService();
     private final PersonInviteMailer inviteMailer = new PersonInviteMailer();
     private final HubLinkService hubLinkService = new HubLinkService();
+    private final Map<SpaceStructureKind<?>, AdminSpacePage.Handler> structurePages = Map.of(
+            SpaceStructureKind.NEIGHBORHOODS, new AdminSpaceStructurePages<>(SpaceStructureKind.NEIGHBORHOODS),
+            SpaceStructureKind.STAGES, new AdminSpaceStructurePages<>(SpaceStructureKind.STAGES),
+            SpaceStructureKind.PATHS, new AdminSpaceStructurePages<>(SpaceStructureKind.PATHS));
+    private final AdminSpacePage.Handler boardPages = new AdminSpaceBoardPages();
+    private final AdminSpacePage.Handler topicPages = new AdminSpaceTopicPages();
+    private final AdminSpacePage.Handler importPage = new AdminSpaceImportPage();
+    private final AdminSpacePage.Handler dandelionSyncPage = new AdminSpaceDandelionSyncPage();
 
     public AdminSpacesServlet() {
         this.topicSpaceDao = new EsTopicSpaceDao();
@@ -124,9 +154,6 @@ public class AdminSpacesServlet extends HttpServlet {
             return new Route(null, null);
         }
         String[] parts = path.split("/");
-        if (parts.length > 2) {
-            return null;
-        }
         String code = parts[0].toLowerCase(Locale.ROOT);
         if (parts.length == 1) {
             return new Route(code, Tab.OVERVIEW);
@@ -135,10 +162,17 @@ public class AdminSpacesServlet extends HttpServlet {
             return null;
         }
         Tab tab = Tab.fromSlug(parts[1].toLowerCase(Locale.ROOT));
-        if (tab == null || tab == Tab.OVERVIEW) {
+        if (tab == null || tab == Tab.OVERVIEW || parts.length - 2 > tab.maxRest) {
             return null;
         }
-        return new Route(code, tab);
+        List<String> rest = new ArrayList<>();
+        for (int i = 2; i < parts.length; i++) {
+            if (parts[i].isEmpty()) {
+                return null;
+            }
+            rest.add(parts[i]);
+        }
+        return new Route(code, tab, List.copyOf(rest));
     }
 
     /** Path (without context path) of a tab inside a space. */
@@ -148,20 +182,35 @@ public class AdminSpacesServlet extends HttpServlet {
         return tab == null || tab.slug.isEmpty() ? base : base + "/" + tab.slug;
     }
 
-    /** The right-rail menu shown inside a space. */
+    /** The right-rail menu shown inside a space: the tabs, under their group headings. */
     static List<AdminSectionNavRenderer.NavGroup> spaceRailGroups(String spaceCode) {
-        List<AdminSectionNavRenderer.NavItem> tabs = new ArrayList<>();
+        List<AdminSectionNavRenderer.NavGroup> groups = new ArrayList<>();
+        String currentGroup = null;
+        List<AdminSectionNavRenderer.NavItem> items = new ArrayList<>();
         for (Tab tab : Tab.values()) {
-            tabs.add(new AdminSectionNavRenderer.NavItem(tab.label, spaceHref(spaceCode, tab)));
+            if (!items.isEmpty() && !java.util.Objects.equals(currentGroup, tab.group)) {
+                groups.add(new AdminSectionNavRenderer.NavGroup(currentGroup, items));
+                items = new ArrayList<>();
+            }
+            currentGroup = tab.group;
+            items.add(new AdminSectionNavRenderer.NavItem(tab.label, spaceHref(spaceCode, tab)));
         }
-        return List.of(
-                new AdminSectionNavRenderer.NavGroup(null, tabs),
-                new AdminSectionNavRenderer.NavGroup("Topic Spaces", List.of(
-                        new AdminSectionNavRenderer.NavItem("All Topic Spaces", LIST_HREF))));
+        groups.add(new AdminSectionNavRenderer.NavGroup(currentGroup, items));
+        groups.add(new AdminSectionNavRenderer.NavGroup("Topic Spaces", List.of(
+                new AdminSectionNavRenderer.NavItem("All Topic Spaces", LIST_HREF))));
+        return groups;
     }
 
     /** Admin › Topic Spaces › space › tab. The last part is the current page and isn't a link. */
     static String breadcrumbHtml(String contextPath, String spaceName, String spaceCode, Tab tab) {
+        return breadcrumbHtml(contextPath, spaceName, spaceCode, tab, null);
+    }
+
+    /**
+     * Admin › Topic Spaces › space › tab › leaf, for a page under a tab (such as one neighborhood). With no
+     * leaf, the tab is the current page.
+     */
+    static String breadcrumbHtml(String contextPath, String spaceName, String spaceCode, Tab tab, String leaf) {
         StringBuilder html = new StringBuilder();
         html.append("<nav class=\"aira-meta\" aria-label=\"Breadcrumb\">");
         html.append("<a href=\"").append(contextPath).append("/admin\">Admin</a> &rsaquo; ");
@@ -171,10 +220,30 @@ public class AdminSpacesServlet extends HttpServlet {
         } else {
             html.append("<a href=\"").append(escapeHtml(contextPath + spaceHref(spaceCode, Tab.OVERVIEW)))
                     .append("\">").append(escapeHtml(spaceName)).append("</a> &rsaquo; ");
-            html.append("<span aria-current=\"page\">").append(escapeHtml(tab.label)).append("</span>");
+            if (leaf == null || tab == Tab.OVERVIEW) {
+                html.append("<span aria-current=\"page\">").append(escapeHtml(tab.label)).append("</span>");
+            } else {
+                html.append("<a href=\"").append(escapeHtml(contextPath + spaceHref(spaceCode, tab)))
+                        .append("\">").append(escapeHtml(tab.label)).append("</a> &rsaquo; ");
+                html.append("<span aria-current=\"page\">").append(escapeHtml(leaf)).append("</span>");
+            }
         }
         html.append("</nav>");
         return html.toString();
+    }
+
+    /** The handler for a tab that has its own page class, or null for the tabs drawn here. */
+    private AdminSpacePage.Handler handlerFor(Tab tab) {
+        return switch (tab) {
+            case NEIGHBORHOODS -> structurePages.get(SpaceStructureKind.NEIGHBORHOODS);
+            case STAGES -> structurePages.get(SpaceStructureKind.STAGES);
+            case PATHS -> structurePages.get(SpaceStructureKind.PATHS);
+            case BOARDS -> boardPages;
+            case TOPICS, ADD_TOPIC -> topicPages;
+            case IMPORT -> importPage;
+            case DANDELION_SYNC -> dandelionSyncPage;
+            default -> null;
+        };
     }
 
     @Override
@@ -208,11 +277,17 @@ public class AdminSpacesServlet extends HttpServlet {
             return;
         }
 
+        AdminSpacePage.Handler handler = handlerFor(route.tab());
+        if (handler != null) {
+            handler.get(new AdminSpacePage(request, response, topicSpace, adminUser.get(), route.tab(), route.rest()));
+            return;
+        }
         switch (route.tab()) {
             case OVERVIEW -> renderOverview(request, response, topicSpace, overviewMessage(request));
             case SETTINGS -> renderSettings(request, response, topicSpace, settingsMessage(request), null);
             case MEMBERS -> renderMembers(request, response, topicSpace, membersMessage(request), false);
             case REPORT -> renderReport(request, response, topicSpace);
+            default -> response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
     }
 
@@ -239,6 +314,11 @@ public class AdminSpacesServlet extends HttpServlet {
             return;
         }
 
+        AdminSpacePage.Handler handler = handlerFor(route.tab());
+        if (handler != null) {
+            handler.post(new AdminSpacePage(request, response, topicSpace, adminUser.get(), route.tab(), route.rest()));
+            return;
+        }
         if (route.tab() == Tab.SETTINGS) {
             handleSave(request, response, topicSpace, false);
             return;
@@ -544,12 +624,19 @@ public class AdminSpacesServlet extends HttpServlet {
 
     private void renderSpacePage(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
             Tab tab, String trailingHtml, AdminShellRenderer.ContentRenderer body) throws IOException {
+        renderInSpace(request, response, topicSpace, tab, null, trailingHtml, body);
+    }
+
+    /** Draws a page inside a space: admin shell, breadcrumb (ending in {@code leaf} if given) and space rail. */
+    static void renderInSpace(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
+            Tab tab, String leaf, String trailingHtml, AdminShellRenderer.ContentRenderer body) throws IOException {
         String contextPath = request.getContextPath();
         String spaceCode = topicSpace.getSpaceCode();
         String spaceName = orEmpty(topicSpace.getSpaceName());
-        AdminShellRenderer.renderWithRail(request, response, tab.label + " - " + spaceName + " - InteropHub",
-                AdminSection.TOPIC_SPACES, null, trailingHtml, out -> {
-                    out.println("          " + breadcrumbHtml(contextPath, spaceName, spaceCode, tab));
+        String title = (leaf == null ? "" : leaf + " - ") + tab.label + " - " + spaceName + " - InteropHub";
+        AdminShellRenderer.renderWithRail(request, response, title, AdminSection.TOPIC_SPACES, null, trailingHtml,
+                out -> {
+                    out.println("          " + breadcrumbHtml(contextPath, spaceName, spaceCode, tab, leaf));
                     body.render(out);
                 },
                 out -> AdminSectionNavRenderer.renderRail(out, contextPath, spaceName, spaceName + " admin menu",
@@ -605,27 +692,7 @@ public class AdminSpacesServlet extends HttpServlet {
             out.println("            </div>");
             out.println("          </section>");
 
-            // Phase 2 of the admin reorganization moves these pages inside the space. Until then they
-            // open the existing pages with this space already chosen.
-            out.println("          <section class=\"aira-panel\">");
-            out.println("            <h2 class=\"aira-section-title\">More for this Topic Space</h2>");
-            out.println("            <p class=\"aira-meta\">These open the existing admin pages with this Topic Space"
-                    + " already chosen.</p>");
-            out.println("            <div class=\"aira-action-group\">");
-            printSpaceLink(out, contextPath, "/admin/es/topics?space=" + spaceId, "Topics");
-            printSpaceLink(out, contextPath, "/admin/es/neighborhoods?esTopicSpaceId=" + spaceId, "Neighborhoods");
-            printSpaceLink(out, contextPath, "/admin/es/stages?esTopicSpaceId=" + spaceId, "Stages");
-            printSpaceLink(out, contextPath, "/admin/es/paths?esTopicSpaceId=" + spaceId, "Advancement Paths");
-            printSpaceLink(out, contextPath, "/admin/es/dandelion-sync?esTopicSpaceId=" + spaceId,
-                    "Dandelion Sync");
-            out.println("            </div>");
-            out.println("          </section>");
         });
-    }
-
-    private void printSpaceLink(PrintWriter out, String contextPath, String path, String label) {
-        out.println("              <a class=\"aira-button aira-button--secondary\" href=\""
-                + escapeHtml(contextPath + path) + "\">" + escapeHtml(label) + "</a>");
     }
 
     private void renderSettings(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,

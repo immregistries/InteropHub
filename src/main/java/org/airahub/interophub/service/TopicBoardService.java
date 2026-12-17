@@ -67,7 +67,17 @@ public class TopicBoardService {
     }
 
     public List<AdminBoardRow> listBoardDefinitions() {
-        List<EsTopicBoardDefinition> definitions = boardDefinitionDao.findAllOrdered();
+        return toAdminRows(boardDefinitionDao.findAllOrdered());
+    }
+
+    /** The boards of one Topic Space, for the admin pages inside that space. */
+    public List<AdminBoardRow> listBoardDefinitionsForSpace(Long topicSpaceId) {
+        return toAdminRows(boardDefinitionDao.findAllOrdered().stream()
+                .filter(definition -> topicSpaceId != null && topicSpaceId.equals(definition.getEsTopicSpaceId()))
+                .toList());
+    }
+
+    private List<AdminBoardRow> toAdminRows(List<EsTopicBoardDefinition> definitions) {
         Map<Long, String> spaceNamesById = topicSpaceDao.findAllOrdered().stream()
                 .filter(space -> space.getEsTopicSpaceId() != null)
                 .collect(Collectors.toMap(
