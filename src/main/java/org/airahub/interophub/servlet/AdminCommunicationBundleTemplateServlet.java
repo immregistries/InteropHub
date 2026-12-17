@@ -88,7 +88,7 @@ public class AdminCommunicationBundleTemplateServlet extends HttpServlet {
         request.getSession().removeAttribute(ROUTE + ".message");
         response.setHeader("Cache-Control", "no-store");
         AdminShellRenderer.render(request, response, "Communication Bundle Templates - InteropHub",
-                AdminSection.CONTENT, ROUTE, out -> {
+                AdminSection.MESSAGING, ROUTE, out -> {
                     out.println("<h1 class=\"aira-page-title\">Communication Bundle Templates</h1>"
                             + "<p>Administrators define templates for product-defined Purposes. Topic stewards author "
                             + "the actual communication under their Topics. Activating a template does not publish a bundle "

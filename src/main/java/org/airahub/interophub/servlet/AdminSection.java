@@ -1,16 +1,17 @@
 package org.airahub.interophub.servlet;
 
 /**
- * The 4 top-level areas of the admin experience, shown as a dark context-nav
+ * The 5 top-level areas of the admin experience, shown as a dark context-nav
  * row (mirroring the "Topics | Meetings" pattern used elsewhere) on every
  * admin page. {@link AdminSectionNavRenderer} renders the right-rail menu for
  * whichever section is active.
  */
 enum AdminSection {
-    PLATFORM("Platform", "/admin"),
+    OVERVIEW("Overview", "/admin"),
+    TOPIC_SPACES("Topic Spaces", "/admin/spaces"),
     PEOPLE("People", "/admin/users"),
-    CONTENT("Content", "/admin/content/bundle-templates"),
-    TOPIC_SPACES("Topic Spaces", "/admin/spaces");
+    MESSAGING("Messaging", "/admin/emails"),
+    PLATFORM("Platform", "/admin/settings");
 
     final String label;
     final String homeHref;

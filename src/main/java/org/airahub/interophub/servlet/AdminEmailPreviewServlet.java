@@ -80,7 +80,7 @@ public class AdminEmailPreviewServlet extends HttpServlet {
                 : EmailPreviewCatalog.reasons().get(0);
         Optional<EmailPreviewCatalog.Sample> sample = sample(reason, recipient(admin));
 
-        AdminShellRenderer.render(request, response, "Email Preview - InteropHub", AdminSection.PEOPLE, PATH,
+        AdminShellRenderer.render(request, response, "Email Preview - InteropHub", AdminSection.MESSAGING, PATH,
                 out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Email Preview</h2>");

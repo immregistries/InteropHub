@@ -3,28 +3,53 @@ package org.airahub.interophub.servlet;
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class AdminBundleTemplateNavigationTest {
-    @Test
-    void templatesAreDiscoverableInContentAndNotTopicSpaces() {
+
+    private static String menu(AdminSection section, String activeHref) {
         var writer = new StringWriter();
-        AdminSectionNavRenderer.render(new PrintWriter(writer), "/hub", AdminSection.CONTENT,
-                "/hub/admin/content/bundle-templates");
-        String html = writer.toString();
-        assertTrue(html.contains("Communication Bundle Templates"));
-        assertTrue(html.contains("href=\"/hub/admin/content/bundle-templates\" aria-current=\"page\""));
-        writer = new StringWriter();
-        AdminSectionNavRenderer.render(new PrintWriter(writer), "/hub", AdminSection.TOPIC_SPACES, "");
-        assertFalse(writer.toString().contains("Communication Bundle Templates"));
+        AdminSectionNavRenderer.render(new PrintWriter(writer), "/hub", section, activeHref);
+        return writer.toString();
     }
 
     @Test
-    void contentNoLongerOffersRetiredIgTopics() {
-        var writer = new StringWriter();
-        AdminSectionNavRenderer.render(new PrintWriter(writer), "/hub", AdminSection.CONTENT, "");
-        assertFalse(writer.toString().contains("IG Topics"));
-        assertFalse(writer.toString().contains("/admin/topics"));
-        assertEquals("/admin/content/bundle-templates", AdminSection.CONTENT.homeHref);
+    void contextRowHasFiveSectionsInOrder() {
+        assertEquals(List.of("Overview", "Topic Spaces", "People", "Messaging", "Platform"),
+                Arrays.stream(AdminSection.values()).map(s -> s.label).toList());
+        assertEquals("/admin", AdminSection.OVERVIEW.homeHref);
+        assertEquals("/admin/emails", AdminSection.MESSAGING.homeHref);
+        assertEquals("/admin/settings", AdminSection.PLATFORM.homeHref);
+    }
+
+    @Test
+    void templatesAreDiscoverableInMessagingAndNotTopicSpaces() {
+        String html = menu(AdminSection.MESSAGING, "/hub/admin/content/bundle-templates");
+        assertTrue(html.contains("Communication Bundle Templates"));
+        assertTrue(html.contains("href=\"/hub/admin/content/bundle-templates\" aria-current=\"page\""));
+        assertFalse(menu(AdminSection.TOPIC_SPACES, "").contains("Communication Bundle Templates"));
+    }
+
+    @Test
+    void messagingGathersEmailAndMeetingCommunications() {
+        String html = menu(AdminSection.MESSAGING, "");
+        assertTrue(html.contains("href=\"/hub/admin/emails\""));
+        assertTrue(html.contains("href=\"/hub/admin/email-preview\""));
+        assertTrue(html.contains("href=\"/hub/es/meeting-communications\""));
+        String people = menu(AdminSection.PEOPLE, "");
+        assertFalse(people.contains("/admin/emails"));
+        assertFalse(people.contains("/admin/email-preview"));
+        assertTrue(people.contains("/admin/users/admins"));
+    }
+
+    @Test
+    void platformNoLongerHoldsAdminHome() {
+        String html = menu(AdminSection.PLATFORM, "");
+        assertFalse(html.contains("Admin Home"));
+        assertFalse(html.contains("href=\"/hub/admin\""));
+        assertTrue(html.contains("Artifact Storage Test"));
+        assertFalse(html.contains("IG Topics"));
     }
 }

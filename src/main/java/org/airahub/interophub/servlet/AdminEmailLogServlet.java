@@ -49,7 +49,7 @@ public class AdminEmailLogServlet extends HttpServlet {
             String searchEmail, List<EmailSendLog> rows) throws IOException {
         String contextPath = request.getContextPath();
 
-        AdminShellRenderer.render(request, response, "Email Log - InteropHub", AdminSection.PEOPLE,
+        AdminShellRenderer.render(request, response, "Email Log - InteropHub", AdminSection.MESSAGING,
                 "/admin/emails", out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Email Log</h2>");

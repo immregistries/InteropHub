@@ -63,9 +63,11 @@ final class AdminSectionNavRenderer {
 
         private static List<NavGroup> groupsFor(AdminSection section) {
                 return switch (section) {
+                        // Overview gets a real dashboard (counts, needs-attention items) in Phase 3 part 2.
+                        case OVERVIEW -> List.of(new NavGroup(null, List.of(
+                                        new NavItem("Overview", "/admin"))));
                         case PLATFORM -> List.of(
                                         new NavGroup(null, List.of(
-                                                        new NavItem("Admin Home", "/admin"),
                                                         new NavItem("Hub Settings", "/admin/settings"),
                                                         new NavItem("App Registry", "/admin/apps"),
                                                         new NavItem("App Login Statistics", "/admin/app-login-stats"),
@@ -75,11 +77,12 @@ final class AdminSectionNavRenderer {
                                                                         "/admin/es/artifact-test"))));
                         case PEOPLE -> List.of(new NavGroup(null, List.of(
                                         new NavItem("Registered Users", "/admin/users"),
-                                        new NavItem("Admins", "/admin/users/admins"),
-                                        new NavItem("Emails", "/admin/emails"),
-                                        new NavItem("Email Preview", "/admin/email-preview"))));
-                        case CONTENT -> List.of(new NavGroup(null, List.of(
-                                        new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"))));
+                                        new NavItem("Admins", "/admin/users/admins"))));
+                        case MESSAGING -> List.of(new NavGroup(null, List.of(
+                                        new NavItem("Email Log", "/admin/emails"),
+                                        new NavItem("Email Preview", "/admin/email-preview"),
+                                        new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"),
+                                        new NavItem("Meeting Communications", "/es/meeting-communications"))));
                         // Everything about one space (structure, topics, meetings, polls, survey assignments,
                         // campaigns, guides, its Dandelion Sync) lives inside that space's own rail at
                         // /admin/spaces/{code}; this menu keeps only what is shared by every space.

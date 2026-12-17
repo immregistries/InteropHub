@@ -8,7 +8,7 @@ import org.immregistries.aira.web.AiraPage;
 
 /**
  * Shared shell for every admin page: the standard AIRA header, the dark
- * "Platform | People | Content | Topic Spaces" context-nav row, and the
+ * "Overview | Topic Spaces | People | Messaging | Platform" context-nav row, and the
  * right-rail admin menu (via {@link AdminSectionNavRenderer}) for whichever
  * {@link AdminSection} is active. Callers supply only their own main-content
  * markup - the menu is never duplicated per page.

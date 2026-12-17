@@ -44,8 +44,8 @@ public class EsMeetingCommunicationsServlet extends HttpServlet {
         String contextPath = request.getContextPath();
         List<EsMeetingCommunication> communications = communicationService.findAllRecent(RECENT_LIMIT);
 
-        AdminShellRenderer.render(request, response, "Meeting Communications - InteropHub", AdminSection.TOPIC_SPACES,
-                "/admin/es/meetings", out -> {
+        AdminShellRenderer.render(request, response, "Meeting Communications - InteropHub", AdminSection.MESSAGING,
+                "/es/meeting-communications", out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Meeting Communications</h2>");
                     out.println("            <p class=\"aira-meta\">Showing the " + RECENT_LIMIT

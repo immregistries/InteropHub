@@ -341,7 +341,7 @@ final class InteropAiraPageFactory {
     }
 
     /**
-     * Dark context-nav row for the 4 top-level admin areas, shown on every
+     * Dark context-nav row for the 5 top-level admin areas, shown on every
      * admin page (mirrors {@link #topicsMeetingsContext}). Also includes a
      * plain "Account" link back to the personal account page, since admins no
      * longer see that in the global header once it shows "Admin" instead.

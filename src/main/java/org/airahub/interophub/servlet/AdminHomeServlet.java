@@ -33,7 +33,7 @@ public class AdminHomeServlet extends HttpServlet {
         String contextPath = request.getContextPath();
         List<EsCampaign> quickCampaigns = loadQuickCampaigns();
 
-        AdminShellRenderer.render(request, response, "Admin Home - InteropHub", AdminSection.PLATFORM, "/admin",
+        AdminShellRenderer.render(request, response, "Admin Overview - InteropHub", AdminSection.OVERVIEW, "/admin",
                 out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Quick Campaign Access</h2>");
