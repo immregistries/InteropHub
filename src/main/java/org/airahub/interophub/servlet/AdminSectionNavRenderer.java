@@ -21,13 +21,24 @@ final class AdminSectionNavRenderer {
         }
 
         static void render(PrintWriter out, String contextPath, AdminSection section, String activeHref) {
-                out.println("        <aside class=\"aira-right-rail\" aria-label=\"" + section.label
-                                + " admin menu\">");
+                renderRail(out, contextPath, section.label, section.label + " admin menu", groupsFor(section),
+                                activeHref);
+        }
+
+        /**
+         * Renders a right-rail menu card with any title and groups. Used for a
+         * section's menu and for the menu inside one Topic Space
+         * ({@code /admin/spaces/{code}}). Item hrefs are relative to the
+         * context path; {@code activeHref} includes it.
+         */
+        static void renderRail(PrintWriter out, String contextPath, String title, String ariaLabel,
+                        List<NavGroup> groups, String activeHref) {
+                out.println("        <aside class=\"aira-right-rail\" aria-label=\"" + escapeHtml(ariaLabel) + "\">");
                 out.println("          <section class=\"aira-section-card\">");
                 out.println("            <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\">"
-                                + escapeHtml(section.label) + "</h2></div>");
+                                + escapeHtml(title) + "</h2></div>");
                 out.println("            <div class=\"aira-section-card__body aira-stack aira-stack--compact\">");
-                for (NavGroup group : groupsFor(section)) {
+                for (NavGroup group : groups) {
                         if (group.title() != null) {
                                 out.println("              <h3 class=\"aira-subsection-title\">"
                                                 + escapeHtml(group.title())
@@ -36,7 +47,7 @@ final class AdminSectionNavRenderer {
                         for (NavItem item : group.items()) {
                                 String href = contextPath + item.href();
                                 String ariaCurrent = href.equals(activeHref) ? " aria-current=\"page\"" : "";
-                                out.println("              <a class=\"aira-recent-topic\" href=\"" + href + "\""
+                                out.println("              <a class=\"aira-recent-topic\" href=\"" + escapeHtml(href) + "\""
                                                 + ariaCurrent
                                                 + ">");
                                 out.println("                <span class=\"aira-recent-topic__title\">"
@@ -72,7 +83,7 @@ final class AdminSectionNavRenderer {
                                         new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"))));
                         case TOPIC_SPACES -> List.of(
                                         new NavGroup("Structure & Taxonomy", List.of(
-                                                        new NavItem("Topic Spaces", "/admin/es/topic-spaces"),
+                                                        new NavItem("Topic Spaces", "/admin/spaces"),
                                                         new NavItem("Neighborhoods", "/admin/es/neighborhoods"),
                                                         new NavItem("Stages", "/admin/es/stages"),
                                                         new NavItem("Advancement Paths", "/admin/es/paths"),

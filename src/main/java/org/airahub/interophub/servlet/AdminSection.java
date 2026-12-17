@@ -10,7 +10,7 @@ enum AdminSection {
     PLATFORM("Platform", "/admin"),
     PEOPLE("People", "/admin/users"),
     CONTENT("Content", "/admin/topics"),
-    TOPIC_SPACES("Topic Spaces", "/admin/es/topic-spaces");
+    TOPIC_SPACES("Topic Spaces", "/admin/spaces");
 
     final String label;
     final String homeHref;

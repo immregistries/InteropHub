@@ -17,6 +17,6 @@ public class AdminEsServlet extends HttpServlet {
         if (AdminAccessGuard.requireAdmin(request, response).isEmpty()) {
             return;
         }
-        response.sendRedirect(request.getContextPath() + "/admin/es/topic-spaces");
+        response.sendRedirect(request.getContextPath() + "/admin/spaces");
     }
 }

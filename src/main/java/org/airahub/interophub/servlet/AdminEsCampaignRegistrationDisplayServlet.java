@@ -233,7 +233,7 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
                             + DEFAULT_NAME_LIMIT + "\" />");
             out.println("      <button type=\"submit\">Open Display</button>");
             out.println("    </form>");
-            out.println("    <p><a href=\"" + contextPath + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
+            out.println("    <p><a href=\"" + contextPath + "/admin/spaces\">Back to Topic Spaces</a></p>");
             out.println("  </main>");
             PageFooterRenderer.render(out);
             out.println("</body>");

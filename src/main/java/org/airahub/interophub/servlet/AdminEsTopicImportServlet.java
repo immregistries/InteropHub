@@ -170,7 +170,7 @@ public class AdminEsTopicImportServlet extends HttpServlet {
                     out.println("            </form>");
                     out.println(
                             "            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                                    + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
+                                    + "/admin/spaces\">Back to Topic Spaces</a></p>");
                     out.println("          </section>");
                 });
     }
@@ -233,7 +233,7 @@ public class AdminEsTopicImportServlet extends HttpServlet {
                     out.println("            </div>");
                     out.println(
                             "            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                                    + "/admin/es/topic-spaces\">Back to Topic Spaces</a></p>");
+                                    + "/admin/spaces\">Back to Topic Spaces</a></p>");
                     out.println("          </section>");
                 });
     }

@@ -31,6 +31,19 @@ final class AdminShellRenderer {
             AdminSection section, String activeHref, String localStylesheet, String trailingHtml,
             ContentRenderer contentRenderer) throws IOException {
         String contextPath = request.getContextPath();
+        renderWithRail(request, response, documentTitle, section, localStylesheet, trailingHtml, contentRenderer,
+                out -> AdminSectionNavRenderer.render(out, contextPath, section, contextPath + activeHref));
+    }
+
+    /**
+     * Same shell, but the caller draws the right rail. Used inside one Topic
+     * Space ({@code /admin/spaces/{code}}), where the rail is that space's
+     * menu instead of the section's menu.
+     */
+    static void renderWithRail(HttpServletRequest request, HttpServletResponse response, String documentTitle,
+            AdminSection section, String localStylesheet, String trailingHtml, ContentRenderer contentRenderer,
+            ContentRenderer railRenderer) throws IOException {
+        String contextPath = request.getContextPath();
         var builder = InteropAiraPageFactory.base(request, documentTitle)
                 .applicationSubtitle("Admin")
                 .mainClass("aira-main")
@@ -48,7 +61,7 @@ final class AdminShellRenderer {
             out.println("        <div class=\"aira-stack\">");
             contentRenderer.render(out);
             out.println("        </div>");
-            AdminSectionNavRenderer.render(out, contextPath, section, contextPath + activeHref);
+            railRenderer.render(out);
             out.println("      </div>");
             out.println("    </div>");
             if (trailingHtml != null) {

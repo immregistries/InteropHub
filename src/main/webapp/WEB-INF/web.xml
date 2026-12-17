@@ -557,6 +557,11 @@
   </servlet>
 
   <servlet>
+    <servlet-name>AdminSpacesServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.AdminSpacesServlet</servlet-class>
+  </servlet>
+
+  <servlet>
     <servlet-name>AdminEsMeetingServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminEsMeetingServlet</servlet-class>
   </servlet>
@@ -933,6 +938,12 @@
   <servlet-mapping>
     <servlet-name>AdminEsTopicSpaceServlet</servlet-name>
     <url-pattern>/admin/es/topic-spaces</url-pattern>
+  </servlet-mapping>
+
+  <servlet-mapping>
+    <servlet-name>AdminSpacesServlet</servlet-name>
+    <url-pattern>/admin/spaces</url-pattern>
+    <url-pattern>/admin/spaces/*</url-pattern>
   </servlet-mapping>
 
   <servlet-mapping>
