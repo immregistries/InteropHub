@@ -85,7 +85,8 @@ class AdminSpacesServletTest {
     @Test
     void railGroupsFollowTheTabOrder() {
         var groups = AdminSpacesServlet.spaceRailGroups("cdc");
-        assertEquals(java.util.Arrays.asList(null, "Structure", "Topics", "Integrations", null, "Topic Spaces"),
+        assertEquals(java.util.Arrays.asList(null, "Structure", "Topics", "Meetings", "Reviews", "Guides",
+                "Integrations", null, "Topic Spaces"),
                 groups.stream().map(AdminSectionNavRenderer.NavGroup::title).toList());
     }
 
@@ -176,5 +177,80 @@ class AdminSpacesServletTest {
     @Test
     void headerTopicSpacesOpensTheSpaceList() {
         assertEquals("/admin/spaces", AdminSection.TOPIC_SPACES.homeHref);
+    }
+
+    @Test
+    void parsesMeetingCampaignAndGuidePages() {
+        assertEquals(AdminSpacesServlet.Tab.MEETINGS, AdminSpacesServlet.parseRoute("/cdc/meetings").tab());
+        assertEquals(java.util.List.of("12"), AdminSpacesServlet.parseRoute("/cdc/meetings/12").rest());
+        assertEquals(java.util.List.of("new"), AdminSpacesServlet.parseRoute("/cdc/meetings/new").rest());
+        assertNull(AdminSpacesServlet.parseRoute("/cdc/meetings/12/edit"));
+        assertEquals(java.util.List.of("3"), AdminSpacesServlet.parseRoute("/cdc/polls/3").rest());
+        assertEquals(java.util.List.of("5", "results"),
+                AdminSpacesServlet.parseRoute("/cdc/survey-assignments/5/results").rest());
+        // Campaign codes keep their case; the space code and tab are lowercased.
+        AdminSpacesServlet.Route display = AdminSpacesServlet.parseRoute("/CDC/Campaigns/DD26/display");
+        assertEquals("cdc", display.code());
+        assertEquals(AdminSpacesServlet.Tab.CAMPAIGNS, display.tab());
+        assertEquals(java.util.List.of("DD26", "display"), display.rest());
+        assertNull(AdminSpacesServlet.parseRoute("/cdc/campaigns/DD26/display/more"));
+        assertEquals(AdminSpacesServlet.Tab.GUIDES, AdminSpacesServlet.parseRoute("/cdc/guides").tab());
+        assertNull(AdminSpacesServlet.parseRoute("/cdc/guides/x"));
+    }
+
+    @Test
+    void spaceRailHasMeetingsReviewsAndGuides() {
+        java.io.StringWriter buffer = new java.io.StringWriter();
+        AdminSectionNavRenderer.renderRail(new java.io.PrintWriter(buffer), "/hub", "CDC", "CDC admin menu",
+                AdminSpacesServlet.spaceRailGroups("cdc"), "/hub/admin/spaces/cdc/campaigns");
+        String html = buffer.toString();
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/meetings\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/polls\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/survey-assignments\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/campaigns\" aria-current=\"page\""));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/cdc/guides\""));
+    }
+
+    @Test
+    void campaignPagesEncodeTheCode() {
+        assertEquals("DD26", AdminSpaceCampaignPages.campaignSuffix("DD26", null));
+        assertEquals("DD26/results", AdminSpaceCampaignPages.campaignSuffix("DD26", "results"));
+        assertEquals("A%20B%2FC/edit", AdminSpaceCampaignPages.campaignSuffix("A B/C", "edit"));
+    }
+
+    @Test
+    void movedMeetingAndCampaignUrlsRedirectInsideTheSpace() {
+        assertEquals("/admin/spaces", AdminEsLegacyRedirectServlet.targetPath(null, null));
+        assertEquals("/admin/spaces", AdminEsLegacyRedirectServlet.targetPath(null,
+                new AdminEsLegacyRedirectServlet.Target(null, AdminSpacesServlet.Tab.MEETINGS, "4", null)));
+        assertEquals("/admin/spaces/cdc/meetings/4", AdminEsLegacyRedirectServlet.targetPath("cdc",
+                new AdminEsLegacyRedirectServlet.Target(1L, AdminSpacesServlet.Tab.MEETINGS, "4", null)));
+        assertEquals("/admin/spaces/cdc/meetings/new?topicId=9", AdminEsLegacyRedirectServlet.targetPath("cdc",
+                new AdminEsLegacyRedirectServlet.Target(1L, AdminSpacesServlet.Tab.MEETINGS, "new", "topicId=9")));
+        assertEquals("/admin/spaces/cdc/polls?series=4", AdminEsLegacyRedirectServlet.targetPath("cdc",
+                new AdminEsLegacyRedirectServlet.Target(1L, AdminSpacesServlet.Tab.POLLS, null, "series=4")));
+        assertEquals("/admin/spaces/cdc/campaigns/DD26/display?auto=1",
+                AdminEsLegacyRedirectServlet.targetPath("cdc", new AdminEsLegacyRedirectServlet.Target(1L,
+                        AdminSpacesServlet.Tab.CAMPAIGNS, "DD26/display", "auto=1")));
+        assertEquals("edit", AdminEsLegacyRedirectServlet.campaignSubPage("/admin/es/campaigns/edit"));
+        assertEquals("results", AdminEsLegacyRedirectServlet.campaignSubPage("/admin/es/review-results"));
+        assertEquals("display", AdminEsLegacyRedirectServlet.campaignSubPage("/admin/es/registrations"));
+        assertNull(AdminEsLegacyRedirectServlet.campaignSubPage("/admin/es/campaigns/detail"));
+        assertTrue(AdminEsLegacyRedirectServlet.MOVED_IN_PART_2.contains("/admin/es/meeting-poll"));
+    }
+
+    @Test
+    void topicSpacesMenuKeepsOnlyWhatIsSharedByEverySpace() {
+        java.io.StringWriter buffer = new java.io.StringWriter();
+        AdminSectionNavRenderer.render(new java.io.PrintWriter(buffer), "/hub", AdminSection.TOPIC_SPACES,
+                "/hub/admin/spaces");
+        String html = buffer.toString();
+        assertTrue(html.contains("Across all spaces"));
+        assertTrue(html.contains("href=\"/hub/admin/es/supporters\""));
+        assertTrue(html.contains("href=\"/hub/admin/es/surveys\""));
+        assertTrue(html.contains("href=\"/hub/admin/es/guides\""));
+        assertFalse(html.contains("/admin/es/campaigns"));
+        assertFalse(html.contains("/admin/es/meetings"));
+        assertFalse(html.contains("/admin/es/registrations"));
     }
 }

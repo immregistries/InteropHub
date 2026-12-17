@@ -8,24 +8,25 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.stream.IntStream;
 import java.util.stream.Collectors;
-import jakarta.servlet.http.HttpServlet;
-import jakarta.servlet.http.HttpServletRequest;
+import java.util.stream.IntStream;
 import jakarta.servlet.http.HttpServletResponse;
 import org.airahub.interophub.dao.EsCampaignDao;
 import org.airahub.interophub.dao.EsCampaignRegistrationDao;
-import org.airahub.interophub.dao.EsCampaignTopicDao;
 import org.airahub.interophub.dao.EsCampaignTopicBrowseRow;
+import org.airahub.interophub.dao.EsCampaignTopicDao;
 import org.airahub.interophub.dao.EsInterestDao;
 import org.airahub.interophub.dao.EsSubscriptionDao;
 import org.airahub.interophub.model.EsCampaign;
 import org.airahub.interophub.model.EsCampaignTopic;
-import org.airahub.interophub.model.User;
-import org.airahub.interophub.service.AuthFlowService;
 
-public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
+/**
+ * The full-screen registration display for one campaign, shown on a projector during a meeting:
+ * {@code /admin/spaces/{code}/campaigns/{campaignCode}/display}. It draws its own page (no admin shell), can
+ * refresh itself for an hour, moves the campaign's round forward or back, and can clean up a DRAFT campaign's
+ * registrations and votes. Moved from {@code /admin/es/registrations} (admin reorganization Phase 2).
+ */
+final class AdminSpaceCampaignDisplayPage {
 
     private static final int DEFAULT_NAME_LIMIT = 200;
     private static final int MAX_NAME_LIMIT = 1000;
@@ -33,58 +34,30 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
     private static final int AUTO_REFRESH_SECONDS = 10;
     private static final int DISPLAY_TABLE_CAPACITY = 9;
 
-    private final AuthFlowService authFlowService;
-    private final EsCampaignDao campaignDao;
-    private final EsCampaignRegistrationDao registrationDao;
-    private final EsCampaignTopicDao campaignTopicDao;
-    private final EsInterestDao interestDao;
-    private final EsSubscriptionDao subscriptionDao;
+    private final EsCampaignDao campaignDao = new EsCampaignDao();
+    private final EsCampaignRegistrationDao registrationDao = new EsCampaignRegistrationDao();
+    private final EsCampaignTopicDao campaignTopicDao = new EsCampaignTopicDao();
+    private final EsInterestDao interestDao = new EsInterestDao();
+    private final EsSubscriptionDao subscriptionDao = new EsSubscriptionDao();
 
-    public AdminEsCampaignRegistrationDisplayServlet() {
-        this.authFlowService = new AuthFlowService();
-        this.campaignDao = new EsCampaignDao();
-        this.registrationDao = new EsCampaignRegistrationDao();
-        this.campaignTopicDao = new EsCampaignTopicDao();
-        this.interestDao = new EsInterestDao();
-        this.subscriptionDao = new EsSubscriptionDao();
+    private static String displayHref(AdminSpacePage page, EsCampaign campaign) {
+        return page.href(AdminSpacesServlet.Tab.CAMPAIGNS,
+                AdminSpaceCampaignPages.campaignSuffix(campaign.getCampaignCode(), "display"));
     }
 
-    @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<User> adminUser = requireAdmin(request, response);
-        if (adminUser.isEmpty()) {
-            return;
-        }
-
-        String contextPath = request.getContextPath();
-        String campaignCode = trimToNull(request.getParameter("campaignCode"));
-        boolean autoRefreshRequested = "1".equals(request.getParameter("auto"));
-        int nameLimit = parsePositiveInt(request.getParameter("nameLimit"), DEFAULT_NAME_LIMIT, MAX_NAME_LIMIT);
-
-        if (campaignCode == null) {
-            renderCampaignPicker(response, contextPath, campaignDao.findAllOrdered());
-            return;
-        }
-
-        Optional<EsCampaign> campaign = campaignDao.findByCampaignCode(campaignCode);
-        if (campaign.isEmpty()) {
-            renderCampaignNotFound(response, contextPath, campaignCode);
-            return;
-        }
-
-        String startedAtRaw = trimToNull(request.getParameter("startedAt"));
+    void get(AdminSpacePage page, EsCampaign campaign) throws IOException {
+        String displayHref = displayHref(page, campaign);
+        boolean autoRefreshRequested = "1".equals(page.request.getParameter("auto"));
+        int nameLimit = parsePositiveInt(page.request.getParameter("nameLimit"), DEFAULT_NAME_LIMIT, MAX_NAME_LIMIT);
+        String startedAtRaw = trimToNull(page.request.getParameter("startedAt"));
         if (autoRefreshRequested && startedAtRaw == null) {
-            String redirectUrl = contextPath + "/admin/es/registrations?campaignCode="
-                    + URLEncoder.encode(campaignCode, StandardCharsets.UTF_8)
-                    + "&auto=1&startedAt=" + System.currentTimeMillis()
-                    + "&nameLimit=" + nameLimit;
-            response.sendRedirect(redirectUrl);
+            page.response.sendRedirect(displayHref + "?auto=1&startedAt=" + System.currentTimeMillis()
+                    + "&nameLimit=" + nameLimit);
             return;
         }
-
-        long count = registrationDao.countByCampaignId(campaign.get().getEsCampaignId());
-        List<String> firstNames = registrationDao.findRecentFirstNamesByCampaignId(campaign.get().getEsCampaignId(),
-                nameLimit);
+        Long campaignId = campaign.getEsCampaignId();
+        long count = registrationDao.countByCampaignId(campaignId);
+        List<String> firstNames = registrationDao.findRecentFirstNamesByCampaignId(campaignId, nameLimit);
 
         long now = System.currentTimeMillis();
         long startedAt = parseLongOrDefault(startedAtRaw, now);
@@ -93,9 +66,8 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
         boolean autoRefreshActive = autoRefreshRequested && remaining > 0L;
 
         List<EsCampaignTopicBrowseRow> topicRows = campaignTopicDao
-                .findDistinctTopicBrowseRowsByCampaignIdOrdered(campaign.get().getEsCampaignId());
-        List<EsCampaignTopic> campaignTopics = campaignTopicDao.findByCampaignId(campaign.get().getEsCampaignId());
-
+                .findDistinctTopicBrowseRowsByCampaignIdOrdered(campaignId);
+        List<EsCampaignTopic> campaignTopics = campaignTopicDao.findByCampaignId(campaignId);
         int maxSetNo = campaignTopics.stream()
                 .map(EsCampaignTopic::getTopicSetNo)
                 .filter(v -> v != null && v > 0)
@@ -108,7 +80,6 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
                 .mapToInt(Integer::intValue)
                 .max()
                 .orElse(0);
-
         int inferredSetCount = Math.max(1, maxSetNo);
         int inferredTablesPerSet;
         if (maxSetNo > 0 && maxTableNo > 0) {
@@ -118,157 +89,44 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
         } else {
             inferredTablesPerSet = 1;
         }
-
         List<EsInterestDao.CampaignTopicRoundVoteRow> voteRows = interestDao
-                .findVoteTotalsByCampaignTopicAndRound(campaign.get().getEsCampaignId());
+                .findVoteTotalsByCampaignTopicAndRound(campaignId);
         List<EsSubscriptionDao.CampaignTopicSubscriptionCountRow> subscriptionRows = subscriptionDao
-                .findTopicSubscriptionCountsBySourceCampaignId(campaign.get().getEsCampaignId(), 25);
-
-        renderDisplay(response, contextPath, campaign.get(), count, firstNames, autoRefreshActive, startedAt, remaining,
-                nameLimit, topicRows, voteRows, subscriptionRows, inferredSetCount, inferredTablesPerSet);
+                .findTopicSubscriptionCountsBySourceCampaignId(campaignId, 25);
+        renderDisplay(page.response, page.contextPath(), displayHref, campaign, count, firstNames, autoRefreshActive,
+                startedAt, remaining, nameLimit, topicRows, voteRows, subscriptionRows, inferredSetCount,
+                inferredTablesPerSet);
     }
 
-    @Override
-    protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<User> adminUser = requireAdmin(request, response);
-        if (adminUser.isEmpty()) {
-            return;
-        }
-
-        String contextPath = request.getContextPath();
-        String campaignCode = trimToNull(request.getParameter("campaignCode"));
-        if (campaignCode == null) {
-            response.sendRedirect(contextPath + "/admin/es/registrations");
-            return;
-        }
-
-        Optional<EsCampaign> campaign = campaignDao.findByCampaignCode(campaignCode);
-        if (campaign.isEmpty()) {
-            renderCampaignNotFound(response, contextPath, campaignCode);
-            return;
-        }
-
-        String action = trimToNull(request.getParameter("roundAction"));
-        String cleanupAction = trimToNull(request.getParameter("cleanupAction"));
-        boolean cleanupConfirmed = "1".equals(request.getParameter("confirmCleanup"));
-
-        if ("cleanup".equalsIgnoreCase(cleanupAction)
-                && campaign.get().getStatus() == EsCampaign.CampaignStatus.DRAFT
+    void post(AdminSpacePage page, EsCampaign campaign) throws IOException {
+        String action = trimToNull(page.request.getParameter("roundAction"));
+        String cleanupAction = trimToNull(page.request.getParameter("cleanupAction"));
+        boolean cleanupConfirmed = "1".equals(page.request.getParameter("confirmCleanup"));
+        Long campaignId = campaign.getEsCampaignId();
+        if ("cleanup".equalsIgnoreCase(cleanupAction) && campaign.getStatus() == EsCampaign.CampaignStatus.DRAFT
                 && cleanupConfirmed) {
-            Long campaignId = campaign.get().getEsCampaignId();
             interestDao.deleteByCampaignId(campaignId);
             subscriptionDao.deleteBySourceCampaignId(campaignId);
             registrationDao.deleteByCampaignId(campaignId);
         }
-
         if ("next".equalsIgnoreCase(action)) {
-            campaignDao.changeRoundByDelta(campaign.get().getEsCampaignId(), 1);
+            campaignDao.changeRoundByDelta(campaignId, 1);
         } else if ("previous".equalsIgnoreCase(action)) {
-            campaignDao.changeRoundByDelta(campaign.get().getEsCampaignId(), -1);
+            campaignDao.changeRoundByDelta(campaignId, -1);
         }
-
-        boolean autoRefreshRequested = "1".equals(request.getParameter("auto"));
-        int nameLimit = parsePositiveInt(request.getParameter("nameLimit"), DEFAULT_NAME_LIMIT, MAX_NAME_LIMIT);
-        String startedAt = trimToNull(request.getParameter("startedAt"));
-
-        StringBuilder redirect = new StringBuilder();
-        redirect.append(contextPath)
-                .append("/admin/es/registrations?campaignCode=")
-                .append(URLEncoder.encode(campaignCode, StandardCharsets.UTF_8))
-                .append("&nameLimit=")
-                .append(nameLimit);
-        if (autoRefreshRequested) {
+        int nameLimit = parsePositiveInt(page.request.getParameter("nameLimit"), DEFAULT_NAME_LIMIT, MAX_NAME_LIMIT);
+        StringBuilder redirect = new StringBuilder(displayHref(page, campaign)).append("?nameLimit=").append(nameLimit);
+        if ("1".equals(page.request.getParameter("auto"))) {
             redirect.append("&auto=1");
+            String startedAt = trimToNull(page.request.getParameter("startedAt"));
             if (startedAt != null) {
-                redirect.append("&startedAt=")
-                        .append(URLEncoder.encode(startedAt, StandardCharsets.UTF_8));
+                redirect.append("&startedAt=").append(URLEncoder.encode(startedAt, StandardCharsets.UTF_8));
             }
         }
-        response.sendRedirect(redirect.toString());
+        page.response.sendRedirect(redirect.toString());
     }
 
-    private Optional<User> requireAdmin(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<User> authenticatedUser = authFlowService.findAuthenticatedUser(request);
-        if (authenticatedUser.isEmpty()) {
-            response.sendRedirect(request.getContextPath() + "/home");
-            return Optional.empty();
-        }
-        if (!authFlowService.isAdminUser(authenticatedUser.get())) {
-            renderForbidden(response, request.getContextPath());
-            return Optional.empty();
-        }
-        return authenticatedUser;
-    }
-
-    private void renderCampaignPicker(HttpServletResponse response, String contextPath, List<EsCampaign> campaigns)
-            throws IOException {
-        response.setContentType("text/html;charset=UTF-8");
-        try (PrintWriter out = response.getWriter()) {
-            out.println("<!DOCTYPE html>");
-            out.println("<html lang=\"en\">");
-            out.println("<head>");
-            out.println("  <meta charset=\"UTF-8\" />");
-            out.println("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />");
-            out.println("  <title>Registration Display - InteropHub</title>");
-            out.println("  <link rel=\"stylesheet\" href=\"" + contextPath + "/css/main.css\" />");
-            out.println("</head>");
-            out.println("<body>");
-            out.println("  <main class=\"container\">");
-            out.println("    <h1>Campaign Registration Display</h1>");
-            out.println("    <p>Select a campaign to view registration count and names.</p>");
-            out.println("    <form class=\"login-form\" method=\"get\" action=\"" + contextPath
-                    + "/admin/es/registrations\">");
-            out.println("      <label for=\"campaignCode\">Campaign</label>");
-            out.println("      <select id=\"campaignCode\" name=\"campaignCode\" required>");
-            out.println("        <option value=\"\">Choose one...</option>");
-            for (EsCampaign campaign : campaigns) {
-                out.println("        <option value=\"" + escapeHtml(orEmpty(campaign.getCampaignCode())) + "\">"
-                        + escapeHtml(orEmpty(campaign.getCampaignCode())) + " - "
-                        + escapeHtml(orEmpty(campaign.getCampaignName())) + "</option>");
-            }
-            out.println("      </select>");
-            out.println("      <label for=\"nameLimit\">Name list limit</label>");
-            out.println(
-                    "      <input id=\"nameLimit\" name=\"nameLimit\" type=\"number\" min=\"1\" max=\"1000\" value=\""
-                            + DEFAULT_NAME_LIMIT + "\" />");
-            out.println("      <button type=\"submit\">Open Display</button>");
-            out.println("    </form>");
-            out.println("    <p><a href=\"" + contextPath + "/admin/spaces\">Back to Topic Spaces</a></p>");
-            out.println("  </main>");
-            PageFooterRenderer.render(out);
-            out.println("</body>");
-            out.println("</html>");
-        }
-    }
-
-    private void renderCampaignNotFound(HttpServletResponse response, String contextPath, String campaignCode)
-            throws IOException {
-        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-        response.setContentType("text/html;charset=UTF-8");
-        try (PrintWriter out = response.getWriter()) {
-            out.println("<!DOCTYPE html>");
-            out.println("<html lang=\"en\">");
-            out.println("<head>");
-            out.println("  <meta charset=\"UTF-8\" />");
-            out.println("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />");
-            out.println("  <title>Campaign Not Found - InteropHub</title>");
-            out.println("  <link rel=\"stylesheet\" href=\"" + contextPath + "/css/main.css\" />");
-            out.println("</head>");
-            out.println("<body>");
-            out.println("  <main class=\"container\">");
-            out.println("    <h1>Campaign Not Found</h1>");
-            out.println("    <p>No campaign was found for this code.</p>");
-            out.println("    <p><strong>Code:</strong> " + escapeHtml(orEmpty(campaignCode)) + "</p>");
-            out.println(
-                    "    <p><a href=\"" + contextPath + "/admin/es/registrations\">Choose another campaign</a></p>");
-            out.println("  </main>");
-            PageFooterRenderer.render(out);
-            out.println("</body>");
-            out.println("</html>");
-        }
-    }
-
-    private void renderDisplay(HttpServletResponse response, String contextPath, EsCampaign campaign, long count,
+    private void renderDisplay(HttpServletResponse response, String contextPath, String displayHref, EsCampaign campaign, long count,
             List<String> firstNames, boolean autoRefreshActive, long startedAt, long remainingMs, int nameLimit,
             List<EsCampaignTopicBrowseRow> topicRows,
             List<EsInterestDao.CampaignTopicRoundVoteRow> voteRows,
@@ -336,7 +194,7 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
             if (campaign.getStatus() == EsCampaign.CampaignStatus.DRAFT) {
                 out.println("        <section class=\"es-reg-cleanup\">");
                 out.println("          <h2>Cleanup</h2>");
-                out.println("          <form method=\"post\" action=\"" + contextPath + "/admin/es/registrations\">");
+                out.println("          <form method=\"post\" action=\"" + escapeHtml(displayHref) + "\">");
                 out.println("            <input type=\"hidden\" name=\"campaignCode\" value=\""
                         + escapeHtml(orEmpty(campaign.getCampaignCode())) + "\" />");
                 out.println("            <input type=\"hidden\" name=\"nameLimit\" value=\"" + nameLimit + "\" />");
@@ -362,8 +220,8 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
             out.println("        <div class=\"es-round-header\">");
             out.println("          <p class=\"es-round-current\"><strong>Current round:</strong> " + currentRoundNo
                     + "</p>");
-            out.println("          <form class=\"es-round-controls\" method=\"post\" action=\"" + contextPath
-                    + "/admin/es/registrations\">");
+            out.println("          <form class=\"es-round-controls\" method=\"post\" action=\"" + escapeHtml(displayHref)
+                    + "\">");
             out.println("            <input type=\"hidden\" name=\"campaignCode\" value=\""
                     + escapeHtml(orEmpty(campaign.getCampaignCode())) + "\" />");
             out.println("            <input type=\"hidden\" name=\"nameLimit\" value=\"" + nameLimit + "\" />");
@@ -495,7 +353,7 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
             out.println("    </div>");
 
             out.println("    <form id=\"es-refresh-form\" class=\"es-refresh-floating\" method=\"get\" action=\""
-                    + contextPath + "/admin/es/registrations\">");
+                    + escapeHtml(displayHref) + "\">");
             out.println("      <input type=\"hidden\" name=\"campaignCode\" value=\""
                     + escapeHtml(orEmpty(campaign.getCampaignCode())) + "\" />");
             out.println("      <input type=\"hidden\" name=\"nameLimit\" value=\"" + nameLimit + "\" />");
@@ -533,30 +391,6 @@ public class AdminEsCampaignRegistrationDisplayServlet extends HttpServlet {
             this.topicName = topicName;
             this.roundVotes = roundVotes;
             this.totalVotes = totalVotes;
-        }
-    }
-
-    private void renderForbidden(HttpServletResponse response, String contextPath) throws IOException {
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        response.setContentType("text/html;charset=UTF-8");
-        try (PrintWriter out = response.getWriter()) {
-            out.println("<!DOCTYPE html>");
-            out.println("<html lang=\"en\">");
-            out.println("<head>");
-            out.println("  <meta charset=\"UTF-8\" />");
-            out.println("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />");
-            out.println("  <title>Access Denied - InteropHub</title>");
-            out.println("  <link rel=\"stylesheet\" href=\"" + contextPath + "/css/main.css\" />");
-            out.println("</head>");
-            out.println("<body>");
-            out.println("  <main class=\"container\">");
-            out.println("    <h1>Access Denied</h1>");
-            out.println("    <p>You must be an InteropHub admin to access this page.</p>");
-            out.println("    <p><a href=\"" + contextPath + "/welcome\">Return to Welcome</a></p>");
-            out.println("  </main>");
-            PageFooterRenderer.render(out);
-            out.println("</body>");
-            out.println("</html>");
         }
     }
 

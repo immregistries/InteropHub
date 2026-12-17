@@ -107,7 +107,7 @@ public class EsTopicImportService {
         User importingUser = userDao.findById(adminUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Importing user was not found."));
         EsCampaign campaign = resolveCampaign(
-                selectedCampaignId, newCampaignCode, newCampaignName, adminUserId);
+                selectedCampaignId, newCampaignCode, newCampaignName, adminUserId, targetTopicSpace);
 
         boolean allowCampaignReset = campaign != null
                 && (campaign.getStatus() == null || campaign.getStatus() == EsCampaign.CampaignStatus.DRAFT);
@@ -247,18 +247,22 @@ public class EsTopicImportService {
         return ImportResult.success(tally);
     }
 
-    /** Returns the chosen campaign, or {@code null} when none was requested. */
+    /**
+     * Returns the chosen campaign, or {@code null} when none was requested. A campaign belongs to one Topic Space:
+     * a new one is created in the import's space, and an existing one must already be in it.
+     */
     private EsCampaign resolveCampaign(Long selectedCampaignId, String newCampaignCode,
-            String newCampaignName, Long adminUserId) {
+            String newCampaignName, Long adminUserId, EsTopicSpace topicSpace) {
         if (newCampaignCode != null && newCampaignName != null) {
             Optional<EsCampaign> existing = campaignDao.findByCampaignCode(newCampaignCode);
             if (existing.isPresent()) {
-                return existing.get();
+                return requireInSpace(existing.get(), topicSpace);
             }
             EsCampaign campaign = new EsCampaign();
             campaign.setCampaignCode(newCampaignCode);
             campaign.setCampaignName(newCampaignName);
             campaign.setCreatedByUserId(adminUserId);
+            campaign.setEsTopicSpaceId(topicSpace.getEsTopicSpaceId());
             return campaignDao.saveOrUpdate(campaign);
         }
         if (newCampaignCode != null || newCampaignName != null) {
@@ -266,10 +270,18 @@ public class EsTopicImportService {
                     "To create a new campaign, enter both a campaign code and a campaign name.");
         }
         if (selectedCampaignId != null) {
-            return campaignDao.findById(selectedCampaignId)
-                    .orElseThrow(() -> new IllegalArgumentException("Selected campaign not found."));
+            return requireInSpace(campaignDao.findById(selectedCampaignId)
+                    .orElseThrow(() -> new IllegalArgumentException("Selected campaign not found.")), topicSpace);
         }
         return null;
+    }
+
+    private static EsCampaign requireInSpace(EsCampaign campaign, EsTopicSpace topicSpace) {
+        if (!topicSpace.getEsTopicSpaceId().equals(campaign.getEsTopicSpaceId())) {
+            throw new IllegalArgumentException("Campaign " + campaign.getCampaignCode()
+                    + " belongs to another Topic Space.");
+        }
+        return campaign;
     }
 
     private Map<String, Object> topicFields(JSONObject json, boolean creating) {

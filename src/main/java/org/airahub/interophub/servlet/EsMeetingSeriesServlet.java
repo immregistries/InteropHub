@@ -176,9 +176,9 @@ public class EsMeetingSeriesServlet extends HttpServlet {
                 out.println("                <a class=\"aira-sidebar-link\" href=\"" + contextPath
                         + "/admin/es/meetings?meetingId=" + seriesId + "\">All Meetings in Series</a>");
                 out.println("                <a class=\"aira-sidebar-link\" href=\"" + contextPath
-                        + "/admin/es/meeting-polls\">Meeting Polls</a>");
+                        + "/admin/es/meeting-polls?esTopicMeetingId=" + seriesId + "\">Meeting Polls</a>");
                 out.println("                <a class=\"aira-sidebar-link\" href=\"" + contextPath
-                        + "/admin/es/meeting-survey\">Meeting Surveys</a>");
+                        + "/admin/es/meeting-survey?meetingId=" + seriesId + "\">Meeting Surveys</a>");
                 out.println("              </nav>");
                 out.println("            </div>");
                 out.println("          </section>");

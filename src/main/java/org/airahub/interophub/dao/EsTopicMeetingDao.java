@@ -54,11 +54,36 @@ public class EsTopicMeetingDao extends GenericDao<EsTopicMeeting, Long> {
         }
     }
 
-    public List<AdminMeetingBrowseRow> findAllActiveBrowseRows() {
+    /**
+     * A Topic Space's meeting series (every status), through the host topic, by name. A series belongs to the
+     * space its host topic is in.
+     */
+    public List<EsTopicMeeting> findBySpaceId(Long esTopicSpaceId) {
+        if (esTopicSpaceId == null) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "select m from EsTopicMeeting m, EsTopic t where t.esTopicId = m.esTopicId"
+                            + " and t.esTopicSpaceId = :spaceId order by lower(m.meetingName)",
+                    EsTopicMeeting.class)
+                    .setParameter("spaceId", esTopicSpaceId)
+                    .getResultList();
+        }
+    }
+
+    /** The active meeting series in a Topic Space (through the host topic), with member counts, by name. */
+    public List<AdminMeetingBrowseRow> findActiveBrowseRowsBySpaceId(Long esTopicSpaceId) {
+        if (esTopicSpaceId == null) {
+            return List.of();
+        }
         try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
             List<EsTopicMeeting> meetings = session.createQuery(
-                    "from EsTopicMeeting m where m.status = :status order by lower(m.meetingName)",
+                    "select m from EsTopicMeeting m, EsTopic t where t.esTopicId = m.esTopicId"
+                            + " and t.esTopicSpaceId = :spaceId and m.status = :status"
+                            + " order by lower(m.meetingName)",
                     EsTopicMeeting.class)
+                    .setParameter("spaceId", esTopicSpaceId)
                     .setParameter("status", EsTopicMeeting.MeetingStatus.ACTIVE)
                     .getResultList();
 

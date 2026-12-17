@@ -54,6 +54,20 @@ public class EsCampaignDao extends GenericDao<EsCampaign, Long> {
         }
     }
 
+    /** A Topic Space's campaigns, oldest first. */
+    public List<EsCampaign> findBySpaceIdOrdered(Long esTopicSpaceId) {
+        if (esTopicSpaceId == null) {
+            return List.of();
+        }
+        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
+            return session.createQuery(
+                    "from EsCampaign c where c.esTopicSpaceId = :spaceId order by c.startAt asc, c.esCampaignId asc",
+                    EsCampaign.class)
+                    .setParameter("spaceId", esTopicSpaceId)
+                    .getResultList();
+        }
+    }
+
     public EsCampaign saveOrUpdate(EsCampaign campaign) {
         org.hibernate.Transaction tx = null;
         try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {

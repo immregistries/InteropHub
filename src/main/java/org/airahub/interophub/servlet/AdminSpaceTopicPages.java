@@ -22,13 +22,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.airahub.interophub.dao.EsNeighborhoodDao;
 import org.airahub.interophub.dao.EsTopicDao;
-import org.airahub.interophub.dao.EsTopicMeetingDao;
 import org.airahub.interophub.dao.EsTopicNeighborhoodDao;
 import org.airahub.interophub.dao.EsTopicPathDefinitionDao;
 import org.airahub.interophub.dao.EsTopicStageDefinitionDao;
 import org.airahub.interophub.model.EsNeighborhood;
 import org.airahub.interophub.model.EsTopic;
-import org.airahub.interophub.model.EsTopicMeeting;
 import org.airahub.interophub.model.EsTopicPathDefinition;
 import org.airahub.interophub.model.EsTopicStageDefinition;
 import org.airahub.interophub.service.TopicEditService;
@@ -49,7 +47,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
     static final String NONE = "none";
 
     private final EsTopicDao topicDao = new EsTopicDao();
-    private final EsTopicMeetingDao meetingDao = new EsTopicMeetingDao();
     private final EsNeighborhoodDao neighborhoodDao = new EsNeighborhoodDao();
     private final EsTopicNeighborhoodDao topicNeighborhoodDao = new EsTopicNeighborhoodDao();
     private final EsTopicStageDefinitionDao stageDao = new EsTopicStageDefinitionDao();
@@ -64,7 +61,7 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             blank.setPriorityEhr(0);
             blank.setPriorityCdc(0);
             blank.setStatus(EsTopic.EsTopicStatus.ACTIVE);
-            renderAddForm(page, blank, null, Set.of(), null);
+            renderAddForm(page, blank, Set.of(), null);
             return;
         }
         renderList(page);
@@ -273,21 +270,9 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
         String confluenceUrl = page.param("confluenceUrl");
         String statusRaw = page.param("status");
 
-        boolean meetingEnabled = page.request.getParameter("meetingEnabled") != null;
-        EsTopicMeeting meeting = new EsTopicMeeting();
-        meeting.setMeetingName(page.param("meetingName"));
-        meeting.setMeetingDescription(page.param("meetingDescription"));
-        meeting.setOnlineMeetingUrl(page.param("onlineMeetingUrl"));
-        meeting.setOnlineMeetingDetails(page.param("onlineMeetingDetails"));
-        meeting.setJoinRequiresApproval(page.request.getParameter("meetingRequiresApproval") != null);
-        meeting.setStatus(EsTopicMeeting.MeetingStatus.ACTIVE);
-
         try {
             if (!Boolean.TRUE.equals(page.space.getIsActive())) {
                 throw new IllegalArgumentException("Only active Topic Spaces may receive new topics.");
-            }
-            if (meetingEnabled) {
-                required(meeting.getMeetingName(), "Meeting name");
             }
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("topicCode", topicCode);
@@ -307,11 +292,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             fields.put("confluenceUrl", confluenceUrl);
             fields.put("status", statusRaw);
             EsTopic saved = topicEditService.create(page.adminUser, page.space, fields, "WEB").topic();
-
-            if (meetingEnabled) {
-                meeting.setEsTopicId(saved.getEsTopicId());
-                meetingDao.saveOrUpdate(meeting);
-            }
             page.redirect(AdminSpacesServlet.Tab.TOPICS, null, "created=" + saved.getEsTopicId());
         } catch (Exception ex) {
             EsTopic values = new EsTopic();
@@ -333,11 +313,11 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             } catch (IllegalArgumentException ignored) {
                 values.setStatus(null);
             }
-            renderAddForm(page, values, meetingEnabled ? meeting : null, neighborhoodIds, ex.getMessage());
+            renderAddForm(page, values, neighborhoodIds, ex.getMessage());
         }
     }
 
-    private void renderAddForm(AdminSpacePage page, EsTopic topic, EsTopicMeeting meeting, Set<Long> neighborhoodIds,
+    private void renderAddForm(AdminSpacePage page, EsTopic topic, Set<Long> neighborhoodIds,
             String errorMessage) throws IOException {
         Long spaceId = page.spaceId();
         List<EsNeighborhood> neighborhoods = neighborhoodDao.findAllActiveBySpaceId(spaceId);
@@ -347,7 +327,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
                 .filter(p -> Boolean.TRUE.equals(p.getIsActive())).toList();
         List<String> policyStatuses = topicDao.findDistinctPolicyStatuses();
         List<String> topicTypes = topicDao.findDistinctTopicTypes();
-        boolean meetingEnabled = meeting != null;
 
         page.render(null, null, out -> {
             out.println("          <section class=\"aira-panel\">");
@@ -417,21 +396,10 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             out.println("                </select>");
             out.println("              </div>");
 
-            out.println("              <h3 class=\"aira-subsection-title\">Meeting Series (optional)</h3>");
-            out.println("              <label class=\"aira-radio\"><input type=\"checkbox\" name=\"meetingEnabled\""
-                    + (meetingEnabled ? " checked" : "") + " /> Start a meeting series for this topic</label>");
-            printInput(out, "meetingName", "Meeting Name (required when starting a series)",
-                    meeting == null ? null : meeting.getMeetingName(), "text", "");
-            printTextarea(out, "meetingDescription", "Meeting Description",
-                    meeting == null ? null : meeting.getMeetingDescription(), 4);
-            printInput(out, "onlineMeetingUrl", "Meeting URL (e.g. Zoom link)",
-                    meeting == null ? null : meeting.getOnlineMeetingUrl(), "text", "");
-            printTextarea(out, "onlineMeetingDetails", "Connection Details (dial-in info, passcode, etc.)",
-                    meeting == null ? null : meeting.getOnlineMeetingDetails(), 5);
-            out.println("              <label class=\"aira-radio\"><input type=\"checkbox\""
-                    + " name=\"meetingRequiresApproval\""
-                    + (meeting != null && Boolean.TRUE.equals(meeting.getJoinRequiresApproval()) ? " checked" : "")
-                    + " /> Join Requires Approval</label>");
+            out.println("              <p class=\"aira-field-help\">To give this topic a meeting series, start one"
+                    + " from <a class=\"aira-inline-link\" href=\""
+                    + escapeHtml(page.href(AdminSpacesServlet.Tab.MEETINGS, "new")) + "\">Meeting Series</a> or the"
+                    + " topic's edit page after adding it.</p>");
 
             out.println("              <div class=\"aira-action-group\">");
             out.println("                <button class=\"aira-button aira-button--primary\" type=\"submit\">Add Topic"

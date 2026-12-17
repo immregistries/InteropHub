@@ -6,8 +6,6 @@ import static org.airahub.interophub.servlet.AdminSpacePage.parseIntOrNull;
 import static org.airahub.interophub.servlet.AdminSpacePage.parseLong;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.airahub.interophub.dao.EsCampaignDao;
 import org.airahub.interophub.model.EsCampaign;
@@ -16,9 +14,8 @@ import org.airahub.interophub.service.EsTopicImportService.ImportResult;
 
 /**
  * Topic import inside a Topic Space ({@code /admin/spaces/{code}/import}): paste one JSON object per line to
- * add or update this space's topics, and optionally assign them to a campaign. The space is the one in the URL.
- * Campaigns are still listed across all spaces until they become per-space (admin reorganization Phase 2,
- * second part).
+ * add or update this space's topics, and optionally assign them to one of this space's campaigns (or a new one,
+ * created in this space). The space is the one in the URL.
  */
 final class AdminSpaceImportPage implements AdminSpacePage.Handler {
 
@@ -49,7 +46,7 @@ final class AdminSpaceImportPage implements AdminSpacePage.Handler {
     }
 
     private void renderForm(AdminSpacePage page, String errorMessage, String jsonLines) throws IOException {
-        List<EsCampaign> campaigns = campaignDao.findAllOrdered();
+        List<EsCampaign> campaigns = campaignDao.findBySpaceIdOrdered(page.spaceId());
         page.render(null, null, out -> {
             out.println("          <section class=\"aira-panel\">");
             out.println("            <h2 class=\"aira-section-title\">Import Topics</h2>");
@@ -126,7 +123,6 @@ final class AdminSpaceImportPage implements AdminSpacePage.Handler {
     }
 
     private void renderResult(AdminSpacePage page, ImportResult result) throws IOException {
-        String contextPath = page.contextPath();
         page.render("Import Result", null, out -> {
             out.println("          <section class=\"aira-panel\">");
             out.println("            <h2 class=\"aira-section-title\">Import Result</h2>");
@@ -165,9 +161,9 @@ final class AdminSpaceImportPage implements AdminSpacePage.Handler {
             }
             out.println("            <div class=\"aira-action-group\">");
             if (result.getCampaignCode() != null && !result.getCampaignCode().isBlank()) {
-                out.println("              <a class=\"aira-button aira-button--primary\" href=\"" + contextPath
-                        + "/admin/es/campaigns/detail?campaignCode="
-                        + escapeHtml(URLEncoder.encode(result.getCampaignCode(), StandardCharsets.UTF_8))
+                out.println("              <a class=\"aira-button aira-button--primary\" href=\""
+                        + escapeHtml(page.href(AdminSpacesServlet.Tab.CAMPAIGNS,
+                                AdminSpaceCampaignPages.campaignSuffix(result.getCampaignCode(), null)))
                         + "\">View Campaign Details</a>");
             }
             out.println("              <a class=\"aira-button aira-button--secondary\" href=\""

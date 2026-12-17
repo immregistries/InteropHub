@@ -8,13 +8,16 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.airahub.interophub.dao.EsCampaignDao;
+import org.airahub.interophub.dao.EsTopicSpaceDao;
 import org.airahub.interophub.model.EsCampaign;
+import org.airahub.interophub.model.EsTopicSpace;
 import org.airahub.interophub.model.User;
 
 public class AdminHomeServlet extends HttpServlet {
     private static final int QUICK_CAMPAIGN_LIMIT = 6;
 
     private final EsCampaignDao esCampaignDao;
+    private final EsTopicSpaceDao topicSpaceDao = new EsTopicSpaceDao();
 
     public AdminHomeServlet() {
         this.esCampaignDao = new EsCampaignDao();
@@ -44,17 +47,22 @@ public class AdminHomeServlet extends HttpServlet {
                             String campaignName = orEmpty(campaign.getCampaignName());
                             String status = campaign.getStatus() == null ? "UNKNOWN" : campaign.getStatus().name();
                             out.println("              <div class=\"aira-cluster aira-cluster--between\">");
-                            out.println("                <a class=\"aira-inline-link\" href=\"" + contextPath
-                                    + "/admin/es/campaigns/detail?campaignCode="
-                                    + escapeUrlComponent(campaignCode) + "\">"
-                                    + escapeHtml(campaignCode + " - " + campaignName) + "</a>");
+                            // A campaign lives inside its Topic Space (admin reorganization, decision 5.1).
+                            EsTopicSpace space = topicSpaceDao.findById(campaign.getEsTopicSpaceId()).orElse(null);
+                            String href = space == null ? contextPath + AdminSpacesServlet.LIST_HREF
+                                    : contextPath + AdminSpacesServlet.spaceHref(space.getSpaceCode(),
+                                            AdminSpacesServlet.Tab.CAMPAIGNS) + "/"
+                                            + AdminSpaceCampaignPages.campaignSuffix(campaignCode, null);
+                            out.println("                <a class=\"aira-inline-link\" href=\"" + escapeHtml(href) + "\">"
+                                    + escapeHtml(campaignCode + " - " + campaignName)
+                                    + (space == null ? "" : " (" + escapeHtml(orEmpty(space.getSpaceName())) + ")")
+                                    + "</a>");
                             out.println("                <span class=\"aira-badge aira-badge--subtle\">"
                                     + escapeHtml(status) + "</span>");
                             out.println("              </div>");
                         }
                         out.println("            </div>");
-                        out.println("            <p><a class=\"aira-inline-link\" href=\"" + contextPath
-                                + "/admin/es/campaigns\">View all campaigns</a></p>");
+                        out.println("            <p class=\"aira-meta\">Each Topic Space lists its own campaigns.</p>");
                     }
                     out.println("          </section>");
                 });
@@ -107,13 +115,6 @@ public class AdminHomeServlet extends HttpServlet {
 
     private String orEmpty(String value) {
         return value == null ? "" : value;
-    }
-
-    private String escapeUrlComponent(String value) {
-        if (value == null) {
-            return "";
-        }
-        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
     }
 
 }

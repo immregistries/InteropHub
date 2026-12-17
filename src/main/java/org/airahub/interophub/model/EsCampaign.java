@@ -27,6 +27,10 @@ public class EsCampaign {
     @Column(name = "es_campaign_id")
     private Long esCampaignId;
 
+    /** The Topic Space the campaign belongs to (admin reorganization, decision 5.1). */
+    @Column(name = "es_topic_space_id", nullable = false)
+    private Long esTopicSpaceId;
+
     @Column(name = "campaign_code", nullable = false, unique = true, length = 80)
     private String campaignCode;
 
@@ -92,6 +96,14 @@ public class EsCampaign {
 
     public void setEsCampaignId(Long esCampaignId) {
         this.esCampaignId = esCampaignId;
+    }
+
+    public Long getEsTopicSpaceId() {
+        return esTopicSpaceId;
+    }
+
+    public void setEsTopicSpaceId(Long esTopicSpaceId) {
+        this.esTopicSpaceId = esTopicSpaceId;
     }
 
     public String getCampaignCode() {

@@ -66,6 +66,11 @@ public class AdminSpacesServlet extends HttpServlet {
         TOPICS("topics", "Topics", "Topics", 0),
         ADD_TOPIC("add-topic", "Add Topic", "Topics", 0),
         IMPORT("import", "Import", "Topics", 0),
+        MEETINGS("meetings", "Meeting Series", "Meetings", 1),
+        POLLS("polls", "Polls", "Meetings", 1),
+        SURVEY_ASSIGNMENTS("survey-assignments", "Survey Assignments", "Meetings", 2),
+        CAMPAIGNS("campaigns", "Campaigns", "Reviews", 2),
+        GUIDES("guides", "Guides", "Guides", 0),
         DANDELION_SYNC("dandelion-sync", "Dandelion Sync", "Integrations", 0),
         REPORT("report", "Report", null, 0);
 
@@ -126,6 +131,11 @@ public class AdminSpacesServlet extends HttpServlet {
     private final AdminSpacePage.Handler topicPages = new AdminSpaceTopicPages();
     private final AdminSpacePage.Handler importPage = new AdminSpaceImportPage();
     private final AdminSpacePage.Handler dandelionSyncPage = new AdminSpaceDandelionSyncPage();
+    private final AdminSpacePage.Handler meetingPages = new AdminSpaceMeetingPages();
+    private final AdminSpacePage.Handler pollPages = new AdminSpacePollPages();
+    private final AdminSpacePage.Handler surveyAssignmentPages = new AdminSpaceSurveyAssignmentPages();
+    private final AdminSpacePage.Handler campaignPages = new AdminSpaceCampaignPages();
+    private final AdminSpacePage.Handler guidesPage = new AdminSpaceGuidesPage();
 
     public AdminSpacesServlet() {
         this.topicSpaceDao = new EsTopicSpaceDao();
@@ -242,6 +252,11 @@ public class AdminSpacesServlet extends HttpServlet {
             case TOPICS, ADD_TOPIC -> topicPages;
             case IMPORT -> importPage;
             case DANDELION_SYNC -> dandelionSyncPage;
+            case MEETINGS -> meetingPages;
+            case POLLS -> pollPages;
+            case SURVEY_ASSIGNMENTS -> surveyAssignmentPages;
+            case CAMPAIGNS -> campaignPages;
+            case GUIDES -> guidesPage;
             default -> null;
         };
     }

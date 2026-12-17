@@ -532,16 +532,6 @@
   </servlet>
 
   <servlet>
-    <servlet-name>AdminEsCampaignRegistrationDisplayServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsCampaignRegistrationDisplayServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsCampaignsServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsCampaignsServlet</servlet-class>
-  </servlet>
-
-  <servlet>
     <servlet-name>AdminEsTopicSpaceServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminEsTopicSpaceServlet</servlet-class>
   </servlet>
@@ -559,26 +549,22 @@
     <url-pattern>/admin/es/topic-boards</url-pattern>
     <url-pattern>/admin/es/topics</url-pattern>
     <url-pattern>/admin/es-topic-import</url-pattern>
+    <url-pattern>/admin/es/meetings</url-pattern>
+    <url-pattern>/admin/es/meeting-polls</url-pattern>
+    <url-pattern>/admin/es/meeting-poll</url-pattern>
+    <url-pattern>/admin/es/meeting-survey</url-pattern>
+    <url-pattern>/admin/es/survey-results</url-pattern>
+    <url-pattern>/admin/es/campaigns</url-pattern>
+    <url-pattern>/admin/es/campaigns/detail</url-pattern>
+    <url-pattern>/admin/es/campaigns/edit</url-pattern>
+    <url-pattern>/admin/es/campaigns/create</url-pattern>
+    <url-pattern>/admin/es/review-results</url-pattern>
+    <url-pattern>/admin/es/registrations</url-pattern>
   </servlet-mapping>
 
   <servlet>
     <servlet-name>AdminSpacesServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminSpacesServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsMeetingServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsMeetingServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsMeetingPollsServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsMeetingPollsServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsMeetingPollServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsMeetingPollServlet</servlet-class>
   </servlet>
 
   <servlet>
@@ -741,28 +727,8 @@
   </servlet>
 
   <servlet>
-    <servlet-name>AdminEsCampaignDetailServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsCampaignDetailServlet</servlet-class>
-  </servlet>
-
-  <servlet>
     <servlet-name>AdminQrCodeServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminQrCodeServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsCampaignEditServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsCampaignEditServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsCampaignCreateServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsCampaignCreateServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsTopicReviewResultsServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsTopicReviewResultsServlet</servlet-class>
   </servlet>
 
   <servlet>
@@ -788,16 +754,6 @@
   <servlet>
     <servlet-name>AdminEsSurveyServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminEsSurveyServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsTopicMeetingSurveyServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsTopicMeetingSurveyServlet</servlet-class>
-  </servlet>
-
-  <servlet>
-    <servlet-name>AdminEsSurveyResultsServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminEsSurveyResultsServlet</servlet-class>
   </servlet>
 
   <servlet>
@@ -833,16 +789,6 @@
   <servlet-mapping>
     <servlet-name>AdminEsSurveyServlet</servlet-name>
     <url-pattern>/admin/es/surveys</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsTopicMeetingSurveyServlet</servlet-name>
-    <url-pattern>/admin/es/meeting-survey</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsSurveyResultsServlet</servlet-name>
-    <url-pattern>/admin/es/survey-results</url-pattern>
   </servlet-mapping>
 
   <servlet-mapping>
@@ -901,16 +847,6 @@
   </servlet-mapping>
 
   <servlet-mapping>
-    <servlet-name>AdminEsCampaignRegistrationDisplayServlet</servlet-name>
-    <url-pattern>/admin/es/registrations</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsCampaignsServlet</servlet-name>
-    <url-pattern>/admin/es/campaigns</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
     <servlet-name>AdminEsTopicSpaceServlet</servlet-name>
     <url-pattern>/admin/es/topic-spaces</url-pattern>
   </servlet-mapping>
@@ -919,21 +855,6 @@
     <servlet-name>AdminSpacesServlet</servlet-name>
     <url-pattern>/admin/spaces</url-pattern>
     <url-pattern>/admin/spaces/*</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsMeetingServlet</servlet-name>
-    <url-pattern>/admin/es/meetings</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsMeetingPollsServlet</servlet-name>
-    <url-pattern>/admin/es/meeting-polls</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsMeetingPollServlet</servlet-name>
-    <url-pattern>/admin/es/meeting-poll</url-pattern>
   </servlet-mapping>
 
   <servlet>
@@ -1056,28 +977,8 @@
   </servlet-mapping>
 
   <servlet-mapping>
-    <servlet-name>AdminEsCampaignDetailServlet</servlet-name>
-    <url-pattern>/admin/es/campaigns/detail</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
     <servlet-name>AdminQrCodeServlet</servlet-name>
     <url-pattern>/admin/qr</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsCampaignEditServlet</servlet-name>
-    <url-pattern>/admin/es/campaigns/edit</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsCampaignCreateServlet</servlet-name>
-    <url-pattern>/admin/es/campaigns/create</url-pattern>
-  </servlet-mapping>
-
-  <servlet-mapping>
-    <servlet-name>AdminEsTopicReviewResultsServlet</servlet-name>
-    <url-pattern>/admin/es/review-results</url-pattern>
   </servlet-mapping>
 
   <servlet-mapping>

@@ -111,10 +111,21 @@ final class GuideStatusRenderer {
         out.println("          </form>");
 
         List<GuideStatus> guides = filtered(report, chosenFilter, chosenCode);
+        guideTable(out, contextPath, report, guides,
+                "Guides (" + guides.size() + (guides.size() == report.guides.size() ? "" : " of " + report.guides.size())
+                        + ")");
+        releases(out, report);
+    }
+
+    /**
+     * A card with the status table for the given guides (one row each, linking to the guide's detail). Used for the
+     * full status view and for one Topic Space's guides ({@code /admin/spaces/{code}/guides}).
+     */
+    static void guideTable(PrintWriter out, String contextPath, StatusReport report, List<GuideStatus> guides,
+            String title) {
         out.println("          <section class=\"aira-section-card\">");
-        out.println("            <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\">Guides ("
-                + guides.size() + (guides.size() == report.guides.size() ? "" : " of " + report.guides.size())
-                + ")</h2></div>");
+        out.println("            <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\">"
+                + escape(title) + "</h2></div>");
         out.println("            <div class=\"aira-section-card__body\">");
         out.println("              <div class=\"aira-table-wrap\"><table class=\"aira-table aira-table--compact\""
                 + " id=\"guide-status-table\">");
@@ -130,7 +141,6 @@ final class GuideStatusRenderer {
         }
         out.println("                </tbody></table></div>");
         out.println("            </div></section>");
-        releases(out, report);
     }
 
     private static void summary(PrintWriter out, StatusReport report) {

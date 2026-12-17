@@ -81,24 +81,17 @@ final class AdminSectionNavRenderer {
                         case CONTENT -> List.of(new NavGroup(null, List.of(
                                         new NavItem("IG Topics", "/admin/topics"),
                                         new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"))));
-                        // Space-scoped pages (structure, topics, import, a space's Dandelion Sync) live inside
-                        // each space's own rail at /admin/spaces/{code}; this menu keeps what is still global.
+                        // Everything about one space (structure, topics, meetings, polls, survey assignments,
+                        // campaigns, guides, its Dandelion Sync) lives inside that space's own rail at
+                        // /admin/spaces/{code}; this menu keeps only what is shared by every space.
                         case TOPIC_SPACES -> List.of(
                                         new NavGroup(null, List.of(
                                                         new NavItem("Topic Spaces", "/admin/spaces"))),
-                                        new NavGroup("Campaigns & Guides", List.of(
-                                                        new NavItem("Campaigns", "/admin/es/campaigns"),
+                                        new NavGroup("Across all spaces", List.of(
                                                         new NavItem("Supporters", "/admin/es/supporters"),
-                                                        new NavItem("Guide Registrations", "/admin/es/guides"))),
-                                        new NavGroup("Meetings", List.of(
-                                                        new NavItem("Meeting Series", "/admin/es/meetings"),
-                                                        new NavItem("Meeting Polls", "/admin/es/meeting-polls"),
-                                                        new NavItem("Meeting Surveys", "/admin/es/meeting-survey"))),
-                                        new NavGroup("Feedback & Sync", List.of(
-                                                        new NavItem("Surveys", "/admin/es/surveys"),
-                                                        new NavItem("Registrations Display", "/admin/es/registrations"),
-                                                        new NavItem("Dandelion Sync (all spaces)",
-                                                                        "/admin/es/dandelion-sync"))));
+                                                        new NavItem("Survey Library", "/admin/es/surveys"),
+                                                        new NavItem("Guide Prefixes and Status", "/admin/es/guides"),
+                                                        new NavItem("Dandelion Sync", "/admin/es/dandelion-sync"))));
                 };
         }
 
