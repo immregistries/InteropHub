@@ -219,6 +219,16 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>AdminSpaceRolesServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.AdminSpaceRolesServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>AdminSpaceRolesServlet</servlet-name>
+    <url-pattern>/admin/space-roles</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>AdminAppLoginStatsServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminAppLoginStatsServlet</servlet-class>
   </servlet>

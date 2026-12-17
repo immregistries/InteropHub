@@ -63,7 +63,6 @@ final class AdminSectionNavRenderer {
 
         private static List<NavGroup> groupsFor(AdminSection section) {
                 return switch (section) {
-                        // Overview gets a real dashboard (counts, needs-attention items) in Phase 3 part 2.
                         case OVERVIEW -> List.of(new NavGroup(null, List.of(
                                         new NavItem("Overview", "/admin"))));
                         case PLATFORM -> List.of(
@@ -77,7 +76,8 @@ final class AdminSectionNavRenderer {
                                                                         "/admin/es/artifact-test"))));
                         case PEOPLE -> List.of(new NavGroup(null, List.of(
                                         new NavItem("Registered Users", "/admin/users"),
-                                        new NavItem("Admins", "/admin/users/admins"))));
+                                        new NavItem("Admins", "/admin/users/admins"),
+                                        new NavItem("Space Roles", AdminSpaceRolesServlet.HREF))));
                         case MESSAGING -> List.of(new NavGroup(null, List.of(
                                         new NavItem("Email Log", "/admin/emails"),
                                         new NavItem("Email Preview", "/admin/email-preview"),
