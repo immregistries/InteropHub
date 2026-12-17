@@ -9,7 +9,7 @@ package org.airahub.interophub.servlet;
 enum AdminSection {
     PLATFORM("Platform", "/admin"),
     PEOPLE("People", "/admin/users"),
-    CONTENT("Content", "/admin/topics"),
+    CONTENT("Content", "/admin/content/bundle-templates"),
     TOPIC_SPACES("Topic Spaces", "/admin/spaces");
 
     final String label;

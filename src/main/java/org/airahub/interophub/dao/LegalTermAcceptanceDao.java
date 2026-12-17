@@ -26,22 +26,18 @@ public class LegalTermAcceptanceDao extends GenericDao<LegalTermAcceptance, Long
         }
     }
 
-    public Optional<LegalTermAcceptance> findByTermUserWorkspace(Long termId, Long userId, Long workspaceId) {
+    public Optional<LegalTermAcceptance> findByTermUser(Long termId, Long userId) {
         if (termId == null || userId == null) {
             return Optional.empty();
         }
         try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
-            String hql = workspaceId == null
-                    ? "from LegalTermAcceptance lta where lta.termId = :termId and lta.userId = :userId and lta.workspaceId is null"
-                    : "from LegalTermAcceptance lta where lta.termId = :termId and lta.userId = :userId and lta.workspaceId = :workspaceId";
-            var query = session.createQuery(hql, LegalTermAcceptance.class)
+            return session.createQuery(
+                    "from LegalTermAcceptance lta where lta.termId = :termId and lta.userId = :userId",
+                    LegalTermAcceptance.class)
                     .setParameter("termId", termId)
                     .setParameter("userId", userId)
-                    .setMaxResults(1);
-            if (workspaceId != null) {
-                query.setParameter("workspaceId", workspaceId);
-            }
-            return query.uniqueResultOptional();
+                    .setMaxResults(1)
+                    .uniqueResultOptional();
         }
     }
 

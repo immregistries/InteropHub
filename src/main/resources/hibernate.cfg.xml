@@ -20,15 +20,6 @@
     <mapping class="org.airahub.interophub.model.AppApi"/>
     <mapping class="org.airahub.interophub.model.AppApiSecret"/>
     <mapping class="org.airahub.interophub.model.AppRedirectAllowlist"/>
-    <mapping class="org.airahub.interophub.model.IgTopic"/>
-    <mapping class="org.airahub.interophub.model.ConnectWorkspace"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceEnrollment"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceSystem"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceSystemContact"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceEndpoint"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceApp"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceStep"/>
-    <mapping class="org.airahub.interophub.model.WorkspaceProgress"/>
     <mapping class="org.airahub.interophub.model.UsageDailyAgg"/>
     <mapping class="org.airahub.interophub.model.AppLoginEvent"/>
     <mapping class="org.airahub.interophub.model.AdminNote"/>

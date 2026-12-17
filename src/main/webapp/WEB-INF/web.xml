@@ -139,16 +139,6 @@
   </servlet-mapping>
 
   <servlet>
-    <servlet-name>WorkspaceCenterServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.WorkspaceCenterServlet</servlet-class>
-  </servlet>
-
-  <servlet-mapping>
-    <servlet-name>WorkspaceCenterServlet</servlet-name>
-    <url-pattern>/workspace</url-pattern>
-  </servlet-mapping>
-
-  <servlet>
     <servlet-name>AccountServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AccountServlet</servlet-class>
   </servlet>
@@ -186,26 +176,6 @@
   <servlet-mapping>
     <servlet-name>AdminAppRegistryServlet</servlet-name>
     <url-pattern>/admin/apps</url-pattern>
-  </servlet-mapping>
-
-  <servlet>
-    <servlet-name>AdminIgTopicServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminIgTopicServlet</servlet-class>
-  </servlet>
-
-  <servlet-mapping>
-    <servlet-name>AdminIgTopicServlet</servlet-name>
-    <url-pattern>/admin/topics</url-pattern>
-  </servlet-mapping>
-
-  <servlet>
-    <servlet-name>AdminWorkspaceServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.AdminWorkspaceServlet</servlet-class>
-  </servlet>
-
-  <servlet-mapping>
-    <servlet-name>AdminWorkspaceServlet</servlet-name>
-    <url-pattern>/admin/workspaces</url-pattern>
   </servlet-mapping>
 
   <servlet>
@@ -422,26 +392,6 @@
   </servlet-mapping>
 
   <servlet>
-    <servlet-name>WorkspaceSystemServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.WorkspaceSystemServlet</servlet-class>
-  </servlet>
-
-  <servlet-mapping>
-    <servlet-name>WorkspaceSystemServlet</servlet-name>
-    <url-pattern>/workspace/system</url-pattern>
-  </servlet-mapping>
-
-  <servlet>
-    <servlet-name>WorkspaceEndpointServlet</servlet-name>
-    <servlet-class>org.airahub.interophub.servlet.WorkspaceEndpointServlet</servlet-class>
-  </servlet>
-
-  <servlet-mapping>
-    <servlet-name>WorkspaceEndpointServlet</servlet-name>
-    <url-pattern>/workspace/endpoint</url-pattern>
-  </servlet-mapping>
-
-  <servlet>
     <servlet-name>ExternalApplicationLoginFlowServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.ExternalApplicationLoginFlowServlet</servlet-class>
   </servlet>
@@ -479,6 +429,9 @@
   <servlet-mapping>
     <servlet-name>AdminEsServlet</servlet-name>
     <url-pattern>/admin/es</url-pattern>
+    <!-- retired IG Topics and Workspaces admin pages -->
+    <url-pattern>/admin/topics</url-pattern>
+    <url-pattern>/admin/workspaces</url-pattern>
   </servlet-mapping>
 
   <servlet>

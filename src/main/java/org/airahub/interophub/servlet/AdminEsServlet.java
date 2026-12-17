@@ -8,7 +8,9 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * The old Topic Spaces admin landing page ({@code /admin/es}). It only showed
  * two counts and pointed at the menu, so it now sends admins straight to the
- * Topic Space list. Kept so old links and bookmarks still work.
+ * Topic Space list. Kept so old links and bookmarks still work. Also catches
+ * the retired IG Topics ({@code /admin/topics}) and Workspaces
+ * ({@code /admin/workspaces}) admin pages.
  */
 public class AdminEsServlet extends HttpServlet {
 

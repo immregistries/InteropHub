@@ -23,9 +23,6 @@ public class LegalTermAcceptance {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
-    @Column(name = "workspace_id")
-    private Long workspaceId;
-
     @Column(name = "accepted_at", nullable = false)
     private LocalDateTime acceptedAt;
 
@@ -70,14 +67,6 @@ public class LegalTermAcceptance {
 
     public void setUserId(Long userId) {
         this.userId = userId;
-    }
-
-    public Long getWorkspaceId() {
-        return workspaceId;
-    }
-
-    public void setWorkspaceId(Long workspaceId) {
-        this.workspaceId = workspaceId;
     }
 
     public LocalDateTime getAcceptedAt() {

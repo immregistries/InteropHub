@@ -79,7 +79,6 @@ final class AdminSectionNavRenderer {
                                         new NavItem("Emails", "/admin/emails"),
                                         new NavItem("Email Preview", "/admin/email-preview"))));
                         case CONTENT -> List.of(new NavGroup(null, List.of(
-                                        new NavItem("IG Topics", "/admin/topics"),
                                         new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"))));
                         // Everything about one space (structure, topics, meetings, polls, survey assignments,
                         // campaigns, guides, its Dandelion Sync) lives inside that space's own rail at

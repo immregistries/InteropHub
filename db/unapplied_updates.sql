@@ -35,3 +35,36 @@ ALTER TABLE es_campaign
   ADD KEY ix_es_campaign_topic_space (es_topic_space_id),
   ADD CONSTRAINT fk_es_campaign_topic_space FOREIGN KEY (es_topic_space_id)
     REFERENCES es_topic_space (es_topic_space_id);
+
+
+-- ---------------------------------------------------------------------------
+-- Retire the legacy IG Topics and Workspaces feature
+-- (docs/admin-reorganization-plan.md, decision 5.3). All nine tables are empty
+-- in production; no acceptance ever carried a workspace. The two
+-- workspace-only legal terms (never accepted) are retired, not deleted.
+-- The unique key on legal_term_acceptance becomes (term_id, user_id): with
+-- workspace_id always NULL it never enforced anything before.
+-- ---------------------------------------------------------------------------
+ALTER TABLE legal_term_acceptance
+  DROP FOREIGN KEY fk_term_acceptance_workspace;
+
+ALTER TABLE legal_term_acceptance
+  DROP INDEX uq_term_acceptance_once,
+  DROP INDEX ix_accept_workspace,
+  DROP COLUMN workspace_id,
+  ADD UNIQUE KEY uq_term_acceptance_once (term_id, user_id);
+
+DROP TABLE workspace_progress;
+DROP TABLE workspace_step;
+DROP TABLE workspace_app;
+DROP TABLE workspace_enrollment;
+DROP TABLE workspace_endpoint;
+DROP TABLE workspace_system_contact;
+DROP TABLE workspace_system;
+DROP TABLE connect_workspace;
+DROP TABLE ig_topic;
+
+UPDATE legal_term
+SET is_active = 0, retired_at = NOW()
+WHERE term_code IN ('WORKSPACE_COLLABORATION_SYSTEMS', 'WORKSPACE_CONTACT_SHARING')
+  AND scope_type = 'WORKSPACE';

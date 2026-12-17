@@ -618,11 +618,10 @@ public class SendWelcomeEmailServlet extends HttpServlet {
                 continue;
             }
             LegalTermAcceptance acceptance = legalTermAcceptanceDao
-                    .findByTermUserWorkspace(term.getTermId(), user.getUserId(), null)
+                    .findByTermUser(term.getTermId(), user.getUserId())
                     .orElseGet(LegalTermAcceptance::new);
             acceptance.setTermId(term.getTermId());
             acceptance.setUserId(user.getUserId());
-            acceptance.setWorkspaceId(null);
             acceptance.setAcceptedValue(Boolean.TRUE);
             acceptance.setAcceptedAt(LocalDateTime.now());
             acceptance.setIpAddress(ipAddress);
