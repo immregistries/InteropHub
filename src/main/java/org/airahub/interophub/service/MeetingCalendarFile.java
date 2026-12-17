@@ -75,20 +75,60 @@ public final class MeetingCalendarFile {
         return base + "/es/agenda?meetingId=" + meetingId;
     }
 
+    /** The meeting's join link (Zoom or similar), or null when it has none. */
+    public static String joinUrl(EsMeeting meeting) {
+        String url = meeting.getOnlineMeetingUrl();
+        return url == null || url.isBlank() ? null : url.trim();
+    }
+
+    /** The join details (dial-in, passcode), or null when there are none. */
+    public static String joinDetails(EsMeeting meeting) {
+        String details = meeting.getOnlineMeetingDetails();
+        return details == null || details.isBlank() ? null : details.strip();
+    }
+
+    /**
+     * Where a calendar entry says the meeting is: the join link, so calendars
+     * offer to join from the event, or else the meeting page.
+     */
+    public static String location(EsMeeting meeting, String pageUrl) {
+        String join = joinUrl(meeting);
+        return join != null ? join : pageUrl;
+    }
+
+    /**
+     * The event's text: the join link and details first, so people can join
+     * from their calendar, then the meeting page for the agenda, then
+     * {@code closing}.
+     */
+    public static String description(EsMeeting meeting, String pageUrl, String closing) {
+        StringBuilder text = new StringBuilder();
+        String join = joinUrl(meeting);
+        String details = joinDetails(meeting);
+        if (join != null) {
+            text.append("Join the meeting:\n").append(join).append("\n\n");
+        }
+        if (details != null) {
+            text.append(details).append("\n\n");
+        }
+        text.append(join != null ? "Agenda and meeting page:\n" : "Meeting page, with the agenda and the join link:\n")
+                .append(pageUrl);
+        if (closing != null && !closing.isBlank()) {
+            text.append("\n\n").append(closing);
+        }
+        return text.toString();
+    }
+
     /** The "Add to my calendar" download for a meeting. */
     public static String forDownload(EsMeeting meeting, String baseUrl, Instant now) {
         String pageUrl = meetingPageUrl(baseUrl, meeting.getEsMeetingId());
         boolean cancelled = meeting.getStatus() == EsMeeting.MeetingStatus.CANCELLED;
-        StringBuilder description = new StringBuilder();
-        if (cancelled) {
-            description.append("This meeting has been cancelled.\n\n");
-        }
-        description.append("Meeting page, with the agenda and the join link:\n").append(pageUrl).append("\n\n")
-                .append("This copy was downloaded from InteropHub and won't change if the meeting does. "
-                        + "Check the meeting page for the latest time and details.");
+        String description = (cancelled ? "This meeting has been cancelled.\n\n" : "")
+                + description(meeting, pageUrl, "This copy was downloaded from InteropHub and won't change if the"
+                        + " meeting does. Check the meeting page for the latest time and details.");
         return write(new Event("PUBLISH", uidFor(meeting.getEsMeetingId()), 0, now,
                 meeting.getMeetingName(), meeting.getScheduledStart(), meeting.getScheduledEnd(),
-                meeting.getTimezoneId(), pageUrl, pageUrl, description.toString(), cancelled,
+                meeting.getTimezoneId(), location(meeting, pageUrl), pageUrl, description, cancelled,
                 null, null, null));
     }
 

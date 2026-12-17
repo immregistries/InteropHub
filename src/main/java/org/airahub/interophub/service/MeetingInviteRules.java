@@ -114,6 +114,43 @@ public final class MeetingInviteRules {
         return action;
     }
 
+    /**
+     * As above, and a standing invite whose join link or details have changed
+     * since it was sent also gets an UPDATE, so the link in people's calendars
+     * stays right.
+     */
+    public static Action action(Reason reason, EsMeetingCalendarInvite existing, LocalDateTime start,
+            LocalDateTime end, String timezoneId, String joinFingerprint) {
+        Action action = action(reason, existing, start, end, timezoneId);
+        if (action == Action.NONE && reason == Reason.INVITED && existing != null
+                && existing.getState() == EsMeetingCalendarInvite.State.SENT
+                && joinChanged(existing, joinFingerprint)) {
+            return Action.UPDATE;
+        }
+        return action;
+    }
+
+    /**
+     * Whether the join link or details differ from those in the last REQUEST.
+     * Invites sent before this was recorded (no fingerprint) count as unchanged.
+     */
+    public static boolean joinChanged(EsMeetingCalendarInvite invite, String joinFingerprint) {
+        return invite != null && invite.getLastJoinSent() != null
+                && !invite.getLastJoinSent().equals(joinFingerprint);
+    }
+
+    /** A short fingerprint of a meeting's join link and details, to notice a change. */
+    public static String joinFingerprint(String joinUrl, String joinDetails) {
+        String text = (joinUrl == null ? "" : joinUrl.trim()) + "\n" + (joinDetails == null ? "" : joinDetails.strip());
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
     /** Whether the meeting's times differ from those in the last REQUEST. */
     public static boolean moved(EsMeetingCalendarInvite invite, LocalDateTime start, LocalDateTime end,
             String timezoneId) {

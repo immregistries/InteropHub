@@ -123,4 +123,18 @@ class MeetingCalendarFileTest {
         unnamed.setMeetingName("  ");
         assertEquals("meeting-812.ics", MeetingCalendarFile.fileName(unnamed));
     }
+
+    @Test
+    void theDownloadPutsTheJoinLinkWhereCalendarsLook() {
+        EsMeeting m = meeting();
+        m.setOnlineMeetingUrl("https://zoom.us/j/555");
+        String text = unfolded(MeetingCalendarFile.forDownload(m, "http://localhost:8080/hub", NOW));
+        assertTrue(text.contains("LOCATION:https://zoom.us/j/555"), text);
+        assertTrue(text.contains("URL:http://localhost:8080/hub/es/agenda?meetingId=812"), text);
+        assertTrue(text.contains("DESCRIPTION:Join the meeting:\\nhttps://zoom.us/j/555"), text);
+        // Without a join link, the meeting page is the location, as before.
+        m.setOnlineMeetingUrl(" ");
+        text = unfolded(MeetingCalendarFile.forDownload(m, "http://localhost:8080/hub", NOW));
+        assertTrue(text.contains("LOCATION:http://localhost:8080/hub/es/agenda?meetingId=812"), text);
+    }
 }

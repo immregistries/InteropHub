@@ -240,4 +240,64 @@ class MeetingInviteRulesTest {
         assertEquals("3 meeting invites sent", MeetingInviteRules.groupLabel(true, true, 3));
         assertEquals("1 meeting invite sent", MeetingInviteRules.groupLabel(true, true, 1));
     }
+
+    @Test
+    void aChangedJoinLinkUpdatesStandingInvites() {
+        EsMeeting m = meeting();
+        m.setOnlineMeetingUrl("https://zoom.us/j/111");
+        EsMeetingCalendarInvite sent = sentFor(m);
+        sent.setLastJoinSent(MeetingInviteService.joinFingerprint(m));
+        String same = MeetingInviteService.joinFingerprint(m);
+        assertEquals(Action.NONE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd(), m.getTimezoneId(), same));
+        m.setOnlineMeetingUrl("https://zoom.us/j/222");
+        assertEquals(Action.UPDATE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd(), m.getTimezoneId(), MeetingInviteService.joinFingerprint(m)));
+        // New dial-in details count too; spaces around them don't.
+        m.setOnlineMeetingUrl("https://zoom.us/j/111");
+        m.setOnlineMeetingDetails("Passcode 1234");
+        assertEquals(Action.UPDATE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd(), m.getTimezoneId(), MeetingInviteService.joinFingerprint(m)));
+        m.setOnlineMeetingDetails("  ");
+        m.setOnlineMeetingUrl(" https://zoom.us/j/111 ");
+        assertEquals(same, MeetingInviteService.joinFingerprint(m));
+        // An invite sent before fingerprints were kept isn't updated for it.
+        sent.setLastJoinSent(null);
+        assertEquals(Action.NONE, MeetingInviteRules.action(Reason.INVITED, sent, m.getScheduledStart(),
+                m.getScheduledEnd(), m.getTimezoneId(), "something else"));
+    }
+
+    @Test
+    void theInviteCarriesTheJoinLink() {
+        EsMeeting m = meeting();
+        m.setOnlineMeetingUrl("https://zoom.us/j/98311347134");
+        m.setOnlineMeetingDetails("Meeting ID: 983 1134 7134\nPasscode: 4242");
+        EmailMessage message = MeetingInviteService.message(m, "Indiana", user(), true, Reason.INVITED, 0,
+                "informatics-noreply@immregistries.org", "https://example.org/hub",
+                Instant.parse("2027-01-04T12:00:00Z"));
+        String ics = message.calendarInvite().ics().replace("\r\n ", "");
+        assertTrue(ics.contains("LOCATION:https://zoom.us/j/98311347134"), ics);
+        assertTrue(ics.contains("URL:https://example.org/hub/es/agenda?meetingId=125"), ics);
+        assertTrue(ics.contains("DESCRIPTION:Join the meeting:\\nhttps://zoom.us/j/98311347134\\n\\nMeeting ID: 983"),
+                ics);
+        assertTrue(ics.contains("Agenda and meeting page:\\nhttps://example.org/hub/es/agenda?meetingId=125"), ics);
+        assertEquals("Online: https://zoom.us/j/98311347134", message.details().get(1).value());
+        assertEquals("https://zoom.us/j/98311347134", message.secondaryActions().get(0).url());
+    }
+
+    @Test
+    void theUpdateForANewJoinLinkSaysSo() {
+        EsMeeting m = meeting();
+        m.setOnlineMeetingUrl("https://zoom.us/j/222");
+        EmailMessage message = MeetingInviteService.message(m, "Indiana", user(), true, Reason.INVITED, 1,
+                "informatics-noreply@immregistries.org", "https://example.org/hub",
+                Instant.parse("2027-01-04T12:00:00Z"),
+                new MeetingInviteService.Moved(m.getScheduledStart(), m.getScheduledEnd(), m.getTimezoneId(), true),
+                "https://example.org/hub/es/work-group/7#step-2");
+        assertTrue(message.paragraphs().get(0).startsWith("The join link or details"), message.paragraphs().get(0));
+        assertEquals("When", message.details().get(0).label());
+        assertEquals("Online: https://zoom.us/j/222", message.details().get(1).value());
+        assertTrue(message.calendarInvite().ics().contains("LOCATION:https://zoom.us/j/222"));
+        assertEquals("https://example.org/hub/es/agenda?meetingId=125", message.primaryAction().url());
+    }
 }

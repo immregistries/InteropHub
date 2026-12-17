@@ -77,6 +77,10 @@ public class EsMeetingCalendarInvite {
     @Column(name = "last_timezone_sent", length = 64)
     private String lastTimezoneSent;
 
+    /** Fingerprint of the join link and details in the last REQUEST (MeetingInviteRules.joinFingerprint). */
+    @Column(name = "last_join_sent", length = 64)
+    private String lastJoinSent;
+
     @Column(name = "organizer_email", nullable = false, length = 254)
     private String organizerEmail;
 
@@ -202,6 +206,14 @@ public class EsMeetingCalendarInvite {
 
     public void setLastTimezoneSent(String lastTimezoneSent) {
         this.lastTimezoneSent = lastTimezoneSent;
+    }
+
+    public String getLastJoinSent() {
+        return lastJoinSent;
+    }
+
+    public void setLastJoinSent(String lastJoinSent) {
+        this.lastJoinSent = lastJoinSent;
     }
 
     public String getOrganizerEmail() {

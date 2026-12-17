@@ -357,7 +357,8 @@ public class MeetingInviteService {
                     !covering.isEmpty(), groupMember, answer == null ? null : answer.isCanAttend(), registrant));
             EsMeetingCalendarInvite existing = invites.get(userId);
             MeetingInviteRules.Action action = MeetingInviteRules.action(reason, existing,
-                    meeting.getScheduledStart(), meeting.getScheduledEnd(), meeting.getTimezoneId());
+                    meeting.getScheduledStart(), meeting.getScheduledEnd(), meeting.getTimezoneId(),
+                    joinFingerprint(meeting));
             if (action == MeetingInviteRules.Action.NONE) {
                 continue;
             }
@@ -385,7 +386,8 @@ public class MeetingInviteService {
         boolean request = update || action == MeetingInviteRules.Action.REQUEST;
         // What the invite said before the move, for the update email.
         Moved moved = update ? new Moved(existing.getLastStartSent(), existing.getLastEndSent(),
-                existing.getLastTimezoneSent()) : null;
+                existing.getLastTimezoneSent(), MeetingInviteRules.joinChanged(existing, joinFingerprint(meeting)))
+                : null;
         int sequence = MeetingInviteRules.nextSequence(existing);
         String baseUrl = new PublicUrlService().resolveExternalBaseUrl();
         EmailService emailService = new EmailService();
@@ -415,6 +417,7 @@ public class MeetingInviteService {
                 invite.setLastStartSent(meeting.getScheduledStart());
                 invite.setLastEndSent(meeting.getScheduledEnd());
                 invite.setLastTimezoneSent(meeting.getTimezoneId());
+                invite.setLastJoinSent(joinFingerprint(meeting));
             }
             invite.setOrganizerEmail(organizer);
             inviteDao.save(invite);
@@ -467,8 +470,19 @@ public class MeetingInviteService {
                 null);
     }
 
-    /** The times a standing invite was last sent with, before the meeting moved. */
-    record Moved(LocalDateTime start, LocalDateTime end, String timezoneId) {
+    static String joinFingerprint(EsMeeting meeting) {
+        return MeetingInviteRules.joinFingerprint(MeetingCalendarFile.joinUrl(meeting),
+                MeetingCalendarFile.joinDetails(meeting));
+    }
+
+    /**
+     * What a standing invite was last sent with, before the meeting changed: its
+     * times, and whether the join link or details have changed since.
+     */
+    record Moved(LocalDateTime start, LocalDateTime end, String timezoneId, boolean joinChanged) {
+        Moved(LocalDateTime start, LocalDateTime end, String timezoneId) {
+            this(start, end, timezoneId, false);
+        }
     }
 
     /**
@@ -488,29 +502,45 @@ public class MeetingInviteService {
         String name = meeting.getMeetingName() == null || meeting.getMeetingName().isBlank() ? "InteropHub meeting"
                 : meeting.getMeetingName();
         String series = seriesName == null || seriesName.isBlank() ? name : seriesName;
-        String description = "Meeting page, with the agenda and the join link:\n" + pageUrl + "\n\n"
-                + (request ? "This invite is sent by InteropHub and is updated if the meeting changes."
+        String description = MeetingCalendarFile.description(meeting, pageUrl,
+                request ? "This invite is sent by InteropHub and is updated if the meeting changes."
                         : "InteropHub has taken this meeting off your calendar.");
+        String joinUrl = MeetingCalendarFile.joinUrl(meeting);
+        String where = joinUrl != null ? "Online: " + joinUrl
+                : "Online. The meeting page has the agenda and the join link.";
         String ics = MeetingCalendarFile.write(new MeetingCalendarFile.Event(request ? "REQUEST" : "CANCEL",
                 MeetingCalendarFile.uidFor(meeting.getEsMeetingId()), sequence, now, name,
-                meeting.getScheduledStart(), meeting.getScheduledEnd(), meeting.getTimezoneId(), pageUrl, pageUrl,
-                description, !request, SENDER_NAME, organizerEmail, user.getEmail()));
+                meeting.getScheduledStart(), meeting.getScheduledEnd(), meeting.getTimezoneId(),
+                MeetingCalendarFile.location(meeting, pageUrl), pageUrl, description, !request, SENDER_NAME, organizerEmail, user.getEmail()));
         EmailMessage.Builder builder;
         if (request && moved != null) {
             boolean startMoved = !java.util.Objects.equals(moved.start(), meeting.getScheduledStart())
                     || (moved.timezoneId() != null && !moved.timezoneId().equals(meeting.getTimezoneId()));
+            boolean timeChanged = startMoved
+                    || !java.util.Objects.equals(moved.end(), meeting.getScheduledEnd());
             String was = MeetingTimeFormatter.forViewer(moved.start(), moved.end(),
                     moved.timezoneId() == null ? meeting.getTimezoneId() : moved.timezoneId(), zone);
             builder = EmailMessage.builder(EmailReason.MEETING_CALENDAR_UPDATE, user.getEmail(),
-                    "Updated invitation: " + name + ", " + day)
-                    .preheader("This meeting has moved to " + when + ".")
-                    .heading(name)
-                    .paragraph(startMoved
-                            ? "This meeting has moved. Your calendar should update the event."
-                            : "This meeting's time has changed. Your calendar should update the event.")
-                    .detail("Now", when)
-                    .detail("Was", was)
-                    .detail("Where", "Online. The meeting page has the agenda and the join link.");
+                    "Updated invitation: " + name + ", " + day);
+            if (timeChanged) {
+                builder.preheader("This meeting has moved to " + when + ".")
+                        .heading(name)
+                        .paragraph(startMoved
+                                ? "This meeting has moved. Your calendar should update the event."
+                                : "This meeting's time has changed. Your calendar should update the event.")
+                        .detail("Now", when)
+                        .detail("Was", was);
+                if (moved.joinChanged()) {
+                    builder.paragraph("The join link has changed too.");
+                }
+            } else {
+                builder.preheader("The join link for " + when + " has changed.")
+                        .heading(name)
+                        .paragraph("The join link or details for this meeting have changed. Your calendar should"
+                                + " update the event.")
+                        .detail("When", when);
+            }
+            builder.detail("Where", where);
             // Step 2 asks again only when the start moves (piece 8-3).
             if (answerUrl != null && startMoved) {
                 builder.paragraph("Please tell us again whether you can attend at the new time.")
@@ -531,9 +561,12 @@ public class MeetingInviteService {
                     .paragraph("Here is your calendar invite for this meeting. Your calendar should show it, or"
                             + " offer to add it.")
                     .detail("When", when)
-                    .detail("Where", "Online. The meeting page has the agenda and the join link.")
-                    .primaryAction("Open the meeting page", pageUrl)
-                    .closingParagraph("If the meeting moves, InteropHub will update this invite. To stop getting"
+                    .detail("Where", where)
+                    .primaryAction("Open the meeting page", pageUrl);
+            if (joinUrl != null) {
+                builder.secondaryAction("Join the meeting", joinUrl);
+            }
+            builder.closingParagraph("If the meeting moves, InteropHub will update this invite. To stop getting"
                             + " the invites for " + series + ", use the link on the meeting page.")
                     .footerReason("You got this because you asked InteropHub to email you the calendar invites"
                             + " for " + series + ".");
