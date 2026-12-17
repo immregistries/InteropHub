@@ -212,7 +212,7 @@ v2 (16 December 2026): adds [kickoff-round] (Small Group self-service design, Se
 ## Calendar and workspace
 - [small-group-topic] Choose the Small Group''s topic and confirm it has a meeting series. (check: series-exists)
 - [cycle-dates] Choose exactly four working weeks, the working day, and any holiday or event break, and record the dates on this Small Group. (due: cycle-start-28d)
-  The working day is a 25-hour window (1:00 p.m. Eastern to 1:00 p.m. Eastern the next day) containing about 6–8 hours of group work.
+  The working day is a 25-hour window (1:00 p.m. Eastern to 1:00 p.m. Eastern the next day) containing about 6â€“8 hours of group work.
 - [poll-schedule] Poll participants to set the kickoff and working-day times; these two matter most. (due: cycle-start-21d)
 - [invite-to-series] Invite confirmed participants to register for the topic''s meeting series. (check: members-registered-for-series)
 - [participants-follow] Confirm participants follow the Small Group topic. (check: members-follow-topic)
@@ -299,7 +299,7 @@ INSERT INTO es_checklist_template_item
 VALUES (@template_id, 'small-group-topic', 'Calendar and workspace', 'Choose the Small Group''s topic and confirm it has a meeting series.', NULL, NULL, NULL, 'series-exists', 16);
 INSERT INTO es_checklist_template_item
   (es_checklist_template_id, item_key, phase_label, title, guidance, due_anchor, due_offset_days, check_code, display_order)
-VALUES (@template_id, 'cycle-dates', 'Calendar and workspace', 'Choose exactly four working weeks, the working day, and any holiday or event break, and record the dates on this Small Group.', 'The working day is a 25-hour window (1:00 p.m. Eastern to 1:00 p.m. Eastern the next day) containing about 6–8 hours of group work.', 'cycle-start', -28, NULL, 17);
+VALUES (@template_id, 'cycle-dates', 'Calendar and workspace', 'Choose exactly four working weeks, the working day, and any holiday or event break, and record the dates on this Small Group.', 'The working day is a 25-hour window (1:00 p.m. Eastern to 1:00 p.m. Eastern the next day) containing about 6â€“8 hours of group work.', 'cycle-start', -28, NULL, 17);
 INSERT INTO es_checklist_template_item
   (es_checklist_template_id, item_key, phase_label, title, guidance, due_anchor, due_offset_days, check_code, display_order)
 VALUES (@template_id, 'poll-schedule', 'Calendar and workspace', 'Poll participants to set the kickoff and working-day times; these two matter most.', NULL, 'cycle-start', -21, NULL, 18);
