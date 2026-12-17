@@ -190,8 +190,8 @@ Each phase ships on its own and leaves the admin area usable. Database changes g
 | Step | Status | Notes |
 |---|---|---|
 | Plan written and reviewed | done 2026-12-16 | action 798408 |
-| Phase 0: quick fixes | next, scheduled 2026-12-17 | |
-| Phase 1: space drill-in shell | not started | |
+| Phase 0: quick fixes | done 2026-12-17 | action 799546, commit 9e373ca. Survey Results was already linked from survey assignments; `/admin/es` now redirects to the space list; the `/admin/workspaces` page stays (IG Topics links to it) until the retire step. |
+| Phase 1: space drill-in shell | next, scheduled 2026-12-17 | |
 | Phase 2: move space-scoped pages inside, campaigns per space | not started | |
 | Retire IG Topics + Workspaces | not started | after Phase 2 |
 | Phase 3: top-level re-sort, Overview, space groups (DB) | not started | |
