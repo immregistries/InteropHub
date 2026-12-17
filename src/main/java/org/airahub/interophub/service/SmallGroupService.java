@@ -219,6 +219,28 @@ public class SmallGroupService {
     }
 
     /**
+     * Links the group's Topic Reference (null: none) without touching its other
+     * details, from the Getting ready panel. Recorded on the timeline.
+     */
+    public SmallGroupQueries.GuideChoice linkGuide(User actor, EsInitiative initiative, EsSmallGroup group,
+            Long guideDocumentId) {
+        EsSmallGroup current = requireGroup(initiative, group);
+        SmallGroupQueries.GuideChoice guide = resolveGuide(current.getEsTopicId(), guideDocumentId);
+        recordField(initiative, current, actor, "Topic Reference", guideLabel(current.getGuideDocumentId()),
+                guide == null ? null : guide.title());
+        current.setGuideDocumentId(guide == null ? null : guide.guideDocumentId());
+        groupDao.save(current);
+        return guide;
+    }
+
+    /** A note on the Small Group's timeline, for changes made from its page to things it links to. */
+    public void note(User actor, EsInitiative initiative, EsSmallGroup group, String text) {
+        EsSmallGroup current = requireGroup(initiative, group);
+        record(initiative.getEsInitiativeId(), current.getEsSmallGroupId(), actor,
+                EsInitiativeTimelineEntry.EntryType.SYSTEM, null, null, text);
+    }
+
+    /**
      * A series newly linked to a Small Group, with no meetings yet, has
      * InteropHub send its invites (Small Group design, Section 7.1).
      */

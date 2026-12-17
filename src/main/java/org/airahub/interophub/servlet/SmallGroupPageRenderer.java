@@ -107,16 +107,44 @@ final class SmallGroupPageRenderer {
             List<EsInitiativeTimelineEntry> groupTimeline, User viewer, ChecklistHints.Facts facts,
             boolean upgradeAvailable, int availableVersion, boolean showRemoved, boolean hideDone, boolean templateAdmin,
             String participationUrl, List<SmallGroupCampaignService.Summary> campaigns, FormInput input,
-            HttpServletRequest request, ViewerTimeZones.Choice timeZone) {
+            HttpServletRequest request, ViewerTimeZones.Choice timeZone,
+            org.airahub.interophub.service.SmallGroupSetupService.Setup setup, boolean admin) {
         header(out, contextPath, base, group, topic, topics, seriesChoices, guideChoices, linkedGuide, canEdit, input);
         TimeZoneLine.write(out, request, timeZone, viewer != null);
+        ChecklistHints.Kickoff kickoff = facts == null || facts.group() == null ? null : facts.group().kickoff();
+        SmallGroupSetupRenderer.panel(out, setup, new SmallGroupSetupRenderer.Links(contextPath, base,
+                participationUrl, kickoff, linkedGuide), canEdit);
+        if (canEdit) {
+            SmallGroupSetupRenderer.guideDialog(out, group, guideChoices, linkedGuide, input);
+        }
+        SmallGroupSetupRenderer.meetings(out, setup, group, contextPath, timeZone.zone(), canEdit, admin, input);
         participation(out, base, group, participationUrl, campaigns, timeZone.zone(), canEdit, input);
         participants(out, contextPath, base, initiative, participants, users, organizationNames, registeredIds,
                 followingIds, registrationUrl, earlierGroups, canEdit, input);
         bringIn(out, base, initiative, bringIn, bringFilter, canEdit);
+        ChecklistPageRenderer.Progress progress = ChecklistPageRenderer.progress(items, anchors,
+                java.time.LocalDate.now());
+        boolean openChecklist = showRemoved || hideDone || checklist == null;
+        out.println("      <details class=\"aira-section-card\" id=\"checklist\"" + (openChecklist ? " open" : "")
+                + " data-remember-open=\"small-group-checklist-" + group.getEsSmallGroupId() + "\">");
+        out.println("        <summary class=\"aira-section-card__header\"><strong>Checklist</strong> <span"
+                + " class=\"aira-meta\">" + InitiativeHtml.esc(progress.done() + " of " + progress.total() + " done"
+                + (progress.overdue() > 0 ? " · " + progress.overdue() + " overdue" : ""))
+                + ". The full list of a Small Group's work, from charter to closeout. Click to show or hide it."
+                + "</span></summary>");
+        out.println("        <div class=\"aira-section-card__body\">");
         ChecklistPageRenderer.embedded(out, contextPath, base, anchors, checklist, items, managers, userNames,
                 itemTimeline, checklistTimeline, viewer, facts, canEdit, upgradeAvailable, availableVersion, showRemoved,
                 hideDone, templateAdmin, input);
+        out.println("        </div>");
+        out.println("      </details>");
+        out.println("      <script>(function () {");
+        out.println("        var d = document.getElementById('checklist'); if (!d) { return; }");
+        out.println("        var key = d.getAttribute('data-remember-open');");
+        out.println("        try { if (sessionStorage.getItem(key) === '1' || /^#item-/.test(location.hash)) { d.open = true; }");
+        out.println("          d.addEventListener('toggle', function () { sessionStorage.setItem(key, d.open ? '1' : '0'); });");
+        out.println("        } catch (e) { }");
+        out.println("      })();</script>");
         out.println("      <section class=\"aira-stack aira-stack--compact\">");
         out.println("        <h2>Small Group history</h2>");
         InitiativePageRenderer.timeline(out, base, groupTimeline, userNames, viewer, canEdit,
@@ -152,8 +180,7 @@ final class SmallGroupPageRenderer {
         if (linkedGuide != null) {
             out.println("          · Topic Reference: <a href=\"" + InitiativeHtml.esc(guideHref(contextPath, linkedGuide))
                     + "\">" + InitiativeHtml.esc(linkedGuide.title()) + "</a>"
-                    + (linkedGuide.groupOnly() ? " (work group only)"
-                            : " (anyone who can see the topic; set \"Who can read it\" in its Guide settings)"));
+                    + (linkedGuide.groupOnly() ? " (work group only)" : " (anyone who can see the topic)"));
         }
         if (group.getCharterUrl() != null && !group.getCharterUrl().isBlank()) {
             out.println("          · <a href=\"" + InitiativeHtml.esc(group.getCharterUrl()) + "\">Charter</a>");
@@ -563,11 +590,15 @@ final class SmallGroupPageRenderer {
         boolean accepting = SmallGroupParticipationRules.accepting(group.isParticipationOpen(), group.getStatus());
         out.println("      <section class=\"aira-section-card\" aria-labelledby=\"participation-title\">");
         out.println("        <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\""
-                + " id=\"participation-title\">Participation page</h2>");
+                + " id=\"participation-title\">Participation page and invitations</h2>");
         if (canEdit) {
             out.println("          <div class=\"aira-cluster\">");
             out.println("            <button class=\"aira-button aira-button--small aira-button--secondary\" type=\"button\""
-                    + " data-dialog-open=\"participation\">Change</button>");
+                    + " data-dialog-open=\"participation\">Open or close it, close date</button>");
+            if (!accepting) {
+                out.println("            <button class=\"aira-button aira-button--small aira-button--secondary\""
+                        + " type=\"button\" disabled title=\"Open the participation page first\">Invite people</button>");
+            }
             if (accepting) {
                 out.println("            <a class=\"aira-button aira-button--small aira-button--primary\" href=\""
                         + attr(base + "/invite") + "\">Invite people</a>");
@@ -590,7 +621,8 @@ final class SmallGroupPageRenderer {
             state = "Closed, because the Small Group is " + group.getStatus().getLabel().toLowerCase(java.util.Locale.ROOT)
                     + ".";
         } else {
-            state = "Not open yet. Only the people who run this Small Group can see the page.";
+            state = "Not open yet. Only the people who run this Small Group can see the page. Open it before"
+                    + " you invite people.";
         }
         out.println("          <p>" + InitiativePageRenderer.badge(accepting ? "ACTIVE" : "PLANNING",
                 accepting ? "Open" : "Not open") + " " + InitiativeHtml.esc(state) + "</p>");

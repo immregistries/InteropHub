@@ -206,10 +206,11 @@ public class EsInitiativeServlet extends HttpServlet {
                     writeSmallGroupChecklistJson(request, response, user, initiative, parts);
                     return;
                 }
+                Object success = request.getAttribute("smallGroup.success");
                 if (warning != null) {
                     flash(request, "invite-link".equals(action) ? "success" : "warning", warning);
                 } else {
-                    flash(request, "success", "Saved.");
+                    flash(request, "success", success != null ? success.toString() : "Saved.");
                 }
                 redirect(response, request, initiative, smallGroupRedirect(request, parts, action));
                 return;
@@ -949,6 +950,9 @@ public class EsInitiativeServlet extends HttpServlet {
             case "save-participation" -> "participation";
             case "invite-link" -> "invite-link";
             case "save-small-group" -> "edit-details";
+            case "setup-guide" -> "setup-guide";
+            case "setup-join" -> "setup-join";
+            case "setup-add-meeting" -> "setup-add-meeting";
             default -> null;
         };
     }
@@ -1181,6 +1185,18 @@ public class EsInitiativeServlet extends HttpServlet {
             return LocalDate.parse(value);
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Enter dates as YYYY-MM-DD.");
+        }
+    }
+
+    private java.time.LocalTime timeParam(HttpServletRequest request, String name) {
+        String value = param(request, name);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return java.time.LocalTime.parse(value);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("Enter times as HH:MM.");
         }
     }
 
@@ -1424,6 +1440,13 @@ public class EsInitiativeServlet extends HttpServlet {
             bringPage = 1;
         }
         PeopleToBringIn.Page bringIn = smallGroups.bringIn(initiative, group, param(request, "bringIn"), bringPage);
+        List<SmallGroupCampaignService.Summary> campaignSummaries = canEdit
+                ? new SmallGroupCampaignService().summaries(group) : List.of();
+        org.airahub.interophub.service.SmallGroupSetupService.Setup setup =
+                new org.airahub.interophub.service.SmallGroupSetupService().load(group, meetingOverview.meetings(),
+                        linkedGuide, campaignSummaries, facts == null || facts.group() == null ? null
+                                : facts.group().kickoff());
+        boolean admin = authFlowService.isAdminUser(user);
         page(request, response, group.getSmallGroupName() + " - InteropHub", initiative, "small-groups", input,
                 out -> SmallGroupPageRenderer.page(out, request.getContextPath(), base, initiative, group, topic, topics,
                         series, guides, linkedGuide, participants, memberUsers(new ArrayList<>(members.values())), organizationNames,
@@ -1435,8 +1458,8 @@ public class EsInitiativeServlet extends HttpServlet {
                         "1".equals(param(request, "removed")), "1".equals(param(request, "hideDone")),
                         authFlowService.isAdminUser(user), publicUrls.resolveExternalUrl(
                                 SmallGroupParticipationServlet.PATH + group.getEsSmallGroupId()),
-                        canEdit ? new SmallGroupCampaignService().summaries(group) : List.of(), input,
-                        request, TimeZoneLine.resolve(request, user)));
+                        campaignSummaries, input,
+                        request, TimeZoneLine.resolve(request, user), setup, admin));
     }
 
     private void renderSmallGroupUpgrade(HttpServletRequest request, HttpServletResponse response,
@@ -1741,6 +1764,29 @@ public class EsInitiativeServlet extends HttpServlet {
                         param(request, "charterUrl"), longParam(request, "guideDocumentId"));
                 yield null;
             }
+            case "setup-guide" -> {
+                new org.airahub.interophub.service.SmallGroupSetupService().saveGuide(user, initiative, group,
+                        longParam(request, "guideDocumentId"), "1".equals(param(request, "groupOnly")));
+                yield null;
+            }
+            case "setup-join" -> {
+                int changed = new org.airahub.interophub.service.SmallGroupSetupService().saveJoinLink(user,
+                        authFlowService.isAdminUser(user), initiative, group, param(request, "joinUrl"),
+                        param(request, "joinDetails"), "1".equals(param(request, "applyToUpcoming")));
+                request.setAttribute("smallGroup.success", "Zoom link saved" + (changed > 0
+                        ? ", and set on " + changed + (changed == 1 ? " upcoming meeting." : " upcoming meetings.")
+                        : ".") + " Calendar invites already sent are updated by email.");
+                yield null;
+            }
+            case "setup-add-meeting" -> {
+                org.airahub.interophub.model.EsMeeting added = new org.airahub.interophub.service.SmallGroupSetupService()
+                        .addMeeting(user, authFlowService.isAdminUser(user), initiative, group,
+                                param(request, "meetingName"), dateParam(request, "meetingDate"),
+                                timeParam(request, "meetingStart"), timeParam(request, "meetingEnd"));
+                request.setAttribute("smallGroup.success", "Added " + added.getMeetingName() + " as a draft."
+                        + " Group members will be asked whether they can attend.");
+                yield null;
+            }
             case "save-participation" -> {
                 smallGroups.updateParticipation(user, initiative, group, "1".equals(param(request, "participationOpen")),
                         localTime(param(request, "groupRegistrationClosesAt"), ReviewTimes.zone(user)),
@@ -1866,6 +1912,13 @@ public class EsInitiativeServlet extends HttpServlet {
         }
         if (parts.length >= 3 && pathId(parts[2]) != null) {
             String suffix = "/small-groups/" + parts[2];
+            if ("setup-join".equals(action) || "setup-add-meeting".equals(action)) {
+                return suffix + "#meetings";
+            }
+            if ("setup-guide".equals(action) || "save-participation".equals(action)
+                    || "save-small-group".equals(action)) {
+                return suffix + "#getting-ready";
+            }
             String itemId = param(request, "itemId");
             if (itemId != null && !itemId.isBlank() && itemId.chars().allMatch(Character::isDigit)
                     && !"apply-upgrade".equals(action)) {
