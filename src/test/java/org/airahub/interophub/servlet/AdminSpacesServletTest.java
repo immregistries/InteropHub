@@ -9,6 +9,40 @@ import org.junit.jupiter.api.Test;
 class AdminSpacesServletTest {
 
     @Test
+    void spaceAdminsOpenOnlyOverviewSettingsMembersAndReport() {
+        for (AdminSpacesServlet.Tab tab : AdminSpacesServlet.Tab.values()) {
+            assertTrue(AdminSpacesServlet.mayOpen(true, false, tab), "global admin " + tab);
+            assertFalse(AdminSpacesServlet.mayOpen(false, false, tab), "not an admin " + tab);
+            boolean expected = tab == AdminSpacesServlet.Tab.OVERVIEW || tab == AdminSpacesServlet.Tab.SETTINGS
+                    || tab == AdminSpacesServlet.Tab.MEMBERS || tab == AdminSpacesServlet.Tab.REPORT;
+            assertEquals(expected, AdminSpacesServlet.mayOpen(false, true, tab), "space admin " + tab);
+        }
+    }
+
+    @Test
+    void spaceAdminRailShowsOnlyTheirTabs() {
+        var groups = AdminSpacesServlet.spaceRailGroups("cdc", false);
+        var hrefs = groups.stream().flatMap(g -> g.items().stream()).map(i -> i.href()).toList();
+        assertEquals(java.util.List.of("/admin/spaces/cdc", "/admin/spaces/cdc/settings", "/admin/spaces/cdc/members",
+                "/admin/spaces/cdc/report", "/admin/spaces"), hrefs);
+    }
+
+    @Test
+    void spaceAdminBreadcrumbStartsAtTopicSpaces() {
+        String html = AdminSpacesServlet.breadcrumbHtml("/hub", "CDC", "cdc", AdminSpacesServlet.Tab.SETTINGS, null,
+                false);
+        assertFalse(html.contains("href=\"/hub/admin\""));
+        assertTrue(html.startsWith("<nav class=\"aira-meta\" aria-label=\"Breadcrumb\"><a href=\"/hub/admin/spaces\">"));
+    }
+
+    @Test
+    void publicSpacePageLinksToItsAdminPagesOnlyForItsAdmins() {
+        assertEquals("<a class=\"aira-button aira-button--secondary\" href=\"/hub/admin/spaces/cdc\">Admin this space</a>",
+                EsTopicsServlet.adminSpaceLink("/hub", "cdc", true));
+        assertNull(EsTopicsServlet.adminSpaceLink("/hub", "cdc", false));
+    }
+
+    @Test
     void parsesListNewSpaceAndTabs() {
         assertTrue(AdminSpacesServlet.parseRoute(null).isList());
         assertTrue(AdminSpacesServlet.parseRoute("/").isList());

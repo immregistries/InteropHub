@@ -43,11 +43,22 @@ final class AdminShellRenderer {
     static void renderWithRail(HttpServletRequest request, HttpServletResponse response, String documentTitle,
             AdminSection section, String localStylesheet, String trailingHtml, ContentRenderer contentRenderer,
             ContentRenderer railRenderer) throws IOException {
+        renderWithRail(request, response, documentTitle, InteropAiraPageFactory.adminContext(section),
+                localStylesheet, trailingHtml, contentRenderer, railRenderer);
+    }
+
+    /**
+     * Same shell with a given context-nav row. A Topic Space's ADMIN member who isn't an InteropHub admin gets
+     * {@link InteropAiraPageFactory#spaceAdminContext()}: only the links they can use.
+     */
+    static void renderWithRail(HttpServletRequest request, HttpServletResponse response, String documentTitle,
+            org.immregistries.aira.web.AiraContextConfig context, String localStylesheet, String trailingHtml,
+            ContentRenderer contentRenderer, ContentRenderer railRenderer) throws IOException {
         String contextPath = request.getContextPath();
         var builder = InteropAiraPageFactory.base(request, documentTitle)
                 .applicationSubtitle("Admin")
                 .mainClass("aira-main")
-                .context(InteropAiraPageFactory.adminContext(section));
+                .context(context);
         if (localStylesheet != null) {
             builder.addLocalStylesheet(localStylesheet);
         }

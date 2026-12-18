@@ -33,6 +33,7 @@ import org.airahub.interophub.service.PersonInviteMailer;
 import org.airahub.interophub.service.PersonNames;
 import org.airahub.interophub.service.PersonPicker;
 import org.airahub.interophub.service.PersonPickerService;
+import org.airahub.interophub.service.TopicSpaceAccessService;
 import org.airahub.interophub.service.TopicSpaceAutoMembershipService;
 import org.airahub.interophub.service.TopicSpaceMemberPickerContext;
 
@@ -46,6 +47,10 @@ import org.airahub.interophub.service.TopicSpaceMemberPickerContext;
  * {@code report}, the space's own right-rail menu and a breadcrumb.</li>
  * </ul>
  * The old {@code /admin/es/topic-spaces} URLs redirect here ({@link AdminEsTopicSpaceServlet}).
+ * <p>
+ * InteropHub admins see every space and every tab. A space's ADMIN members who aren't InteropHub admins
+ * (plan section 3.2, decision 5.2) see only their own spaces and only {@link #SPACE_ADMIN_TABS}; they can edit
+ * Settings except Active (visibility is set when the space is created), and manage members, ADMINs included.
  */
 public class AdminSpacesServlet extends HttpServlet {
 
@@ -103,6 +108,13 @@ public class AdminSpacesServlet extends HttpServlet {
      * Where a request points: the list ({@code code == null}), the create page, or a space, a tab and the path
      * parts after the tab ({@code rest}).
      */
+    /** The tabs a space ADMIN member who isn't an InteropHub admin may open in their own space. */
+    static final java.util.Set<Tab> SPACE_ADMIN_TABS = java.util.EnumSet.of(Tab.OVERVIEW, Tab.SETTINGS, Tab.MEMBERS,
+            Tab.REPORT);
+
+    static final String NOT_SPACE_ADMIN_MESSAGE = "You must be an InteropHub admin, or an ADMIN of this Topic Space,"
+            + " to open this page.";
+
     record Route(String code, Tab tab, List<String> rest) {
         Route(String code, Tab tab) {
             this(code, tab, List.of());
@@ -123,6 +135,7 @@ public class AdminSpacesServlet extends HttpServlet {
     private final EsTopicDao topicDao;
     private final EsMeetingDao meetingDao;
     private final UserDao userDao;
+    private final TopicSpaceAccessService accessService = new TopicSpaceAccessService();
     private final TopicSpaceAutoMembershipService autoMembershipService;
     private final PersonPickerService pickerService = new PersonPickerService();
     private final PersonInviteMailer inviteMailer = new PersonInviteMailer();
@@ -198,10 +211,18 @@ public class AdminSpacesServlet extends HttpServlet {
 
     /** The right-rail menu shown inside a space: the tabs, under their group headings. */
     static List<AdminSectionNavRenderer.NavGroup> spaceRailGroups(String spaceCode) {
+        return spaceRailGroups(spaceCode, true);
+    }
+
+    /** The space rail; without {@code globalAdmin}, only the tabs a space ADMIN member may open. */
+    static List<AdminSectionNavRenderer.NavGroup> spaceRailGroups(String spaceCode, boolean globalAdmin) {
         List<AdminSectionNavRenderer.NavGroup> groups = new ArrayList<>();
         String currentGroup = null;
         List<AdminSectionNavRenderer.NavItem> items = new ArrayList<>();
         for (Tab tab : Tab.values()) {
+            if (!globalAdmin && !SPACE_ADMIN_TABS.contains(tab)) {
+                continue;
+            }
             if (!items.isEmpty() && !java.util.Objects.equals(currentGroup, tab.group)) {
                 groups.add(new AdminSectionNavRenderer.NavGroup(currentGroup, items));
                 items = new ArrayList<>();
@@ -211,7 +232,7 @@ public class AdminSpacesServlet extends HttpServlet {
         }
         groups.add(new AdminSectionNavRenderer.NavGroup(currentGroup, items));
         groups.add(new AdminSectionNavRenderer.NavGroup("Topic Spaces", List.of(
-                new AdminSectionNavRenderer.NavItem("All Topic Spaces", LIST_HREF))));
+                new AdminSectionNavRenderer.NavItem(globalAdmin ? "All Topic Spaces" : "My Topic Spaces", LIST_HREF))));
         return groups;
     }
 
@@ -225,9 +246,17 @@ public class AdminSpacesServlet extends HttpServlet {
      * leaf, the tab is the current page.
      */
     static String breadcrumbHtml(String contextPath, String spaceName, String spaceCode, Tab tab, String leaf) {
+        return breadcrumbHtml(contextPath, spaceName, spaceCode, tab, leaf, true);
+    }
+
+    /** The breadcrumb; without {@code globalAdmin} it starts at Topic Spaces (the admin Overview is closed). */
+    static String breadcrumbHtml(String contextPath, String spaceName, String spaceCode, Tab tab, String leaf,
+            boolean globalAdmin) {
         StringBuilder html = new StringBuilder();
         html.append("<nav class=\"aira-meta\" aria-label=\"Breadcrumb\">");
-        html.append("<a href=\"").append(contextPath).append("/admin\">Admin</a> &rsaquo; ");
+        if (globalAdmin) {
+            html.append("<a href=\"").append(contextPath).append("/admin\">Admin</a> &rsaquo; ");
+        }
         html.append("<a href=\"").append(contextPath).append(LIST_HREF).append("\">Topic Spaces</a> &rsaquo; ");
         if (spaceCode == null) {
             html.append("<span aria-current=\"page\">").append(escapeHtml(spaceName)).append("</span>");
@@ -267,21 +296,35 @@ public class AdminSpacesServlet extends HttpServlet {
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<User> adminUser = AdminAccessGuard.requireAdmin(request, response);
+        Optional<User> adminUser = AdminAccessGuard.requireSignedIn(request, response);
         if (adminUser.isEmpty()) {
             return;
         }
+        boolean globalAdmin = AdminAccessGuard.isGlobalAdmin(adminUser.get());
 
         Route route = parseRoute(request.getPathInfo());
         if (route == null) {
+            if (!globalAdmin) {
+                AdminAccessGuard.renderForbidden(request, response, NOT_SPACE_ADMIN_MESSAGE);
+                return;
+            }
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
         if (route.isList()) {
-            renderList(request, response);
+            List<EsTopicSpace> spaces = globalAdmin ? topicSpaceDao.findAllOrdered() : administeredSpaces(adminUser.get());
+            if (!globalAdmin && spaces.isEmpty()) {
+                AdminAccessGuard.renderForbidden(request, response);
+                return;
+            }
+            renderList(request, response, spaces, globalAdmin);
             return;
         }
         if (route.isNew()) {
+            if (!globalAdmin) {
+                AdminAccessGuard.renderForbidden(request, response);
+                return;
+            }
             EsTopicSpace blank = new EsTopicSpace();
             blank.setDisplayOrder(0);
             blank.setIsActive(Boolean.TRUE);
@@ -290,9 +333,8 @@ public class AdminSpacesServlet extends HttpServlet {
             return;
         }
 
-        EsTopicSpace topicSpace = topicSpaceDao.findBySpaceCode(route.code()).orElse(null);
+        EsTopicSpace topicSpace = findSpaceFor(request, response, route, adminUser.get(), globalAdmin);
         if (topicSpace == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Topic Space was not found.");
             return;
         }
 
@@ -302,34 +344,42 @@ public class AdminSpacesServlet extends HttpServlet {
             return;
         }
         switch (route.tab()) {
-            case OVERVIEW -> renderOverview(request, response, topicSpace, overviewMessage(request));
-            case SETTINGS -> renderSettings(request, response, topicSpace, settingsMessage(request), null);
-            case MEMBERS -> renderMembers(request, response, topicSpace, membersMessage(request), false);
-            case REPORT -> renderReport(request, response, topicSpace);
+            case OVERVIEW -> renderOverview(request, response, topicSpace, overviewMessage(request), globalAdmin);
+            case SETTINGS -> renderSettings(request, response, topicSpace, settingsMessage(request), null, globalAdmin);
+            case MEMBERS -> renderMembers(request, response, topicSpace, membersMessage(request), false, globalAdmin);
+            case REPORT -> renderReport(request, response, topicSpace, globalAdmin);
             default -> response.sendError(HttpServletResponse.SC_NOT_FOUND);
         }
     }
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Optional<User> adminUser = AdminAccessGuard.requireAdmin(request, response);
+        Optional<User> adminUser = AdminAccessGuard.requireSignedIn(request, response);
         if (adminUser.isEmpty()) {
             return;
         }
+        boolean globalAdmin = AdminAccessGuard.isGlobalAdmin(adminUser.get());
 
         Route route = parseRoute(request.getPathInfo());
         if (route == null || route.isList()) {
+            if (!globalAdmin) {
+                AdminAccessGuard.renderForbidden(request, response, NOT_SPACE_ADMIN_MESSAGE);
+                return;
+            }
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
         if (route.isNew()) {
-            handleSave(request, response, new EsTopicSpace(), true);
+            if (!globalAdmin) {
+                AdminAccessGuard.renderForbidden(request, response);
+                return;
+            }
+            handleSave(request, response, new EsTopicSpace(), true, true);
             return;
         }
 
-        EsTopicSpace topicSpace = topicSpaceDao.findBySpaceCode(route.code()).orElse(null);
+        EsTopicSpace topicSpace = findSpaceFor(request, response, route, adminUser.get(), globalAdmin);
         if (topicSpace == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Topic Space was not found.");
             return;
         }
 
@@ -339,27 +389,67 @@ public class AdminSpacesServlet extends HttpServlet {
             return;
         }
         if (route.tab() == Tab.SETTINGS) {
-            handleSave(request, response, topicSpace, false);
+            handleSave(request, response, topicSpace, false, globalAdmin);
             return;
         }
         if (route.tab() == Tab.MEMBERS) {
             String action = trimToNull(request.getParameter("action"));
             if ("addMember".equalsIgnoreCase(action)) {
-                handleAddMember(request, response, topicSpace, adminUser.get());
+                handleAddMember(request, response, topicSpace, adminUser.get(), globalAdmin);
                 return;
             }
             if ("removeMember".equalsIgnoreCase(action)) {
                 handleChangeMemberStatus(request, response, topicSpace, adminUser.get(),
-                        EsTopicSpaceMember.MemberStatus.REMOVED);
+                        EsTopicSpaceMember.MemberStatus.REMOVED, globalAdmin);
                 return;
             }
             if ("restoreMember".equalsIgnoreCase(action)) {
                 handleChangeMemberStatus(request, response, topicSpace, adminUser.get(),
-                        EsTopicSpaceMember.MemberStatus.ACTIVE);
+                        EsTopicSpaceMember.MemberStatus.ACTIVE, globalAdmin);
                 return;
             }
         }
         response.sendError(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    // ---------------------------------------------------------------- who may open what
+
+    /**
+     * Whether a user may open a tab of a space: InteropHub admins any tab of any space; a space's ADMIN members
+     * only {@link #SPACE_ADMIN_TABS} of that space.
+     */
+    static boolean mayOpen(boolean globalAdmin, boolean spaceAdmin, Tab tab) {
+        return globalAdmin || (spaceAdmin && SPACE_ADMIN_TABS.contains(tab));
+    }
+
+    /** The spaces a user is an active ADMIN member of, in list order. */
+    private List<EsTopicSpace> administeredSpaces(User user) {
+        return topicSpaceDao.findAllOrdered().stream()
+                .filter(space -> accessService.canAdministerSpace(user, space.getEsTopicSpaceId()))
+                .toList();
+    }
+
+    /**
+     * The space a route names, if the user may open that tab of it; otherwise answers the request (not found,
+     * or access denied) and returns null. Someone who isn't an InteropHub admin and doesn't administer the space
+     * is told only that they can't open it, whether or not it exists.
+     */
+    private EsTopicSpace findSpaceFor(HttpServletRequest request, HttpServletResponse response, Route route,
+            User user, boolean globalAdmin) throws IOException {
+        EsTopicSpace topicSpace = topicSpaceDao.findBySpaceCode(route.code()).orElse(null);
+        if (globalAdmin) {
+            if (topicSpace == null) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Topic Space was not found.");
+            }
+            return topicSpace;
+        }
+        boolean spaceAdmin = topicSpace != null
+                && accessService.canAdministerSpace(user, topicSpace.getEsTopicSpaceId());
+        if (!mayOpen(false, spaceAdmin, route.tab())) {
+            AdminAccessGuard.renderForbidden(request, response, NOT_SPACE_ADMIN_MESSAGE);
+            return null;
+        }
+        return topicSpace;
     }
 
     // ---------------------------------------------------------------- messages after a redirect
@@ -399,13 +489,15 @@ public class AdminSpacesServlet extends HttpServlet {
     // ---------------------------------------------------------------- saving
 
     private void handleSave(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
-            boolean creating) throws IOException {
+            boolean creating, boolean globalAdmin) throws IOException {
         String contextPath = request.getContextPath();
         String spaceCode = trimToNull(request.getParameter("spaceCode"));
         String spaceName = trimToNull(request.getParameter("spaceName"));
         String description = trimToNull(request.getParameter("description"));
         String displayOrderRaw = trimToNull(request.getParameter("displayOrder"));
-        boolean isActive = request.getParameter("isActive") != null;
+        // Only InteropHub admins turn a space on or off; for a space ADMIN member it stays as it is.
+        boolean isActive = globalAdmin ? request.getParameter("isActive") != null
+                : Boolean.TRUE.equals(topicSpace.getIsActive());
         String visibilityRaw = trimToNull(request.getParameter("visibility"));
         String autoDomainsRaw = trimToNull(request.getParameter("autoMemberEmailDomains"));
         Long groupId = parseGroupId(request.getParameter("spaceGroupId"));
@@ -473,7 +565,8 @@ public class AdminSpacesServlet extends HttpServlet {
             } else {
                 // The space's name in the breadcrumb and rail comes from the saved row, not the failed edit.
                 EsTopicSpace saved = topicSpaceDao.findById(topicSpace.getEsTopicSpaceId()).orElse(topicSpace);
-                renderSettings(request, response, saved, null, new FailedEdit(topicSpace, ex.getMessage()));
+                renderSettings(request, response, saved, null, new FailedEdit(topicSpace, ex.getMessage()),
+                        globalAdmin);
             }
         }
     }
@@ -489,7 +582,7 @@ public class AdminSpacesServlet extends HttpServlet {
      * the TOPIC_SPACE_MEMBER_ADDED email.
      */
     private void handleAddMember(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
-            User adminUser) throws IOException {
+            User adminUser, boolean globalAdmin) throws IOException {
         Long spaceId = topicSpace.getEsTopicSpaceId();
         String roleRaw = trimToNull(request.getParameter("memberRole"));
         boolean notify = request.getParameter("notifyMembers") != null;
@@ -511,7 +604,7 @@ public class AdminSpacesServlet extends HttpServlet {
             response.sendRedirect(request.getContextPath() + spaceHref(topicSpace.getSpaceCode(), Tab.MEMBERS)
                     + "?memberNotice=" + URLEncoder.encode(notice, StandardCharsets.UTF_8));
         } catch (Exception ex) {
-            renderMembers(request, response, topicSpace, ex.getMessage(), true);
+            renderMembers(request, response, topicSpace, ex.getMessage(), true, globalAdmin);
         }
     }
 
@@ -553,12 +646,13 @@ public class AdminSpacesServlet extends HttpServlet {
      * auto-membership by email domain from adding the person back.
      */
     private void handleChangeMemberStatus(HttpServletRequest request, HttpServletResponse response,
-            EsTopicSpace topicSpace, User adminUser, EsTopicSpaceMember.MemberStatus newStatus) throws IOException {
+            EsTopicSpace topicSpace, User adminUser, EsTopicSpaceMember.MemberStatus newStatus, boolean globalAdmin)
+            throws IOException {
         Long spaceId = topicSpace.getEsTopicSpaceId();
         Long memberId = parseId(trimToNull(request.getParameter("esTopicSpaceMemberId")));
         EsTopicSpaceMember member = memberId == null ? null : memberDao.findById(memberId).orElse(null);
         if (member == null || !spaceId.equals(member.getEsTopicSpaceId())) {
-            renderMembers(request, response, topicSpace, "Membership record was not found.", true);
+            renderMembers(request, response, topicSpace, "Membership record was not found.", true, globalAdmin);
             return;
         }
 
@@ -608,23 +702,29 @@ public class AdminSpacesServlet extends HttpServlet {
         return sections;
     }
 
-    private void renderList(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private void renderList(HttpServletRequest request, HttpServletResponse response, List<EsTopicSpace> spaces,
+            boolean globalAdmin) throws IOException {
         String contextPath = request.getContextPath();
-        List<EsTopicSpace> spaces = topicSpaceDao.findAllOrdered();
         List<SpaceSection> sections = groupSpaces(groupDao.findAllOrdered(), spaces);
+        String title = "Topic Spaces Admin - InteropHub";
+        String script = "<script src=\"" + contextPath + "/js/table-filter.js\" defer></script>";
 
-        AdminShellRenderer.render(request, response, "Topic Spaces Admin - InteropHub", AdminSection.TOPIC_SPACES,
-                LIST_HREF, null, "<script src=\"" + contextPath + "/js/table-filter.js\" defer></script>", out -> {
+        AdminShellRenderer.ContentRenderer body = out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Topic Spaces</h2>");
-                    out.println("            <p class=\"aira-meta\">Open a Topic Space to manage its settings, members"
-                            + " and roles. Spaces are listed by group.</p>");
-                    out.println("            <div class=\"aira-action-group\">");
-                    out.println("              <a class=\"aira-button aira-button--primary\" href=\"" + contextPath
-                            + LIST_HREF + "/" + NEW_CODE + "\">Add Topic Space</a>");
-                    out.println("              <a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
-                            + AdminSpaceGroupsServlet.HREF + "\">Space Groups</a>");
-                    out.println("            </div>");
+                    if (globalAdmin) {
+                        out.println("            <p class=\"aira-meta\">Open a Topic Space to manage its settings,"
+                                + " members and roles. Spaces are listed by group.</p>");
+                        out.println("            <div class=\"aira-action-group\">");
+                        out.println("              <a class=\"aira-button aira-button--primary\" href=\"" + contextPath
+                                + LIST_HREF + "/" + NEW_CODE + "\">Add Topic Space</a>");
+                        out.println("              <a class=\"aira-button aira-button--secondary\" href=\""
+                                + contextPath + AdminSpaceGroupsServlet.HREF + "\">Space Groups</a>");
+                        out.println("            </div>");
+                    } else {
+                        out.println("            <p class=\"aira-meta\">The Topic Spaces you are an ADMIN of. Open one"
+                                + " to manage its settings, members and roles.</p>");
+                    }
 
                     out.println("            <div class=\"aira-field\">");
                     out.println("              <label for=\"spaceFilter\">Find a Topic Space</label>");
@@ -668,7 +768,26 @@ public class AdminSpacesServlet extends HttpServlet {
                     out.println("            </table>");
                     out.println("            </div>");
                     out.println("          </section>");
-                });
+                };
+        if (globalAdmin) {
+            AdminShellRenderer.render(request, response, title, AdminSection.TOPIC_SPACES, LIST_HREF, null, script,
+                    body);
+        } else {
+            AdminShellRenderer.renderWithRail(request, response, title, InteropAiraPageFactory.spaceAdminContext(),
+                    null, script, body, out -> AdminSectionNavRenderer.renderRail(out, contextPath, "Topic Spaces",
+                            "Your Topic Spaces", spaceAdminListRail(spaces), contextPath + LIST_HREF));
+        }
+    }
+
+    /** Rail on a space ADMIN member's space list: their spaces. */
+    private static List<AdminSectionNavRenderer.NavGroup> spaceAdminListRail(List<EsTopicSpace> spaces) {
+        List<AdminSectionNavRenderer.NavItem> items = new ArrayList<>();
+        items.add(new AdminSectionNavRenderer.NavItem("My Topic Spaces", LIST_HREF));
+        for (EsTopicSpace space : spaces) {
+            items.add(new AdminSectionNavRenderer.NavItem(orEmpty(space.getSpaceName()),
+                    spaceHref(space.getSpaceCode(), Tab.OVERVIEW)));
+        }
+        return List.of(new AdminSectionNavRenderer.NavGroup(null, items));
     }
 
     private void printSpaceRow(PrintWriter out, String contextPath, EsTopicSpace space, String groupName) {
@@ -693,28 +812,43 @@ public class AdminSpacesServlet extends HttpServlet {
     // ---------------------------------------------------------------- inside a space
 
     private void renderSpacePage(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
-            Tab tab, String trailingHtml, AdminShellRenderer.ContentRenderer body) throws IOException {
-        renderInSpace(request, response, topicSpace, tab, null, trailingHtml, body);
+            Tab tab, String trailingHtml, boolean globalAdmin, AdminShellRenderer.ContentRenderer body)
+            throws IOException {
+        renderInSpace(request, response, topicSpace, tab, null, trailingHtml, globalAdmin, body);
     }
 
     /** Draws a page inside a space: admin shell, breadcrumb (ending in {@code leaf} if given) and space rail. */
     static void renderInSpace(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
             Tab tab, String leaf, String trailingHtml, AdminShellRenderer.ContentRenderer body) throws IOException {
+        renderInSpace(request, response, topicSpace, tab, leaf, trailingHtml, true, body);
+    }
+
+    /**
+     * Same, for an InteropHub admin ({@code globalAdmin}) or for a space ADMIN member, who gets the space-admin
+     * context row, a breadcrumb without the admin Overview and a rail with only the tabs they may open.
+     */
+    static void renderInSpace(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
+            Tab tab, String leaf, String trailingHtml, boolean globalAdmin, AdminShellRenderer.ContentRenderer body)
+            throws IOException {
         String contextPath = request.getContextPath();
         String spaceCode = topicSpace.getSpaceCode();
         String spaceName = orEmpty(topicSpace.getSpaceName());
         String title = (leaf == null ? "" : leaf + " - ") + tab.label + " - " + spaceName + " - InteropHub";
-        AdminShellRenderer.renderWithRail(request, response, title, AdminSection.TOPIC_SPACES, null, trailingHtml,
+        AdminShellRenderer.renderWithRail(request, response, title,
+                globalAdmin ? InteropAiraPageFactory.adminContext(AdminSection.TOPIC_SPACES)
+                        : InteropAiraPageFactory.spaceAdminContext(),
+                null, trailingHtml,
                 out -> {
-                    out.println("          " + breadcrumbHtml(contextPath, spaceName, spaceCode, tab, leaf));
+                    out.println("          " + breadcrumbHtml(contextPath, spaceName, spaceCode, tab, leaf,
+                            globalAdmin));
                     body.render(out);
                 },
                 out -> AdminSectionNavRenderer.renderRail(out, contextPath, spaceName, spaceName + " admin menu",
-                        spaceRailGroups(spaceCode), contextPath + spaceHref(spaceCode, tab)));
+                        spaceRailGroups(spaceCode, globalAdmin), contextPath + spaceHref(spaceCode, tab)));
     }
 
     private void renderOverview(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
-            String message) throws IOException {
+            String message, boolean globalAdmin) throws IOException {
         String contextPath = request.getContextPath();
         Long spaceId = topicSpace.getEsTopicSpaceId();
         boolean isPrivate = topicSpace.getVisibility() == EsTopicSpace.Visibility.PRIVATE;
@@ -725,7 +859,7 @@ public class AdminSpacesServlet extends HttpServlet {
                 .filter(member -> member.getRole() == EsTopicSpaceMember.MemberRole.ADMIN)
                 .count();
 
-        renderSpacePage(request, response, topicSpace, Tab.OVERVIEW, null, out -> {
+        renderSpacePage(request, response, topicSpace, Tab.OVERVIEW, null, globalAdmin, out -> {
             out.println("          <section class=\"aira-panel\">");
             out.println("            <h2 class=\"aira-section-title\">" + escapeHtml(orEmpty(topicSpace.getSpaceName()))
                     + "</h2>");
@@ -770,16 +904,16 @@ public class AdminSpacesServlet extends HttpServlet {
     }
 
     private void renderSettings(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
-            String message, FailedEdit failedEdit) throws IOException {
+            String message, FailedEdit failedEdit, boolean globalAdmin) throws IOException {
         EsTopicSpace values = failedEdit == null ? topicSpace : failedEdit.values();
-        renderSpacePage(request, response, topicSpace, Tab.SETTINGS, null, out -> {
+        renderSpacePage(request, response, topicSpace, Tab.SETTINGS, null, globalAdmin, out -> {
             out.println("          <section class=\"aira-panel\">");
             out.println("            <h2 class=\"aira-section-title\">Settings</h2>");
             printSuccess(out, message);
             printError(out, failedEdit == null ? null : failedEdit.error());
             printSpaceForm(out, request.getContextPath(),
                     request.getContextPath() + spaceHref(topicSpace.getSpaceCode(), Tab.SETTINGS),
-                    values, false);
+                    values, false, globalAdmin);
             out.println("          </section>");
         });
     }
@@ -793,13 +927,13 @@ public class AdminSpacesServlet extends HttpServlet {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Add Topic Space</h2>");
                     printError(out, errorMessage);
-                    printSpaceForm(out, contextPath, contextPath + LIST_HREF + "/" + NEW_CODE, values, true);
+                    printSpaceForm(out, contextPath, contextPath + LIST_HREF + "/" + NEW_CODE, values, true, true);
                     out.println("          </section>");
                 });
     }
 
     private void printSpaceForm(PrintWriter out, String contextPath, String action, EsTopicSpace topicSpace,
-            boolean creating) {
+            boolean creating, boolean globalAdmin) {
         out.println("            <form class=\"aira-form\" action=\"" + escapeHtml(action) + "\" method=\"post\">");
 
         out.println("              <div class=\"aira-field\">");
@@ -833,9 +967,14 @@ public class AdminSpacesServlet extends HttpServlet {
                     + (selected ? " selected" : "") + ">" + escapeHtml(group.getGroupName()) + "</option>");
         }
         out.println("                </select>");
-        out.println("                <p class=\"aira-meta\">Where this space is listed among the Topic Spaces."
-                + " Add, rename or reorder groups on <a class=\"aira-inline-link\" href=\""
-                + escapeHtml(contextPath) + AdminSpaceGroupsServlet.HREF + "\">Space Groups</a>.</p>");
+        if (globalAdmin) {
+            out.println("                <p class=\"aira-meta\">Where this space is listed among the Topic Spaces."
+                    + " Add, rename or reorder groups on <a class=\"aira-inline-link\" href=\""
+                    + escapeHtml(contextPath) + AdminSpaceGroupsServlet.HREF + "\">Space Groups</a>.</p>");
+        } else {
+            out.println("                <p class=\"aira-meta\">Where this space is listed among the Topic Spaces."
+                    + " An InteropHub admin manages the list of groups.</p>");
+        }
         out.println("              </div>");
 
         out.println("              <div class=\"aira-field\">");
@@ -884,7 +1023,12 @@ public class AdminSpacesServlet extends HttpServlet {
         out.println("              </div>");
 
         out.println("              <label class=\"aira-radio\"><input type=\"checkbox\" name=\"isActive\""
-                + (Boolean.TRUE.equals(topicSpace.getIsActive()) ? " checked" : "") + " /> Active</label>");
+                + (Boolean.TRUE.equals(topicSpace.getIsActive()) ? " checked" : "") + (globalAdmin ? "" : " disabled")
+                + " /> Active</label>");
+        if (!globalAdmin) {
+            out.println("              <p class=\"aira-meta\">An InteropHub admin sets whether this space is active"
+                    + " and its visibility.</p>");
+        }
 
         out.println("              <div class=\"aira-action-group\">");
         out.println("                <button class=\"aira-button aira-button--primary\" type=\"submit\">"
@@ -894,7 +1038,7 @@ public class AdminSpacesServlet extends HttpServlet {
     }
 
     private void renderMembers(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
-            String message, boolean isError) throws IOException {
+            String message, boolean isError, boolean globalAdmin) throws IOException {
         String contextPath = request.getContextPath();
         String membersAction = contextPath + spaceHref(topicSpace.getSpaceCode(), Tab.MEMBERS);
         List<EsTopicSpaceMember> members = memberDao.findAllBySpaceId(topicSpace.getEsTopicSpaceId());
@@ -906,7 +1050,7 @@ public class AdminSpacesServlet extends HttpServlet {
                 && trimToNull(topicSpace.getAutoMemberEmailDomains()) != null;
 
         renderSpacePage(request, response, topicSpace, Tab.MEMBERS, PersonPickerRenderer.scriptTag(contextPath),
-                out -> {
+                globalAdmin, out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Members &amp; Roles</h2>");
                     if (isError) {
@@ -1031,14 +1175,14 @@ public class AdminSpacesServlet extends HttpServlet {
         out.println("            </div>");
     }
 
-    private void renderReport(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace)
-            throws IOException {
+    private void renderReport(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,
+            boolean globalAdmin) throws IOException {
         List<EsTopic> topics = topicDao.findAllOrderByTopicName().stream()
                 .filter(topic -> topicSpace.getEsTopicSpaceId() != null
                         && topicSpace.getEsTopicSpaceId().equals(topic.getEsTopicSpaceId()))
                 .toList();
 
-        renderSpacePage(request, response, topicSpace, Tab.REPORT, null, out -> {
+        renderSpacePage(request, response, topicSpace, Tab.REPORT, null, globalAdmin, out -> {
             out.println("          <section class=\"aira-panel\">");
             out.println("            <h2 class=\"aira-section-title\">Topic Narrative Report</h2>");
             out.println("            <p><strong>Topic Space:</strong> " + escapeHtml(orEmpty(topicSpace.getSpaceName()))

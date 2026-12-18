@@ -355,6 +355,17 @@ final class InteropAiraPageFactory {
         return new AiraContextConfig("Admin", items);
     }
 
+    /**
+     * Context-nav row for a Topic Space's ADMIN member who isn't an InteropHub admin: their own spaces and
+     * their account, none of the global admin sections.
+     */
+    static AiraContextConfig spaceAdminContext() {
+        List<AiraNavigationItem> items = new ArrayList<>();
+        items.add(new AiraNavigationItem(AdminSection.TOPIC_SPACES.label, AdminSection.TOPIC_SPACES.homeHref, true));
+        items.add(new AiraNavigationItem("Account", ACCOUNT_HREF, false));
+        return new AiraContextConfig("Space Admin", items);
+    }
+
     private static String resolveUserDisplayName(User user) {
         if (user == null) {
             return SIGNED_IN_USER_FALLBACK;

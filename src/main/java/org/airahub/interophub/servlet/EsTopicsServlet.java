@@ -202,8 +202,9 @@ public class EsTopicsServlet extends HttpServlet {
 
             renderPageHeader(out, selectedSpace, myTopicsView, selectedNeighborhood, stageName, pathName,
                     pageRows.size(), showOverview, query);
-            renderAddTopicButton(out, contextPath, selectedSpace,
-                    topicSpaceAccessService.canCreateTopicInSpace(viewer, selectedSpaceId));
+            renderSpaceActions(out, contextPath, selectedSpace,
+                    topicSpaceAccessService.canCreateTopicInSpace(viewer, selectedSpaceId),
+                    topicSpaceAccessService.canAdministerSpace(viewer, selectedSpaceId));
 
             out.println("      <div class=\"aira-right-rail-layout\">");
             out.println("        <div class=\"aira-stack\">");
@@ -271,13 +272,31 @@ public class EsTopicsServlet extends HttpServlet {
         out.println("      </div>");
     }
 
-    private void renderAddTopicButton(PrintWriter out, String contextPath, EsTopicSpace selectedSpace,
-            boolean canCreateTopics) {
-        String link = addTopicLink(contextPath, selectedSpace.getSpaceCode(), canCreateTopics);
-        if (link == null) {
+    /** "Add topic" for those who may create topics here, and "Admin this space" for the space's admins. */
+    private void renderSpaceActions(PrintWriter out, String contextPath, EsTopicSpace selectedSpace,
+            boolean canCreateTopics, boolean canAdministerSpace) {
+        String addLink = addTopicLink(contextPath, selectedSpace.getSpaceCode(), canCreateTopics);
+        String adminLink = adminSpaceLink(contextPath, selectedSpace.getSpaceCode(), canAdministerSpace);
+        if (addLink == null && adminLink == null) {
             return;
         }
-        out.println("      <p>" + link + "</p>");
+        out.println("      <div class=\"aira-action-group\">");
+        if (addLink != null) {
+            out.println("        " + addLink);
+        }
+        if (adminLink != null) {
+            out.println("        " + adminLink);
+        }
+        out.println("      </div>");
+    }
+
+    /** Link to the space's own admin pages ({@code /admin/spaces/{code}}), or null if the viewer can't open them. */
+    static String adminSpaceLink(String contextPath, String spaceCode, boolean canAdministerSpace) {
+        if (!canAdministerSpace) {
+            return null;
+        }
+        return "<a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
+                + AdminSpacesServlet.spaceHref(spaceCode, AdminSpacesServlet.Tab.OVERVIEW) + "\">Admin this space</a>";
     }
 
     static String addTopicLink(String contextPath, String spaceCode, boolean canCreateTopics) {

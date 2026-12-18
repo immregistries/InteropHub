@@ -34,7 +34,29 @@ final class AdminAccessGuard {
         return authenticatedUser;
     }
 
-    private static void renderForbidden(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    /**
+     * The signed-in user, or empty after redirecting an anonymous visitor to sign in. For pages that decide
+     * access themselves, such as a Topic Space's own admin pages, which that space's ADMIN members may open.
+     */
+    static Optional<User> requireSignedIn(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        Optional<User> authenticatedUser = AUTH_FLOW_SERVICE.findAuthenticatedUser(request);
+        if (authenticatedUser.isEmpty()) {
+            response.sendRedirect(request.getContextPath() + "/home");
+        }
+        return authenticatedUser;
+    }
+
+    static boolean isGlobalAdmin(User user) {
+        return AUTH_FLOW_SERVICE.isAdminUser(user);
+    }
+
+    static void renderForbidden(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        renderForbidden(request, response, "You must be an InteropHub admin to access this page.");
+    }
+
+    static void renderForbidden(HttpServletRequest request, HttpServletResponse response, String message)
+            throws IOException {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setContentType("text/html;charset=UTF-8");
         String contextPath = request.getContextPath();
@@ -48,7 +70,8 @@ final class AdminAccessGuard {
             out.println("        </div>");
             out.println("      </div>");
             out.println(
-                    "      <div class=\"aira-alert aira-alert--danger\"><p>You must be an InteropHub admin to access this page.</p></div>");
+                    "      <div class=\"aira-alert aira-alert--danger\"><p>" + AdminSpacesServlet.escapeHtml(message)
+                            + "</p></div>");
             out.println("      <p><a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
                     + "/welcome\">Return to Welcome</a></p>");
             out.println("    </div>");
