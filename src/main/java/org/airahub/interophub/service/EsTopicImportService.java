@@ -92,7 +92,6 @@ public class EsTopicImportService {
      *   "path": "...",             // nullable; must match a path name defined for the target Topic Space
      *   "status": "ACTIVE",        // ACTIVE, ARCHIVED, or RETIRED; new topics default to ACTIVE
      *   "policyStatus": "...",     // nullable
-     *   "topicType": "...",        // nullable
      *   "confluenceUrl": "...",    // nullable
      *   "displayOrder": 10,        // integer, defaults 0; campaign only
      *   "set": 1                   // nullable integer for topic_set_no; campaign only
@@ -292,7 +291,7 @@ public class EsTopicImportService {
         fields.put("topicName", json.getString("topicName"));
         for (String field : new String[] {
                 "topicSummary", "description", "searchKeywords", "topicEmoji", "neighborhood",
-                "stage", "path", "status", "policyStatus", "topicType", "confluenceUrl"
+                "stage", "path", "status", "policyStatus", "confluenceUrl"
         }) {
             if (!creating && !json.has(field)) {
                 continue;

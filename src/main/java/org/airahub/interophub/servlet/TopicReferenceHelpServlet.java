@@ -243,7 +243,7 @@ public class TopicReferenceHelpServlet extends HttpServlet {
                 + "<th scope=\"col\">MCP tool</th></tr></thead><tbody>");
         row(out, "Topic Spaces you can see, with <code>canCreateTopics</code>", "GET /api/topic-spaces",
                 "list_topic_spaces");
-        row(out, "A space's stages, paths, neighborhoods, and the topic types and policy statuses in use",
+        row(out, "A space's stages, paths, neighborhoods, and the policy statuses in use",
                 "GET /api/topic-spaces/{spaceCode}", "get_topic_space");
         row(out, "Find topics (<code>status</code>, <code>q</code>, <code>updatedSince</code>)",
                 "GET /api/topic-spaces/{spaceCode}/topics?q=", "list_topics");
@@ -258,7 +258,7 @@ public class TopicReferenceHelpServlet extends HttpServlet {
                 + " <code>description</code>, <code>searchKeywords</code>, <code>topicEmoji</code>,"
                 + " <code>neighborhoods</code> (a list of names; it replaces the whole set), <code>stage</code>,"
                 + " <code>path</code>, <code>status</code> (<code>ACTIVE</code>, <code>ARCHIVED</code>,"
-                + " <code>RETIRED</code>), <code>policyStatus</code>, <code>topicType</code>, and"
+                + " <code>RETIRED</code>), <code>policyStatus</code>, and"
                 + " <code>confluenceUrl</code>. A create also sends <code>topicCode</code>, which is unique across"
                 + " all spaces and cannot be changed later. Stage, path, and neighborhoods are names, as the space"
                 + " lists them. In a change, a field left out stays as it is and a field sent as <code>null</code>"

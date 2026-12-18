@@ -55,14 +55,13 @@ class TopicApiServiceTest {
     void spaceGivesVocabulary() {
         FakeTopicApi fake = new FakeTopicApi();
         EsTopic topic = fake.addTopic(1, "a", "A", fake.open, EsTopic.EsTopicStatus.ACTIVE);
-        topic.setTopicType("Standard");
         topic.setPolicyStatus("Draft");
 
         JSONObject space = fake.service.space(fake.user, "open");
         assertEquals("Idea", space.getJSONArray("stages").getJSONObject(0).getString("name"));
         assertEquals("Standard", space.getJSONArray("paths").getJSONObject(0).getString("name"));
         assertEquals("North", space.getJSONArray("neighborhoods").getJSONObject(0).getString("name"));
-        assertEquals(List.of("Standard"), space.getJSONArray("topicTypesInUse").toList());
+        assertFalse(space.has("topicTypesInUse"));
         assertEquals(List.of("Draft"), space.getJSONArray("policyStatusesInUse").toList());
     }
 

@@ -87,7 +87,7 @@ public class EsTopicDao extends GenericDao<EsTopic, Long> {
         try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
             return session.createQuery(
                     "select new org.airahub.interophub.dao.EsCampaignTopicBrowseRow("
-                            + " t.esTopicId, t.topicName, t.description, t.topicType, t.policyStatus, t.neighborhood, 0, t.confluenceUrl, t.topicSummary, t.topicEmoji, t.esTopicStageDefinitionId, t.esTopicPathDefinitionId)"
+                            + " t.esTopicId, t.topicName, t.description, t.policyStatus, t.neighborhood, 0, t.confluenceUrl, t.topicSummary, t.topicEmoji, t.esTopicStageDefinitionId, t.esTopicPathDefinitionId)"
                             + " from EsTopic t"
                             + " where t.esTopicId = :topicId and t.status = :status",
                     EsCampaignTopicBrowseRow.class)
@@ -101,7 +101,7 @@ public class EsTopicDao extends GenericDao<EsTopic, Long> {
         try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
             return session.createQuery(
                     "select new org.airahub.interophub.dao.EsCampaignTopicBrowseRow("
-                            + " t.esTopicId, t.topicName, t.description, t.topicType, t.policyStatus, t.neighborhood, 0, t.confluenceUrl, t.topicSummary, t.topicEmoji, t.esTopicStageDefinitionId, t.esTopicPathDefinitionId)"
+                            + " t.esTopicId, t.topicName, t.description, t.policyStatus, t.neighborhood, 0, t.confluenceUrl, t.topicSummary, t.topicEmoji, t.esTopicStageDefinitionId, t.esTopicPathDefinitionId)"
                             + " from EsTopic t"
                             + " where t.status = :status"
                             + " order by lower(t.topicName) asc",
@@ -279,12 +279,4 @@ public class EsTopicDao extends GenericDao<EsTopic, Long> {
         }
     }
 
-    public List<String> findDistinctTopicTypes() {
-        try (org.hibernate.Session session = HibernateUtil.getSessionFactory().openSession()) {
-            return session.createQuery(
-                    "SELECT DISTINCT t.topicType FROM EsTopic t WHERE t.topicType IS NOT NULL ORDER BY t.topicType",
-                    String.class)
-                    .getResultList();
-        }
-    }
 }

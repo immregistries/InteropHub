@@ -81,7 +81,6 @@ public class EsTopicCreateServlet extends HttpServlet {
         fields.put("path", values.get("path"));
         fields.put("status", values.get("status"));
         fields.put("policyStatus", values.get("policyStatus"));
-        fields.put("topicType", values.get("topicType"));
         fields.put("confluenceUrl", values.get("confluenceUrl"));
         try {
             Long topicId = topicEditService.create(user.get(), space, fields, "WEB").topic().getEsTopicId();
@@ -105,7 +104,7 @@ public class EsTopicCreateServlet extends HttpServlet {
         Map<String, String> values = new LinkedHashMap<>();
         for (String field : new String[] {
                 "topicCode", "topicName", "topicSummary", "description", "searchKeywords", "topicEmoji",
-                "stage", "path", "status", "policyStatus", "topicType", "confluenceUrl"
+                "stage", "path", "status", "policyStatus", "confluenceUrl"
         }) {
             values.put(field, request.getParameter(field));
         }
@@ -174,7 +173,6 @@ public class EsTopicCreateServlet extends HttpServlet {
                             new Choice("RETIRED", "Retired")),
                     values.getOrDefault("status", "ACTIVE"));
             textField(out, "policyStatus", "Policy Status", values, false, 120);
-            textField(out, "topicType", "Topic Type", values, false, 120);
             textField(out, "confluenceUrl", "Confluence URL", values, false, 500);
             out.println("          <div class=\"aira-form-actions\">");
             out.println("            <button class=\"aira-button aira-button--primary\" type=\"submit\">Create topic</button>");

@@ -477,10 +477,6 @@ public class EsTopicDetailServlet extends HttpServlet {
                                                 + escapeHtml(normalizedPolicyStatus)
                                                 + "</span></span>");
                         }
-                        out.println("              <span class=\"aira-meta-chip\"><span class=\"aira-meta-chip__label\">Topic type</span><span class=\"aira-meta-chip__value\">"
-                                        + escapeHtml(trimToNull(topic.getTopicType()) == null ? "Capability"
-                                                        : topic.getTopicType())
-                                        + "</span></span>");
                         if (!championNames.isEmpty()) {
                                 out.println("              <span class=\"aira-meta-chip\"><span class=\"aira-meta-chip__label\">Champion</span><span class=\"aira-meta-chip__value\">"
                                                 + escapeHtml(String.join(", ", championNames))
@@ -885,10 +881,6 @@ public class EsTopicDetailServlet extends HttpServlet {
                         out.println("            <span><strong>Topic ID:</strong> " + topicId + "</span>");
                         out.println("            <div class=\"aira-topic-details-strip__end\">");
                         out.println("              <span class=\"aira-tag aira-tag--outline\">"
-                                        + escapeHtml(trimToNull(topic.getTopicType()) == null ? "capability"
-                                                        : topic.getTopicType())
-                                        + "</span>");
-                        out.println("              <span class=\"aira-tag aira-tag--outline\">"
                                         + escapeHtml(trimToNull(topic.getPolicyStatus()) == null ? "planning"
                                                         : topic.getPolicyStatus())
                                         + "</span>");
@@ -1285,13 +1277,9 @@ public class EsTopicDetailServlet extends HttpServlet {
                 List<String> parts = new ArrayList<>();
                 String stage = trimToNull(stageName);
                 String policyStatus = trimToNull(topic.getPolicyStatus());
-                String type = trimToNull(topic.getTopicType());
                 String neighborhood = trimToNull(topic.getNeighborhood());
                 if (stage != null) {
                         parts.add(stage);
-                }
-                if (type != null) {
-                        parts.add(type);
                 }
                 if (policyStatus != null) {
                         parts.add(policyStatus);

@@ -33,7 +33,6 @@ Choosing a campaign on the import page is optional. With no campaign, only topic
 - `path`: advancement path name; must match a path defined for the selected Topic Space.
 - `status`: `ACTIVE`, `ARCHIVED`, or `RETIRED` (case-insensitive). New topics default to `ACTIVE`.
 - `policyStatus`: free-text policy status.
-- `topicType`: free-text topic type.
 - `confluenceUrl`: full URL for supporting documentation.
 
 Campaign-only fields (ignored when no campaign is selected, or when the campaign is not in DRAFT status):
@@ -61,7 +60,7 @@ Lines are matched to existing topics by `topicCode`. For an existing topic:
 
 ```json
 {"topicCode":"VX-FORECAST","topicName":"Forecast Recommendations","topicSummary":"Exchange forecast recommendations between IIS and EHR systems.","description":"Support exchange of forecast recommendation data.","searchKeywords":"forecast, recommendations, CDSi","topicEmoji":"🔮","neighborhood":"FHIR","priorityIis":3,"priorityEhr":2,"priorityCdc":1,"stage":"Monitor","policyStatus":"In Progress","topicType":"Implementation Guide","confluenceUrl":"https://example.org/wiki/forecast","displayOrder":10,"set":1}
-{"topicCode":"SCHOOL-EXPORT","topicName":"School Record Export","description":"Export immunization records for school workflows.","neighborhood":"School, Support","priorityIis":2,"priorityEhr":1,"priorityCdc":0,"stage":"Gather","policyStatus":"Draft","topicType":"Use Case","displayOrder":20,"set":1}
+{"topicCode":"SCHOOL-EXPORT","topicName":"School Record Export","description":"Export immunization records for school workflows.","neighborhood":"School, Support","priorityIis":2,"priorityEhr":1,"priorityCdc":0,"stage":"Gather","policyStatus":"Draft","displayOrder":20,"set":1}
 ```
 
 Partial update of an existing topic (only the summary and status change):

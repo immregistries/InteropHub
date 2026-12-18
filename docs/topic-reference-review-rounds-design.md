@@ -267,9 +267,9 @@ Confirmed by the product owner 2026-12-03, where the earlier decisions did not s
 2. The guide shows the topic team the questions with their tallies and answers, read-only, in the Review tab (13.1). Writing and resolving questions happens in InteropHub and through MCP.
 3. Finishing with required questions unanswered saves the overall comment and leaves the reviewer Started (10.5). A review cannot be completed with a required question unanswered; it becomes Complete when the last one is answered.
 
-### 10.10 Later: questions by topic type
+### 10.10 Later: questions by Topic Reference type
 
-Some topic types may need their own standard questions, for example a Proposal round asking reviewers about its direction, and a final sign-off answered only by its approver. Copying questions (10.7) and the `copied_from_question_id` link leave room for question sets per topic type, and a question answered only by named people would need an "asked of" list on the question. Neither is in this release.
+Some Topic Reference types (the `referenceType` in `guide.json`, such as Country Orientation or Small Group) may need their own standard questions, for example a proposal round asking reviewers about its direction, and a final sign-off answered only by its approver. (InteropHub's old free-text topic type was removed in December 2026.) Copying questions (10.7) and the `copied_from_question_id` link leave room for question sets per Topic Reference type, and a question answered only by named people would need an "asked of" list on the question. Neither is in this release.
 
 ## 11. Data Model
 

@@ -268,7 +268,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
         Long stageId = parseLong(page.param("esTopicStageDefinitionId"));
         Long pathId = parseLong(page.param("esTopicPathDefinitionId"));
         String policyStatus = page.param("policyStatus");
-        String topicType = page.param("topicType");
         String confluenceUrl = page.param("confluenceUrl");
         String statusRaw = page.param("status");
 
@@ -290,7 +289,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             fields.put("stage", stageName(spaceId, stageId));
             fields.put("path", pathName(spaceId, pathId));
             fields.put("policyStatus", policyStatus);
-            fields.put("topicType", topicType);
             fields.put("confluenceUrl", confluenceUrl);
             fields.put("status", statusRaw);
             EsTopic saved = topicEditService.create(page.adminUser, page.space, fields, "WEB").topic();
@@ -305,7 +303,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             values.setEsTopicStageDefinitionId(stageId);
             values.setEsTopicPathDefinitionId(pathId);
             values.setPolicyStatus(policyStatus);
-            values.setTopicType(topicType);
             values.setConfluenceUrl(confluenceUrl);
             values.setPriorityIis(parseIntOrNull(priorityIis));
             values.setPriorityEhr(parseIntOrNull(priorityEhr));
@@ -328,7 +325,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
         List<EsTopicPathDefinition> paths = pathDao.findAllOrderedBySpaceId(spaceId).stream()
                 .filter(p -> Boolean.TRUE.equals(p.getIsActive())).toList();
         List<String> policyStatuses = topicDao.findDistinctPolicyStatuses();
-        List<String> topicTypes = topicDao.findDistinctTopicTypes();
 
         page.render(null, null, out -> {
             out.println("          <section class=\"aira-panel\">");
@@ -385,7 +381,6 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
                             : String.valueOf(topic.getEsTopicPathDefinitionId()));
 
             printDatalistInput(out, "policyStatus", "Policy Status", topic.getPolicyStatus(), policyStatuses);
-            printDatalistInput(out, "topicType", "Topic Type", topic.getTopicType(), topicTypes);
             printInput(out, "confluenceUrl", "Confluence URL", topic.getConfluenceUrl(), "url", "");
 
             out.println("              <div class=\"aira-field\">");

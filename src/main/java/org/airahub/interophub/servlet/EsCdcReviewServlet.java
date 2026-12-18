@@ -291,7 +291,6 @@ public class EsCdcReviewServlet extends HttpServlet {
                 String description = orEmpty(row.getDescription());
                 String stage = row.getEsTopicStageDefinitionId() == null ? null
                                 : trimToNull(stageNameById.get(row.getEsTopicStageDefinitionId()));
-                String topicType = trimToNull(row.getTopicType());
                 String policyStatus = orEmpty(row.getPolicyStatus());
                 boolean blocked = EsTopicReviewService.CDC_POLICY_STATUS_NOT_SUPPORTED.equals(trimToNull(policyStatus));
 
@@ -310,17 +309,9 @@ public class EsCdcReviewServlet extends HttpServlet {
                 if (!description.isEmpty()) {
                         out.println("          <p class=\"es-topic-preview\">" + escapeHtml(description) + "</p>");
                 }
-                if (stage != null || topicType != null) {
+                if (stage != null) {
                         out.println("          <p class=\"es-cdc-topic-meta\">");
-                        if (stage != null) {
-                                out.println("            <span>Stage: " + escapeHtml(stage) + "</span>");
-                        }
-                        if (stage != null && topicType != null) {
-                                out.println("            <span class=\"es-cdc-meta-sep\">&bull;</span>");
-                        }
-                        if (topicType != null) {
-                                out.println("            <span>Type: " + escapeHtml(topicType) + "</span>");
-                        }
+                        out.println("            <span>Stage: " + escapeHtml(stage) + "</span>");
                         out.println("          </p>");
                 }
                 out.println("          <p class=\"es-cdc-policy-badge js-cdc-policy-badge\""

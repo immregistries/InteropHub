@@ -36,7 +36,7 @@ public class TopicApiService {
     /** Fields an agent may send on create (besides {@code topicCode} and {@code topicName}) and update. */
     public static final List<String> EDITABLE_FIELDS = List.of(
             "topicName", "topicSummary", "description", "searchKeywords", "topicEmoji", "neighborhoods",
-            "stage", "path", "status", "policyStatus", "topicType", "confluenceUrl");
+            "stage", "path", "status", "policyStatus", "confluenceUrl");
 
     private static final Pattern TOPIC_CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final int MAX_LIST = 500;
@@ -104,13 +104,10 @@ public class TopicApiService {
         }
         json.put("neighborhoods", neighborhoods);
 
-        Set<String> topicTypes = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         Set<String> policyStatuses = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (EsTopic topic : store.topicsInSpace(spaceId)) {
-            addIfPresent(topicTypes, topic.getTopicType());
             addIfPresent(policyStatuses, topic.getPolicyStatus());
         }
-        json.put("topicTypesInUse", new JSONArray(topicTypes));
         json.put("policyStatusesInUse", new JSONArray(policyStatuses));
         json.put("statuses", new JSONArray(List.of("ACTIVE", "ARCHIVED", "RETIRED")));
         return json;
@@ -426,7 +423,6 @@ public class TopicApiService {
         json.put("description", nullable(topic.getDescription()));
         json.put("searchKeywords", nullable(topic.getSearchKeywords()));
         json.put("policyStatus", nullable(topic.getPolicyStatus()));
-        json.put("topicType", nullable(topic.getTopicType()));
         json.put("confluenceUrl", nullable(topic.getConfluenceUrl()));
     }
 

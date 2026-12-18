@@ -4,7 +4,6 @@ public class EsCampaignTopicBrowseRow {
     private final Long esTopicId;
     private final String topicName;
     private final String description;
-    private final String topicType;
     private final String policyStatus;
     private String neighborhood;
     private final Integer displayOrder;
@@ -15,13 +14,12 @@ public class EsCampaignTopicBrowseRow {
     private final Long esTopicPathDefinitionId;
 
     public EsCampaignTopicBrowseRow(Long esTopicId, String topicName, String description,
-            String topicType, String policyStatus, String neighborhood, Integer displayOrder,
+            String policyStatus, String neighborhood, Integer displayOrder,
             String confluenceUrl, String topicSummary, String topicEmoji,
             Long esTopicStageDefinitionId, Long esTopicPathDefinitionId) {
         this.esTopicId = esTopicId;
         this.topicName = topicName;
         this.description = description;
-        this.topicType = topicType;
         this.policyStatus = policyStatus;
         this.neighborhood = neighborhood;
         this.displayOrder = displayOrder;
@@ -42,10 +40,6 @@ public class EsCampaignTopicBrowseRow {
 
     public String getDescription() {
         return description;
-    }
-
-    public String getTopicType() {
-        return topicType;
     }
 
     public String getPolicyStatus() {

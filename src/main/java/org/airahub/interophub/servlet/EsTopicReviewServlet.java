@@ -129,7 +129,6 @@ public class EsTopicReviewServlet extends HttpServlet {
             out.println("    <aside id=\"es-detail-sheet\" class=\"es-detail-sheet\" hidden>");
             out.println("      <h2 id=\"es-detail-title\"></h2>");
             out.println("      <p id=\"es-detail-stage\" class=\"es-detail-stage\"></p>");
-            out.println("      <p id=\"es-detail-topic-type\" class=\"es-detail-stage\" hidden></p>");
             out.println("      <p id=\"es-detail-policy-status\" class=\"es-detail-stage\" hidden></p>");
             out.println("      <p id=\"es-detail-description\" class=\"es-detail-description\"></p>");
             out.println(
@@ -165,7 +164,6 @@ public class EsTopicReviewServlet extends HttpServlet {
             out.println("      var detailSheet = document.getElementById('es-detail-sheet');");
             out.println("      var detailTitle = document.getElementById('es-detail-title');");
             out.println("      var detailStage = document.getElementById('es-detail-stage');");
-            out.println("      var detailTopicType = document.getElementById('es-detail-topic-type');");
             out.println("      var detailPolicyStatus = document.getElementById('es-detail-policy-status');");
             out.println("      var detailDescription = document.getElementById('es-detail-description');");
             out.println("      var detailComment = document.getElementById('es-detail-comment');");
@@ -246,15 +244,7 @@ public class EsTopicReviewServlet extends HttpServlet {
             out.println("        detailTitle.textContent = currentDetailTopicName;");
             out.println(
                     "        detailStage.textContent = 'Stage: ' + (row.getAttribute('data-topic-stage') || 'Other');");
-            out.println("        var topicType = (row.getAttribute('data-topic-type') || '').trim();");
             out.println("        var policyStatus = (row.getAttribute('data-policy-status') || '').trim();");
-            out.println("        if (topicType) {");
-            out.println("          detailTopicType.textContent = 'Topic type: ' + topicType;");
-            out.println("          detailTopicType.hidden = false;");
-            out.println("        } else {");
-            out.println("          detailTopicType.textContent = '';");
-            out.println("          detailTopicType.hidden = true;");
-            out.println("        }");
             out.println("        if (policyStatus) {");
             out.println("          detailPolicyStatus.textContent = 'Policy status: ' + policyStatus;");
             out.println("          detailPolicyStatus.hidden = false;");
@@ -366,7 +356,6 @@ public class EsTopicReviewServlet extends HttpServlet {
                     + " data-topic-id=\"" + row.getEsTopicId() + "\""
                     + " data-topic-name=\"" + escapeHtml(topicName) + "\""
                     + " data-topic-description=\"" + escapeHtml(description) + "\""
-                    + " data-topic-type=\"" + escapeHtml(orEmpty(row.getTopicType())) + "\""
                     + " data-policy-status=\"" + escapeHtml(orEmpty(row.getPolicyStatus())) + "\""
                     + " data-topic-neighborhood=\"" + escapeHtml(normalizeNeighborhood(row.getNeighborhood())) + "\""
                     + " data-topic-stage=\"" + escapeHtml(stageName) + "\""

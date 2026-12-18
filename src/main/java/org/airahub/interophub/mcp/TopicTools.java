@@ -17,7 +17,7 @@ public final class TopicTools {
 
     static final String FIELDS_HELP = "Fields: topicName, topicSummary (max 300 characters), description,"
             + " searchKeywords, topicEmoji, neighborhoods (list of names; replaces the whole set), stage, path,"
-            + " status (ACTIVE, ARCHIVED, RETIRED), policyStatus, topicType, confluenceUrl. Use only the stage,"
+            + " status (ACTIVE, ARCHIVED, RETIRED), policyStatus, confluenceUrl. Use only the stage,"
             + " path, and neighborhood names get_topic_space returns. A field you leave out is unchanged;"
             + " a field sent as null is cleared (topicName and status cannot be cleared).";
 
@@ -35,7 +35,7 @@ public final class TopicTools {
                 new Tool("get_topic_space",
                         "Read one Topic Space: its description, the stage and path names with their"
                                 + " descriptions (and what stages and paths mean in this space), the active"
-                                + " neighborhood names, and the topicType and policyStatus values already in use."
+                                + " neighborhood names, and the policyStatus values already in use."
                                 + " Call this before creating or editing a topic, and use only the stage, path,"
                                 + " and neighborhood names it returns.",
                         schema(new JSONObject().put("space", text("The spaceCode, for example"

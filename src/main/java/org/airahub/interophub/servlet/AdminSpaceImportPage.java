@@ -101,7 +101,7 @@ final class AdminSpaceImportPage implements AdminSpacePage.Handler {
                     + " <code>description</code>, <code>searchKeywords</code>, <code>topicEmoji</code>,"
                     + " <code>neighborhood</code>, <code>priorityIis</code>, <code>priorityEhr</code>,"
                     + " <code>priorityCdc</code>, <code>stage</code>, <code>path</code>, <code>status</code> (ACTIVE,"
-                    + " ARCHIVED or RETIRED), <code>policyStatus</code>, <code>topicType</code>,"
+                    + " ARCHIVED or RETIRED), <code>policyStatus</code>,"
                     + " <code>confluenceUrl</code>. Campaign only: <code>displayOrder</code>, <code>set</code>.</p>");
             out.println("              <p class=\"aira-meta\">For existing topics, a field left out of the line is left"
                     + " unchanged. To clear a field, include it as <code>null</code> or <code>\"\"</code>.</p>");

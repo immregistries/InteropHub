@@ -126,3 +126,12 @@ JOIN (
 ) AS x (space_code, group_name) ON x.space_code = s.space_code
 JOIN es_topic_space_group g ON g.group_name = x.group_name
 SET s.es_topic_space_group_id = g.es_topic_space_group_id;
+
+-- ---------------------------------------------------------------------------
+-- Admin reorganization Phase 4 (part 3): remove topic types
+-- (docs/admin-reorganization-plan.md, section 3.4). es_topic.topic_type was
+-- free text from the early Emerging Standards topic list; spaces reused it
+-- inconsistently and nothing used it beyond display. Nathan decided
+-- (2026-12-18) to drop the concept and its values rather than clean them up.
+-- ---------------------------------------------------------------------------
+ALTER TABLE es_topic DROP COLUMN topic_type;

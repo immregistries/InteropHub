@@ -35,7 +35,7 @@ public class TopicEditService {
 
     private static final Set<String> ALLOWED_FIELDS = Set.of(
             "topicCode", "topicName", "topicSummary", "description", "searchKeywords", "topicEmoji",
-            "neighborhoods", "neighborhood", "stage", "path", "status", "policyStatus", "topicType",
+            "neighborhoods", "neighborhood", "stage", "path", "status", "policyStatus",
             "confluenceUrl", "priorityIis", "priorityEhr", "priorityCdc", "topicSpaceId");
 
     private final EsTopicDao topicDao;
@@ -246,7 +246,6 @@ public class TopicEditService {
         setNullableString(fields, topic, "searchKeywords", Integer.MAX_VALUE);
         setNullableString(fields, topic, "topicEmoji", 64);
         setNullableString(fields, topic, "policyStatus", 120);
-        setNullableString(fields, topic, "topicType", 120);
         if (fields.containsKey("confluenceUrl")) {
             topic.setConfluenceUrl(validateUrl(stringValue(fields.get("confluenceUrl"), "confluenceUrl")));
         }
@@ -301,7 +300,6 @@ public class TopicEditService {
             case "searchKeywords" -> topic.setSearchKeywords(value);
             case "topicEmoji" -> topic.setTopicEmoji(value);
             case "policyStatus" -> topic.setPolicyStatus(value);
-            case "topicType" -> topic.setTopicType(value);
             default -> throw new IllegalStateException("Unsupported topic field: " + field);
         }
     }
@@ -410,7 +408,6 @@ public class TopicEditService {
         values.put("path", pathName(topic.getEsTopicPathDefinitionId()));
         values.put("status", topic.getStatus() == null ? null : topic.getStatus().name());
         values.put("policyStatus", topic.getPolicyStatus());
-        values.put("topicType", topic.getTopicType());
         values.put("confluenceUrl", topic.getConfluenceUrl());
         values.put("priorityIis", topic.getPriorityIis());
         values.put("priorityEhr", topic.getPriorityEhr());

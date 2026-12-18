@@ -66,9 +66,6 @@ public class EsTopic {
     @Column(name = "policy_status", length = 120)
     private String policyStatus;
 
-    @Column(name = "topic_type", length = 120)
-    private String topicType;
-
     @Column(name = "confluence_url", length = 500)
     private String confluenceUrl;
 
@@ -224,14 +221,6 @@ public class EsTopic {
 
     public void setPolicyStatus(String policyStatus) {
         this.policyStatus = policyStatus;
-    }
-
-    public String getTopicType() {
-        return topicType;
-    }
-
-    public void setTopicType(String topicType) {
-        this.topicType = topicType;
     }
 
     public String getConfluenceUrl() {

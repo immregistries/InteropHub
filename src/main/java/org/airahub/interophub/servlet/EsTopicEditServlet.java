@@ -145,7 +145,6 @@ public class EsTopicEditServlet extends HttpServlet {
         Long stageDefinitionId = parseId(trimToNull(request.getParameter("esTopicStageDefinitionId")));
         Long pathDefinitionId = parseId(trimToNull(request.getParameter("esTopicPathDefinitionId")));
         String policyStatus = trimToNull(request.getParameter("policyStatus"));
-        String topicType = trimToNull(request.getParameter("topicType"));
         String confluenceUrl = trimToNull(request.getParameter("confluenceUrl"));
         String statusRaw = trimToNull(request.getParameter("status"));
 
@@ -184,7 +183,6 @@ public class EsTopicEditServlet extends HttpServlet {
             fields.put("stage", stageName(requestedSpaceId, stageDefinitionId));
             fields.put("path", pathName(requestedSpaceId, pathDefinitionId));
             fields.put("policyStatus", policyStatus);
-            fields.put("topicType", topicType);
             fields.put("confluenceUrl", confluenceUrl);
             fields.put("status", statusRaw);
             LocalDateTime expectedUpdatedAt = LocalDateTime.parse(required(
@@ -225,7 +223,6 @@ public class EsTopicEditServlet extends HttpServlet {
             topic.setEsTopicStageDefinitionId(stageDefinitionId);
             topic.setEsTopicPathDefinitionId(pathDefinitionId);
             topic.setPolicyStatus(policyStatus);
-            topic.setTopicType(topicType);
             topic.setConfluenceUrl(confluenceUrl);
             if (priorityIisRaw != null) {
                 topic.setPriorityIis(parseIntOrNull(priorityIisRaw));
@@ -295,7 +292,6 @@ public class EsTopicEditServlet extends HttpServlet {
         Long selectedTopicSpaceId = topic.getEsTopicSpaceId();
         List<EsNeighborhood> allNeighborhoods = esNeighborhoodDao.findAllActive();
         List<String> policyStatuses = esTopicDao.findDistinctPolicyStatuses();
-        List<String> topicTypes = esTopicDao.findDistinctTopicTypes();
         List<EsTopicStageDefinition> allStageDefinitions = topicStageDefinitionDao.findAll();
         List<EsTopicPathDefinition> allPathDefinitions = topicPathDefinitionDao.findAll();
         Set<Long> selectedNeighborhoodIds = selectedNeighborhoodIdsOverride;
@@ -550,18 +546,6 @@ public class EsTopicEditServlet extends HttpServlet {
             out.println("            <datalist id=\"policyStatusList\">");
             for (String ps : policyStatuses) {
                 out.println("              <option value=\"" + escapeHtml(ps) + "\" />");
-            }
-            out.println("            </datalist>");
-            out.println("          </div>");
-
-            out.println("          <div class=\"aira-field\">");
-            out.println("            <label for=\"topicType\">Topic Type</label>");
-            out.println(
-                    "            <input class=\"aira-input\" id=\"topicType\" name=\"topicType\" type=\"text\" list=\"topicTypeList\" value=\""
-                            + escapeHtml(orEmpty(topic.getTopicType())) + "\" />");
-            out.println("            <datalist id=\"topicTypeList\">");
-            for (String tt : topicTypes) {
-                out.println("              <option value=\"" + escapeHtml(tt) + "\" />");
             }
             out.println("            </datalist>");
             out.println("          </div>");

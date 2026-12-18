@@ -1022,10 +1022,6 @@ a.doc-card {
   font-size: 0.93rem;
 }
 
-.es-cdc-meta-sep {
-  padding: 0 0.35rem;
-}
-
 .es-cdc-control-block {
   display: grid;
   gap: 0.45rem;
