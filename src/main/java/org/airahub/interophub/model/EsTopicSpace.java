@@ -42,6 +42,10 @@ public class EsTopicSpace {
     @Column(name = "space_name", nullable = false, length = 140)
     private String spaceName;
 
+    /** The space's group ({@link EsTopicSpaceGroup}), or null for "No group". */
+    @Column(name = "es_topic_space_group_id")
+    private Long esTopicSpaceGroupId;
+
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
@@ -168,6 +172,14 @@ public class EsTopicSpace {
 
     public void setDisplayOrder(Integer displayOrder) {
         this.displayOrder = displayOrder;
+    }
+
+    public Long getEsTopicSpaceGroupId() {
+        return esTopicSpaceGroupId;
+    }
+
+    public void setEsTopicSpaceGroupId(Long esTopicSpaceGroupId) {
+        this.esTopicSpaceGroupId = esTopicSpaceGroupId;
     }
 
     public Long getPrimaryEsTopicBoardDefinitionId() {

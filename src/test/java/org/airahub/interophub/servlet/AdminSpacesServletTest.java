@@ -253,4 +253,49 @@ class AdminSpacesServletTest {
         assertFalse(html.contains("/admin/es/meetings"));
         assertFalse(html.contains("/admin/es/registrations"));
     }
+
+    @Test
+    void groupsSpacesInGroupOrderWithNoGroupLast() {
+        var running = group(3L, "Running AIRA");
+        var about = group(1L, "About AIRA");
+        var direction = group(2L, "Direction");
+        var ops = space("ops", 3L);
+        var root = space("about-aira", 1L);
+        var test = space("test", null);
+        var orphan = space("orphan", 99L);
+        var testing = space("testing", 3L);
+
+        var sections = AdminSpacesServlet.groupSpaces(java.util.List.of(about, direction, running),
+                java.util.List.of(ops, test, root, orphan, testing));
+
+        assertEquals(java.util.List.of("About AIRA", "Running AIRA", AdminSpacesServlet.NO_GROUP),
+                sections.stream().map(AdminSpacesServlet.SpaceSection::name).toList());
+        assertEquals(java.util.List.of(ops, testing), sections.get(1).spaces());
+        assertEquals(java.util.List.of(test, orphan), sections.get(2).spaces());
+        assertTrue(AdminSpacesServlet.groupSpaces(java.util.List.of(about), java.util.List.of()).isEmpty());
+    }
+
+    @Test
+    void readsTheGroupChoice() {
+        assertNull(AdminSpacesServlet.parseGroupId(""));
+        assertNull(AdminSpacesServlet.parseGroupId(null));
+        assertNull(AdminSpacesServlet.parseGroupId("x"));
+        assertNull(AdminSpacesServlet.parseGroupId("0"));
+        assertEquals(4L, AdminSpacesServlet.parseGroupId(" 4 "));
+    }
+
+    private static org.airahub.interophub.model.EsTopicSpaceGroup group(Long id, String name) {
+        var group = new org.airahub.interophub.model.EsTopicSpaceGroup();
+        group.setEsTopicSpaceGroupId(id);
+        group.setGroupName(name);
+        return group;
+    }
+
+    private static org.airahub.interophub.model.EsTopicSpace space(String code, Long groupId) {
+        var space = new org.airahub.interophub.model.EsTopicSpace();
+        space.setSpaceCode(code);
+        space.setSpaceName(code);
+        space.setEsTopicSpaceGroupId(groupId);
+        return space;
+    }
 }

@@ -229,6 +229,17 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>AdminSpaceGroupsServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.AdminSpaceGroupsServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>AdminSpaceGroupsServlet</servlet-name>
+    <url-pattern>/admin/space-groups</url-pattern>
+    <url-pattern>/admin/space-groups/*</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>AdminAppLoginStatsServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminAppLoginStatsServlet</servlet-class>
   </servlet>

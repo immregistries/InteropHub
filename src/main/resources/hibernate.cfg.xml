@@ -38,6 +38,7 @@
     <mapping class="org.airahub.interophub.model.EsCommunicationBundleResourcePlacement"/>
     <mapping class="org.airahub.interophub.model.EsCommunicationBundleAudit"/>
     <mapping class="org.airahub.interophub.model.EsTopicSpace"/>
+    <mapping class="org.airahub.interophub.model.EsTopicSpaceGroup"/>
     <mapping class="org.airahub.interophub.model.EsTopicSpaceMember"/>
     <mapping class="org.airahub.interophub.model.EsNeighborhood"/>
     <mapping class="org.airahub.interophub.model.EsTopicStageDefinition"/>

@@ -68,3 +68,61 @@ UPDATE legal_term
 SET is_active = 0, retired_at = NOW()
 WHERE term_code IN ('WORKSPACE_COLLABORATION_SYSTEMS', 'WORKSPACE_CONTACT_SHARING')
   AND scope_type = 'WORKSPACE';
+
+
+-- ---------------------------------------------------------------------------
+-- Admin reorganization Phase 3 (part 3): Topic Space groups
+-- (docs/admin-reorganization-plan.md, section 3.4 and decision 5.4). An
+-- admin-editable list of groups (Topic Spaces > Space Groups), and a group on
+-- each Topic Space; a space with no group is listed under "No group". Seeded
+-- from the groups in the AIRA Topic Spaces reference (topic 222, chapter 02)
+-- as a starting point only. Placement of cdc and interophub-testing decided by
+-- Nathan 2026-12-18 (Dandelion action 799615).
+-- ---------------------------------------------------------------------------
+CREATE TABLE es_topic_space_group (
+  es_topic_space_group_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  group_name VARCHAR(140) NOT NULL,
+  description TEXT NULL,
+  display_order INT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (es_topic_space_group_id),
+  UNIQUE KEY uq_es_topic_space_group_name (group_name),
+  KEY ix_es_topic_space_group_order (display_order, group_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+ALTER TABLE es_topic_space
+  ADD COLUMN es_topic_space_group_id BIGINT UNSIGNED NULL AFTER space_name,
+  ADD KEY ix_es_topic_space_group (es_topic_space_group_id),
+  ADD CONSTRAINT fk_es_topic_space_group FOREIGN KEY (es_topic_space_group_id)
+    REFERENCES es_topic_space_group (es_topic_space_group_id) ON DELETE SET NULL;
+
+INSERT INTO es_topic_space_group (group_name, description, display_order) VALUES
+  ('About AIRA', 'The root: who AIRA is and how it works. Every other space starts from it.', 10),
+  ('Direction', 'How AIRA is governed and the positions it takes.', 20),
+  ('Running AIRA', 'How AIRA runs day to day: operations, money, people and communications.', 30),
+  ('Growing AIRA', 'Finding AIRA new work and funding.', 40),
+  ('Community & Partners', 'AIRA''s members, events, training and relationships with other organizations.', 50),
+  ('Programs & Services', 'AIRA''s programs, services and standards work.', 60),
+  ('Engagements', 'Time-bound work with one jurisdiction or client. The engagement ends; its knowledge stays.', 70);
+
+UPDATE es_topic_space s
+JOIN (
+  VALUES
+    ROW('about-aira', 'About AIRA'),
+    ROW('aira-business-operations', 'Running AIRA'),
+    ROW('interophub-testing', 'Running AIRA'),
+    ROW('aira-funding-diversification', 'Growing AIRA'),
+    ROW('aira-opportunity-nursery', 'Growing AIRA'),
+    ROW('funding-proposals', 'Growing AIRA'),
+    ROW('emerging-standards', 'Programs & Services'),
+    ROW('hl7-conformance', 'Programs & Services'),
+    ROW('ivc', 'Programs & Services'),
+    ROW('ivc-code-system-catalog', 'Programs & Services'),
+    ROW('building-bridges', 'Programs & Services'),
+    ROW('cdc', 'Engagements'),
+    ROW('indiana-school', 'Engagements'),
+    ROW('minnesota-iis-modernization', 'Engagements')
+) AS x (space_code, group_name) ON x.space_code = s.space_code
+JOIN es_topic_space_group g ON g.group_name = x.group_name
+SET s.es_topic_space_group_id = g.es_topic_space_group_id;

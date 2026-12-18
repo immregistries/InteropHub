@@ -18,10 +18,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.airahub.interophub.dao.EsMeetingDao;
 import org.airahub.interophub.dao.EsTopicDao;
 import org.airahub.interophub.dao.EsTopicSpaceDao;
+import org.airahub.interophub.dao.EsTopicSpaceGroupDao;
 import org.airahub.interophub.dao.EsTopicSpaceMemberDao;
 import org.airahub.interophub.dao.UserDao;
 import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.EsTopicSpace;
+import org.airahub.interophub.model.EsTopicSpaceGroup;
 import org.airahub.interophub.model.EsTopicSpaceMember;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.EmailReason;
@@ -37,7 +39,8 @@ import org.airahub.interophub.service.TopicSpaceMemberPickerContext;
 /**
  * Topic Space admin, with the space in the URL (docs/admin-reorganization-plan.md, section 3.2):
  * <ul>
- * <li>{@code /admin/spaces}: the space list, with a search filter.</li>
+ * <li>{@code /admin/spaces}: the space list, sorted into space groups ({@link AdminSpaceGroupsServlet}),
+ * with a search filter.</li>
  * <li>{@code /admin/spaces/new}: create a space.</li>
  * <li>{@code /admin/spaces/{code}}: inside one space, with tabs {@code settings}, {@code members} and
  * {@code report}, the space's own right-rail menu and a breadcrumb.</li>
@@ -115,6 +118,7 @@ public class AdminSpacesServlet extends HttpServlet {
     }
 
     private final EsTopicSpaceDao topicSpaceDao;
+    private final EsTopicSpaceGroupDao groupDao = new EsTopicSpaceGroupDao();
     private final EsTopicSpaceMemberDao memberDao;
     private final EsTopicDao topicDao;
     private final EsMeetingDao meetingDao;
@@ -404,9 +408,14 @@ public class AdminSpacesServlet extends HttpServlet {
         boolean isActive = request.getParameter("isActive") != null;
         String visibilityRaw = trimToNull(request.getParameter("visibility"));
         String autoDomainsRaw = trimToNull(request.getParameter("autoMemberEmailDomains"));
+        Long groupId = parseGroupId(request.getParameter("spaceGroupId"));
 
         try {
             topicSpace.setSpaceName(required(spaceName, "Topic Space name"));
+            if (groupId != null && groupDao.findById(groupId).isEmpty()) {
+                throw new IllegalArgumentException("That space group no longer exists. Choose another.");
+            }
+            topicSpace.setEsTopicSpaceGroupId(groupId);
             topicSpace.setDescription(description);
             topicSpace.setDisplayOrder(parseRequiredInt(displayOrderRaw, "Display order"));
             topicSpace.setIsActive(isActive);
@@ -452,6 +461,7 @@ public class AdminSpacesServlet extends HttpServlet {
             topicSpace.setDisplayOrder(parseIntOrNull(displayOrderRaw));
             topicSpace.setIsActive(isActive);
             topicSpace.setAutoMemberEmailDomains(autoDomainsRaw);
+            topicSpace.setEsTopicSpaceGroupId(groupId);
             if (creating && visibilityRaw != null) {
                 try {
                     topicSpace.setVisibility(parseVisibility(visibilityRaw));
@@ -564,25 +574,62 @@ public class AdminSpacesServlet extends HttpServlet {
 
     // ---------------------------------------------------------------- the space list
 
+    /** One heading on the space list: a group's name and its spaces in list order. */
+    record SpaceSection(String name, List<EsTopicSpace> spaces) {
+    }
+
+    static final String NO_GROUP = "No group";
+
+    /**
+     * Sorts the spaces (already in list order) into the groups' order. Groups with no spaces are left out;
+     * spaces with no group, or a group that is gone, come last under "No group".
+     */
+    static List<SpaceSection> groupSpaces(List<EsTopicSpaceGroup> groups, List<EsTopicSpace> spaces) {
+        Map<Long, List<EsTopicSpace>> byGroup = new LinkedHashMap<>();
+        for (EsTopicSpaceGroup group : groups) {
+            byGroup.put(group.getEsTopicSpaceGroupId(), new ArrayList<>());
+        }
+        List<EsTopicSpace> ungrouped = new ArrayList<>();
+        for (EsTopicSpace space : spaces) {
+            List<EsTopicSpace> bucket = space.getEsTopicSpaceGroupId() == null ? null
+                    : byGroup.get(space.getEsTopicSpaceGroupId());
+            (bucket == null ? ungrouped : bucket).add(space);
+        }
+        List<SpaceSection> sections = new ArrayList<>();
+        for (EsTopicSpaceGroup group : groups) {
+            List<EsTopicSpace> inGroup = byGroup.get(group.getEsTopicSpaceGroupId());
+            if (!inGroup.isEmpty()) {
+                sections.add(new SpaceSection(group.getGroupName(), List.copyOf(inGroup)));
+            }
+        }
+        if (!ungrouped.isEmpty()) {
+            sections.add(new SpaceSection(NO_GROUP, List.copyOf(ungrouped)));
+        }
+        return sections;
+    }
+
     private void renderList(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String contextPath = request.getContextPath();
         List<EsTopicSpace> spaces = topicSpaceDao.findAllOrdered();
+        List<SpaceSection> sections = groupSpaces(groupDao.findAllOrdered(), spaces);
 
         AdminShellRenderer.render(request, response, "Topic Spaces Admin - InteropHub", AdminSection.TOPIC_SPACES,
                 LIST_HREF, null, "<script src=\"" + contextPath + "/js/table-filter.js\" defer></script>", out -> {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Topic Spaces</h2>");
                     out.println("            <p class=\"aira-meta\">Open a Topic Space to manage its settings, members"
-                            + " and roles.</p>");
+                            + " and roles. Spaces are listed by group.</p>");
                     out.println("            <div class=\"aira-action-group\">");
                     out.println("              <a class=\"aira-button aira-button--primary\" href=\"" + contextPath
                             + LIST_HREF + "/" + NEW_CODE + "\">Add Topic Space</a>");
+                    out.println("              <a class=\"aira-button aira-button--secondary\" href=\"" + contextPath
+                            + AdminSpaceGroupsServlet.HREF + "\">Space Groups</a>");
                     out.println("            </div>");
 
                     out.println("            <div class=\"aira-field\">");
                     out.println("              <label for=\"spaceFilter\">Find a Topic Space</label>");
                     out.println("              <input class=\"aira-input\" id=\"spaceFilter\" type=\"search\""
-                            + " autocomplete=\"off\" placeholder=\"Name or code\""
+                            + " autocomplete=\"off\" placeholder=\"Name, code or group\""
                             + " data-table-filter=\"spaceTable\" data-filter-status=\"spaceFilterStatus\" />");
                     out.println("              <p class=\"aira-meta\" id=\"spaceFilterStatus\" aria-live=\"polite\">"
                             + spaces.size() + (spaces.size() == 1 ? " Topic Space" : " Topic Spaces") + "</p>");
@@ -602,25 +649,14 @@ public class AdminSpacesServlet extends HttpServlet {
                     out.println("                </tr>");
                     out.println("              </thead>");
                     out.println("              <tbody>");
-                    for (EsTopicSpace space : spaces) {
-                        long topicCount = topicDao.countBySpaceId(space.getEsTopicSpaceId());
-                        long meetingCount = meetingDao.countBySpaceId(space.getEsTopicSpaceId());
-                        long memberCount = memberDao.findAllBySpaceId(space.getEsTopicSpaceId()).size();
-                        String filterText = (orEmpty(space.getSpaceName()) + " " + orEmpty(space.getSpaceCode()))
-                                .toLowerCase(Locale.ROOT);
-                        out.println("                <tr data-filter-text=\"" + escapeHtml(filterText) + "\">");
-                        out.println("                  <td><a class=\"aira-inline-link\" href=\""
-                                + escapeHtml(contextPath + spaceHref(space.getSpaceCode(), Tab.OVERVIEW))
-                                + "\">" + escapeHtml(orEmpty(space.getSpaceName())) + "</a></td>");
-                        out.println(
-                                "                  <td>" + escapeHtml(orEmpty(space.getSpaceCode())) + "</td>");
-                        out.println("                  <td>" + escapeHtml(visibilityName(space)) + "</td>");
-                        out.println("                  <td>" + activeBadge(Boolean.TRUE.equals(space.getIsActive()))
-                                + "</td>");
-                        out.println("                  <td>" + topicCount + "</td>");
-                        out.println("                  <td>" + meetingCount + "</td>");
-                        out.println("                  <td>" + memberCount + "</td>");
+                    for (SpaceSection section : sections) {
+                        out.println("                <tr data-filter-group>");
+                        out.println("                  <th colspan=\"7\" scope=\"colgroup\"><strong>"
+                                + escapeHtml(section.name()) + "</strong></th>");
                         out.println("                </tr>");
+                        for (EsTopicSpace space : section.spaces()) {
+                            printSpaceRow(out, contextPath, space, section.name());
+                        }
                     }
                     if (spaces.isEmpty()) {
                         out.println("                <tr><td colspan=\"7\">No Topic Spaces found.</td></tr>");
@@ -633,6 +669,25 @@ public class AdminSpacesServlet extends HttpServlet {
                     out.println("            </div>");
                     out.println("          </section>");
                 });
+    }
+
+    private void printSpaceRow(PrintWriter out, String contextPath, EsTopicSpace space, String groupName) {
+        long topicCount = topicDao.countBySpaceId(space.getEsTopicSpaceId());
+        long meetingCount = meetingDao.countBySpaceId(space.getEsTopicSpaceId());
+        long memberCount = memberDao.findAllBySpaceId(space.getEsTopicSpaceId()).size();
+        String filterText = (orEmpty(space.getSpaceName()) + " " + orEmpty(space.getSpaceCode()) + " " + groupName)
+                .toLowerCase(Locale.ROOT);
+        out.println("                <tr data-filter-text=\"" + escapeHtml(filterText) + "\">");
+        out.println("                  <td><a class=\"aira-inline-link\" href=\""
+                + escapeHtml(contextPath + spaceHref(space.getSpaceCode(), Tab.OVERVIEW))
+                + "\">" + escapeHtml(orEmpty(space.getSpaceName())) + "</a></td>");
+        out.println("                  <td>" + escapeHtml(orEmpty(space.getSpaceCode())) + "</td>");
+        out.println("                  <td>" + escapeHtml(visibilityName(space)) + "</td>");
+        out.println("                  <td>" + activeBadge(Boolean.TRUE.equals(space.getIsActive())) + "</td>");
+        out.println("                  <td>" + topicCount + "</td>");
+        out.println("                  <td>" + meetingCount + "</td>");
+        out.println("                  <td>" + memberCount + "</td>");
+        out.println("                </tr>");
     }
 
     // ---------------------------------------------------------------- inside a space
@@ -682,6 +737,10 @@ public class AdminSpacesServlet extends HttpServlet {
                     + "</p>");
             out.println("            <p><strong>Visibility:</strong> " + escapeHtml(visibilityName(topicSpace))
                     + "</p>");
+            String groupName = topicSpace.getEsTopicSpaceGroupId() == null ? NO_GROUP
+                    : groupDao.findById(topicSpace.getEsTopicSpaceGroupId()).map(EsTopicSpaceGroup::getGroupName)
+                            .orElse(NO_GROUP);
+            out.println("            <p><strong>Group:</strong> " + escapeHtml(groupName) + "</p>");
             if (isPrivate) {
                 String domains = trimToNull(topicSpace.getAutoMemberEmailDomains());
                 out.println("            <p><strong>Automatic membership domains:</strong> "
@@ -718,7 +777,8 @@ public class AdminSpacesServlet extends HttpServlet {
             out.println("            <h2 class=\"aira-section-title\">Settings</h2>");
             printSuccess(out, message);
             printError(out, failedEdit == null ? null : failedEdit.error());
-            printSpaceForm(out, request.getContextPath() + spaceHref(topicSpace.getSpaceCode(), Tab.SETTINGS),
+            printSpaceForm(out, request.getContextPath(),
+                    request.getContextPath() + spaceHref(topicSpace.getSpaceCode(), Tab.SETTINGS),
                     values, false);
             out.println("          </section>");
         });
@@ -733,12 +793,13 @@ public class AdminSpacesServlet extends HttpServlet {
                     out.println("          <section class=\"aira-panel\">");
                     out.println("            <h2 class=\"aira-section-title\">Add Topic Space</h2>");
                     printError(out, errorMessage);
-                    printSpaceForm(out, contextPath + LIST_HREF + "/" + NEW_CODE, values, true);
+                    printSpaceForm(out, contextPath, contextPath + LIST_HREF + "/" + NEW_CODE, values, true);
                     out.println("          </section>");
                 });
     }
 
-    private void printSpaceForm(PrintWriter out, String action, EsTopicSpace topicSpace, boolean creating) {
+    private void printSpaceForm(PrintWriter out, String contextPath, String action, EsTopicSpace topicSpace,
+            boolean creating) {
         out.println("            <form class=\"aira-form\" action=\"" + escapeHtml(action) + "\" method=\"post\">");
 
         out.println("              <div class=\"aira-field\">");
@@ -759,6 +820,22 @@ public class AdminSpacesServlet extends HttpServlet {
         out.println("                <label for=\"spaceName\">Topic Space Name (required)</label>");
         out.println("                <input class=\"aira-input\" id=\"spaceName\" name=\"spaceName\" type=\"text\""
                 + " required value=\"" + escapeHtml(orEmpty(topicSpace.getSpaceName())) + "\" />");
+        out.println("              </div>");
+
+        out.println("              <div class=\"aira-field\">");
+        out.println("                <label for=\"spaceGroupId\">Group</label>");
+        out.println("                <select class=\"aira-select\" id=\"spaceGroupId\" name=\"spaceGroupId\">");
+        out.println("                  <option value=\"\""
+                + (topicSpace.getEsTopicSpaceGroupId() == null ? " selected" : "") + ">No group</option>");
+        for (EsTopicSpaceGroup group : groupDao.findAllOrdered()) {
+            boolean selected = group.getEsTopicSpaceGroupId().equals(topicSpace.getEsTopicSpaceGroupId());
+            out.println("                  <option value=\"" + group.getEsTopicSpaceGroupId() + "\""
+                    + (selected ? " selected" : "") + ">" + escapeHtml(group.getGroupName()) + "</option>");
+        }
+        out.println("                </select>");
+        out.println("                <p class=\"aira-meta\">Where this space is listed among the Topic Spaces."
+                + " Add, rename or reorder groups on <a class=\"aira-inline-link\" href=\""
+                + escapeHtml(contextPath) + AdminSpaceGroupsServlet.HREF + "\">Space Groups</a>.</p>");
         out.println("              </div>");
 
         out.println("              <div class=\"aira-field\">");
@@ -1056,6 +1133,19 @@ public class AdminSpacesServlet extends HttpServlet {
         try {
             return Integer.valueOf(raw.trim());
         } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    /** The group chosen on the space form: a group id, or null for "No group" (or anything unreadable). */
+    static Long parseGroupId(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(raw.trim());
+            return id > 0 ? id : null;
+        } catch (NumberFormatException ex) {
             return null;
         }
     }

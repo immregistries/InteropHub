@@ -88,7 +88,8 @@ final class AdminSectionNavRenderer {
                         // /admin/spaces/{code}; this menu keeps only what is shared by every space.
                         case TOPIC_SPACES -> List.of(
                                         new NavGroup(null, List.of(
-                                                        new NavItem("Topic Spaces", "/admin/spaces"))),
+                                                        new NavItem("Topic Spaces", "/admin/spaces"),
+                                                        new NavItem("Space Groups", AdminSpaceGroupsServlet.HREF))),
                                         new NavGroup("Across all spaces", List.of(
                                                         new NavItem("Supporters", "/admin/es/supporters"),
                                                         new NavItem("Survey Library", "/admin/es/surveys"),
