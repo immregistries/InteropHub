@@ -29,9 +29,20 @@ final class AdminSpacePage {
     final AdminSpacesServlet.Tab tab;
     /** Path parts after the tab, such as {@code ["12", "edit"]}. */
     final List<String> rest;
+    /**
+     * Whether the viewer is an InteropHub admin. If not, they are an ADMIN member of this space, and the page
+     * leaves out links to pages only InteropHub admins can open.
+     */
+    final boolean globalAdmin;
 
     AdminSpacePage(HttpServletRequest request, HttpServletResponse response, EsTopicSpace space, User adminUser,
             AdminSpacesServlet.Tab tab, List<String> rest) {
+        this(request, response, space, adminUser, tab, rest, true);
+    }
+
+    AdminSpacePage(HttpServletRequest request, HttpServletResponse response, EsTopicSpace space, User adminUser,
+            AdminSpacesServlet.Tab tab, List<String> rest, boolean globalAdmin) {
+        this.globalAdmin = globalAdmin;
         this.request = request;
         this.response = response;
         this.space = space;
@@ -72,7 +83,7 @@ final class AdminSpacePage {
 
     /** Draws the page in the admin shell, with the breadcrumb and the space rail; {@code leaf} names a sub-page. */
     void render(String leaf, String trailingHtml, AdminShellRenderer.ContentRenderer body) throws IOException {
-        AdminSpacesServlet.renderInSpace(request, response, space, tab, leaf, trailingHtml, body);
+        AdminSpacesServlet.renderInSpace(request, response, space, tab, leaf, trailingHtml, globalAdmin, body);
     }
 
     /** The posted value of a request parameter, trimmed, or null. */

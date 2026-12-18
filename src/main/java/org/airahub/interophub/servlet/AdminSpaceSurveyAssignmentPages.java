@@ -157,9 +157,11 @@ final class AdminSpaceSurveyAssignmentPages implements AdminSpacePage.Handler {
             out.println("          <section class=\"aira-panel\">");
             out.println("            <h2 class=\"aira-section-title\">Survey Assignments</h2>");
             out.println("            <p class=\"aira-meta\">Which survey runs for which of this Topic Space's meeting"
-                    + " series, and when. Surveys and their questions are kept in the <a class=\"aira-inline-link\""
-                    + " href=\"" + page.contextPath() + "/admin/es/surveys\">survey library</a>, shared by every"
-                    + " Topic Space.</p>");
+                    + " series, and when. Surveys and their questions are kept in the "
+                    + (page.globalAdmin
+                            ? "<a class=\"aira-inline-link\" href=\"" + page.contextPath()
+                                    + "/admin/es/surveys\">survey library</a>, shared by every Topic Space.</p>"
+                            : "survey library, shared by every Topic Space and managed by InteropHub admins.</p>"));
             out.println("            <div class=\"aira-action-group\">");
             out.println("              <a class=\"aira-button aira-button--primary\" href=\""
                     + escapeHtml(page.href(AdminSpacesServlet.Tab.SURVEY_ASSIGNMENTS, NEW)

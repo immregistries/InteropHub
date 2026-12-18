@@ -532,6 +532,11 @@ public class EsAgendaServlet extends HttpServlet {
         if (authFlowService.isAdminUser(user)) {
             return true;
         }
+        // A Topic Space's ADMIN members edit the agendas of their space's meetings
+        // (docs/admin-reorganization-plan.md, Phase 4 part 2).
+        if (topicSpaceAccessService.canAdministerSpace(user, meeting.getEsTopicSpaceId())) {
+            return true;
+        }
         // Check if user is an active presenter on any agenda item of this meeting
         Set<Long> itemIds = items.stream()
                 .map(EsMeetingAgendaItem::getEsMeetingAgendaItemId)

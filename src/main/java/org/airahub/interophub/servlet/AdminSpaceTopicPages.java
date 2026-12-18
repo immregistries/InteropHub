@@ -223,8 +223,10 @@ final class AdminSpaceTopicPages implements AdminSpacePage.Handler {
             out.println("            <div class=\"aira-action-group\">");
             out.println("              <a class=\"aira-button aira-button--primary\" href=\""
                     + escapeHtml(page.href(AdminSpacesServlet.Tab.ADD_TOPIC)) + "\">Add Topic</a>");
-            out.println("              <a class=\"aira-button aira-button--secondary\" href=\""
-                    + escapeHtml(page.href(AdminSpacesServlet.Tab.IMPORT)) + "\">Import Topics</a>");
+            if (page.globalAdmin) {
+                out.println("              <a class=\"aira-button aira-button--secondary\" href=\""
+                        + escapeHtml(page.href(AdminSpacesServlet.Tab.IMPORT)) + "\">Import Topics</a>");
+            }
             out.println("            </div>");
             out.println("          </section>");
         });

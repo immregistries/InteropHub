@@ -50,7 +50,9 @@ import org.airahub.interophub.service.TopicSpaceMemberPickerContext;
  * <p>
  * InteropHub admins see every space and every tab. A space's ADMIN members who aren't InteropHub admins
  * (plan section 3.2, decision 5.2) see only their own spaces and only {@link #SPACE_ADMIN_TABS}; they can edit
- * Settings except Active (visibility is set when the space is created), and manage members, ADMINs included.
+ * Settings except Active (visibility is set when the space is created), manage members, ADMINs included, and
+ * manage the space's structure, topics, meeting series, polls and survey assignments. Import, Campaigns, Guides
+ * and Dandelion Sync stay with InteropHub admins.
  */
 public class AdminSpacesServlet extends HttpServlet {
 
@@ -110,7 +112,8 @@ public class AdminSpacesServlet extends HttpServlet {
      */
     /** The tabs a space ADMIN member who isn't an InteropHub admin may open in their own space. */
     static final java.util.Set<Tab> SPACE_ADMIN_TABS = java.util.EnumSet.of(Tab.OVERVIEW, Tab.SETTINGS, Tab.MEMBERS,
-            Tab.REPORT);
+            Tab.NEIGHBORHOODS, Tab.STAGES, Tab.PATHS, Tab.BOARDS, Tab.TOPICS, Tab.ADD_TOPIC, Tab.MEETINGS, Tab.POLLS,
+            Tab.SURVEY_ASSIGNMENTS, Tab.REPORT);
 
     static final String NOT_SPACE_ADMIN_MESSAGE = "You must be an InteropHub admin, or an ADMIN of this Topic Space,"
             + " to open this page.";
@@ -340,7 +343,8 @@ public class AdminSpacesServlet extends HttpServlet {
 
         AdminSpacePage.Handler handler = handlerFor(route.tab());
         if (handler != null) {
-            handler.get(new AdminSpacePage(request, response, topicSpace, adminUser.get(), route.tab(), route.rest()));
+            handler.get(new AdminSpacePage(request, response, topicSpace, adminUser.get(), route.tab(), route.rest(),
+                    globalAdmin));
             return;
         }
         switch (route.tab()) {
@@ -385,7 +389,8 @@ public class AdminSpacesServlet extends HttpServlet {
 
         AdminSpacePage.Handler handler = handlerFor(route.tab());
         if (handler != null) {
-            handler.post(new AdminSpacePage(request, response, topicSpace, adminUser.get(), route.tab(), route.rest()));
+            handler.post(new AdminSpacePage(request, response, topicSpace, adminUser.get(), route.tab(), route.rest(),
+                    globalAdmin));
             return;
         }
         if (route.tab() == Tab.SETTINGS) {

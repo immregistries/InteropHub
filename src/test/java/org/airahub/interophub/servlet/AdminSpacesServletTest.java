@@ -9,13 +9,13 @@ import org.junit.jupiter.api.Test;
 class AdminSpacesServletTest {
 
     @Test
-    void spaceAdminsOpenOnlyOverviewSettingsMembersAndReport() {
+    void spaceAdminsOpenAllButImportCampaignsGuidesAndDandelionSync() {
+        var closed = java.util.EnumSet.of(AdminSpacesServlet.Tab.IMPORT, AdminSpacesServlet.Tab.CAMPAIGNS,
+                AdminSpacesServlet.Tab.GUIDES, AdminSpacesServlet.Tab.DANDELION_SYNC);
         for (AdminSpacesServlet.Tab tab : AdminSpacesServlet.Tab.values()) {
             assertTrue(AdminSpacesServlet.mayOpen(true, false, tab), "global admin " + tab);
             assertFalse(AdminSpacesServlet.mayOpen(false, false, tab), "not an admin " + tab);
-            boolean expected = tab == AdminSpacesServlet.Tab.OVERVIEW || tab == AdminSpacesServlet.Tab.SETTINGS
-                    || tab == AdminSpacesServlet.Tab.MEMBERS || tab == AdminSpacesServlet.Tab.REPORT;
-            assertEquals(expected, AdminSpacesServlet.mayOpen(false, true, tab), "space admin " + tab);
+            assertEquals(!closed.contains(tab), AdminSpacesServlet.mayOpen(false, true, tab), "space admin " + tab);
         }
     }
 
@@ -24,7 +24,12 @@ class AdminSpacesServletTest {
         var groups = AdminSpacesServlet.spaceRailGroups("cdc", false);
         var hrefs = groups.stream().flatMap(g -> g.items().stream()).map(i -> i.href()).toList();
         assertEquals(java.util.List.of("/admin/spaces/cdc", "/admin/spaces/cdc/settings", "/admin/spaces/cdc/members",
+                "/admin/spaces/cdc/neighborhoods", "/admin/spaces/cdc/stages", "/admin/spaces/cdc/paths",
+                "/admin/spaces/cdc/boards", "/admin/spaces/cdc/topics", "/admin/spaces/cdc/add-topic",
+                "/admin/spaces/cdc/meetings", "/admin/spaces/cdc/polls", "/admin/spaces/cdc/survey-assignments",
                 "/admin/spaces/cdc/report", "/admin/spaces"), hrefs);
+        var headings = groups.stream().map(g -> g.title()).toList();
+        assertEquals(java.util.Arrays.asList(null, "Structure", "Topics", "Meetings", null, "Topic Spaces"), headings);
     }
 
     @Test

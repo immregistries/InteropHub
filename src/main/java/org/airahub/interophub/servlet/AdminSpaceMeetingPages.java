@@ -477,9 +477,11 @@ final class AdminSpaceMeetingPages implements AdminSpacePage.Handler {
             }
             if (attendanceAbsoluteUrl != null) {
                 out.println("            <p><strong>Attendance URL:</strong> <a class=\"aira-inline-link\" href=\""
-                        + escapeHtml(attendanceAbsoluteUrl) + "\">" + escapeHtml(attendanceAbsoluteUrl)
-                        + "</a> (<a class=\"aira-inline-link\" href=\"" + escapeHtml(attendanceQrUrl)
-                        + "\">qr code</a>)</p>");
+                        + escapeHtml(attendanceAbsoluteUrl) + "\">" + escapeHtml(attendanceAbsoluteUrl) + "</a>"
+                        // The QR page (/admin/qr) is for InteropHub admins only.
+                        + (page.globalAdmin ? " (<a class=\"aira-inline-link\" href=\"" + escapeHtml(attendanceQrUrl)
+                                + "\">qr code</a>)" : "")
+                        + "</p>");
             }
             out.println("            <div class=\"aira-action-group\">");
             if (topic != null) {
