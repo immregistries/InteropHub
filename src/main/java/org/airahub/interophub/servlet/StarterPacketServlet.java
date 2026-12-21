@@ -202,10 +202,10 @@ public class StarterPacketServlet extends HttpServlet {
                 .build();
         var body = new StringWriter();
         try (PrintWriter out = new PrintWriter(body)) {
-            out.println("<div class=\"aira-container aira-stack\"><header><h1>Starter Packets for "
-                    + StarterPacketRenderer.escape(topic.getTopicName()) + "</h1>"
-                    + "<p><a class=\"aira-inline-link\" href=\"" + StarterPacketRenderer.escape(request.getContextPath())
-                    + "/es/topic/" + topic.getEsTopicId() + "\">Back to Topic</a></p></header>");
+            out.println("<div class=\"aira-container--wide aira-stack\">");
+            TopicManageRail.openLayout(out);
+            out.println("<div class=\"aira-page-header\"><div><h1 class=\"aira-page-title\">Starter Packets for "
+                    + StarterPacketRenderer.escape(topic.getTopicName()) + "</h1></div></div>");
             if (error != null) {
                 out.println("<p class=\"aira-alert aira-alert--error\" role=\"alert\">" + StarterPacketRenderer.escape(error) + "</p>");
             }
@@ -217,6 +217,7 @@ public class StarterPacketServlet extends HttpServlet {
                 StarterPacketRenderer.full(out, request.getContextPath(), selected);
                 out.println("</div></details>");
             }
+            TopicManageRail.closeLayout(out, request.getContextPath(), user, topic, TopicManagePage.STARTER_PACKETS);
             out.println("</div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(request.getContextPath()));
         }

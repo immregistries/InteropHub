@@ -1,5 +1,6 @@
 package org.airahub.interophub.servlet;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,58 +9,74 @@ import java.io.StringWriter;
 import org.junit.jupiter.api.Test;
 
 class TopicManageNavRendererTest {
+    private static final TopicManageNavRenderer.TopicManageCounts NO_COUNTS = new TopicManageNavRenderer.TopicManageCounts(
+            0, 0, 0, 0, 0, 0);
+
     @Test
-    void starterPacketLinkHasItsOwnChampionSupportAccessFlag() {
-        var counts = new TopicManageNavRenderer.TopicManageCounts(0, 0, 0, 0, 0, 0);
-        var writer = new StringWriter();
-        TopicManageNavRenderer.render(new PrintWriter(writer), "/hub", 42L, null, false, null, false, counts, false, true);
-        assertTrue(writer.toString().contains("/es/starter-packets/42"));
-        assertTrue(writer.toString().contains(">Starter Packet</span>"));
-        assertFalse(writer.toString().contains("/es/topic-resources/42"));
-        writer = new StringWriter();
-        TopicManageNavRenderer.render(new PrintWriter(writer), "/hub", 42L, null, false, null, false, counts, true, false);
-        assertFalse(writer.toString().contains("/es/starter-packets/42"));
+    void starterPacketLinkHasItsOwnAccessFlag() {
+        String html = render(null, null, NO_COUNTS, new TopicManageNavRenderer.RailOptions(false, false, true, null));
+        assertTrue(html.contains("/es/starter-packets/42"));
+        assertTrue(html.contains(">Starter Packet</span>"));
+        assertFalse(html.contains("/es/topic-resources/42"));
+        html = render(null, null, NO_COUNTS, new TopicManageNavRenderer.RailOptions(false, true, false, null));
+        assertFalse(html.contains("/es/starter-packets/42"));
     }
 
     @Test
     void supportersLinkOnlyRenderedForAdmins() {
-        TopicManageNavRenderer.TopicManageCounts counts = new TopicManageNavRenderer.TopicManageCounts(
-                0, 0, 0, 0, 0, 0);
-
-        String adminHtml = render(counts, true);
-        String championHtml = render(counts, false);
-
-        assertTrue(adminHtml.contains("/es/topic-manage/42/supporters"));
-        assertFalse(championHtml.contains("/es/topic-manage/42/supporters"));
+        assertTrue(render(NO_COUNTS, true).contains("/es/topic-manage/42/supporters"));
+        assertFalse(render(NO_COUNTS, false).contains("/es/topic-manage/42/supporters"));
     }
 
     @Test
     void supportersCountShownWhenGreaterThanZero() {
-        TopicManageNavRenderer.TopicManageCounts counts = new TopicManageNavRenderer.TopicManageCounts(
-                0, 0, 0, 0, 0, 3);
-
-        String html = render(counts, true);
-
+        String html = render(new TopicManageNavRenderer.TopicManageCounts(0, 0, 0, 0, 0, 3), true);
         assertTrue(html.contains("Supporters"));
         assertTrue(html.contains(">3<"));
     }
 
     @Test
-    void resourceEditorLinkIsStewardOnlyNotChampionManagement() {
-        var counts = new TopicManageNavRenderer.TopicManageCounts(0, 0, 0, 0, 0, 0);
-        assertTrue(render(counts, true).contains("/es/topic-resources/42"));
-        assertTrue(render(counts, true).contains(">Orientation Resources</span>"));
-        assertFalse(render(counts, true).contains("Manage Orientation"));
-        assertFalse(render(counts, false).contains("/es/topic-resources/42"));
-        StringWriter writer = new StringWriter();
-        TopicManageNavRenderer.render(new PrintWriter(writer), "/hub", 42L, null, false, null, false, counts, true);
-        assertTrue(writer.toString().contains("/es/topic-resources/42"));
+    void resourceEditorLinkFollowsItsAccessFlag() {
+        assertTrue(render(NO_COUNTS, true).contains("/es/topic-resources/42"));
+        assertTrue(render(NO_COUNTS, true).contains(">Orientation Resources</span>"));
+        assertFalse(render(NO_COUNTS, true).contains("Manage Orientation"));
+        assertFalse(render(NO_COUNTS, false).contains("/es/topic-resources/42"));
+    }
+
+    @Test
+    void everyTopicManagementPageIsListedAndTheCurrentOneIsMarked() {
+        var options = new TopicManageNavRenderer.RailOptions(false, true, true, null);
+        for (TopicManagePage page : TopicManagePage.values()) {
+            String html = render(null, page, NO_COUNTS, options);
+            for (TopicManagePage other : TopicManagePage.values()) {
+                assertTrue(html.contains("href=\"/hub" + other.pathPrefix + "42\""), other.name());
+            }
+            assertTrue(html.contains("href=\"/hub" + page.pathPrefix + "42\" aria-current=\"page\""), page.name());
+            assertEquals(1, html.split("aria-current", -1).length - 1, page.name());
+        }
+        String html = render(TopicManageView.COMMENTS, null, NO_COUNTS, options);
+        assertTrue(html.contains("href=\"/hub/es/topic-manage/42/comments\" aria-current=\"page\""));
+        assertEquals(1, html.split("aria-current", -1).length - 1);
+    }
+
+    @Test
+    void meetingPollsLinkOnlyWhenGiven() {
+        assertFalse(render(NO_COUNTS, true).contains("Meeting Polls"));
+        String html = render(null, null, NO_COUNTS, new TopicManageNavRenderer.RailOptions(false, true, true,
+                "/hub/admin/spaces/abc/polls?series=5"));
+        assertTrue(html.contains("href=\"/hub/admin/spaces/abc/polls?series=5\""));
+        assertTrue(html.contains("Meeting Polls"));
     }
 
     private String render(TopicManageNavRenderer.TopicManageCounts counts, boolean isAdmin) {
+        return render(null, null, counts, new TopicManageNavRenderer.RailOptions(isAdmin, isAdmin, false, null));
+    }
+
+    private String render(TopicManageView view, TopicManagePage page, TopicManageNavRenderer.TopicManageCounts counts,
+            TopicManageNavRenderer.RailOptions options) {
         StringWriter writer = new StringWriter();
         PrintWriter out = new PrintWriter(writer);
-        TopicManageNavRenderer.render(out, "/hub", 42L, null, isAdmin, null, false, counts, isAdmin);
+        TopicManageNavRenderer.render(out, "/hub", 42L, view, page, true, counts, options);
         out.flush();
         return writer.toString();
     }

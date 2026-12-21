@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 class StarterPacketServiceTest {
     @Test
-    void accessIsTopicSpecificAndDoesNotFollowSpaceStewardshipOrOrdinaryMembership() {
+    void accessIsTopicSpecificForChampionsSupportAndSpaceAdminsButNotOrdinaryMembership() {
         var topic = new EsTopic();
         topic.setEsTopicId(10L);
         var user = new User();
@@ -25,9 +25,11 @@ class StarterPacketServiceTest {
                 return id.equals(sub.getEsTopicId()) ? List.of(sub) : List.of();
             }
         };
+        var spaceAdmin = new boolean[] {false};
         var access = new TopicSpaceAccessService() {
             @Override public boolean canViewTopic(User viewer, EsTopic value) { return value.getEsTopicId().equals(10L); }
             @Override public boolean canEditTopic(User viewer, EsTopic value) { return true; }
+            @Override public boolean canAdministerSpace(User viewer, Long spaceId) { return spaceAdmin[0]; }
         };
         var topics = new EsTopicDao() {
             @Override public Optional<EsTopic> findById(Long id) { return Optional.of(topic); }
@@ -46,6 +48,9 @@ class StarterPacketServiceTest {
         assertTrue(service.canAccess(user, topic));
         sub.setEmailNormalized("different@example.org");
         assertFalse(service.canAccess(user, topic));
+        spaceAdmin[0] = true;
+        assertTrue(service.canAccess(user, topic));
+        spaceAdmin[0] = false;
         user.setIsAdmin(true);
         assertTrue(service.canAccess(user, topic));
         topic.setEsTopicId(11L);

@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
+import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.GuideApiException;
@@ -134,14 +135,17 @@ public class GuideRegistrationPageServlet extends HttpServlet {
             throws IOException {
         String contextPath = request.getContextPath();
         String action = contextPath + "/es/topic-guide/" + viewer.topic.id;
+        EsTopic topicEntity = TopicManageRail.findTopic(viewer.topic.id);
         AiraPage page = InteropAiraPageFactory.base(request, "Topic Reference - InteropHub")
                 .applicationSubtitle("Topic management")
                 .mainClass("aira-main")
+                .context(TopicManageRail.topicsContext(topicEntity))
                 .build();
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
-            out.println("    <div class=\"aira-container aira-stack\">");
+            out.println("    <div class=\"aira-container--wide aira-stack\">");
+            TopicManageRail.openLayout(out);
             out.println("      <h1 class=\"aira-page-title\">Topic Reference</h1>");
             out.println("      <p class=\"aira-meta\">" + escape(viewer.topic.name) + " (" + escape(viewer.topic.code)
                     + ")</p>");
@@ -241,8 +245,12 @@ public class GuideRegistrationPageServlet extends HttpServlet {
                 versions(out, request, action, editing.documentKey, viewer);
             }
             GuidePublishBox.render(out, documents, GuideHelp.base());
-            out.println("      <p><a class=\"aira-inline-link\" href=\"" + contextPath + "/es/topic-manage/"
-                    + viewer.topic.id + "/followers\">Back to topic management</a></p>");
+            if (topicEntity != null) {
+                TopicManageRail.closeLayout(out, contextPath, viewer.user, topicEntity, TopicManagePage.GUIDE);
+            } else {
+                out.println("        </div>");
+                out.println("      </div>");
+            }
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);

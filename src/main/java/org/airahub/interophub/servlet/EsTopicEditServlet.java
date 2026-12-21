@@ -101,7 +101,7 @@ public class EsTopicEditServlet extends HttpServlet {
         }
 
         EsTopicMeeting meeting = esTopicMeetingDao.findByTopicId(topicId).orElse(null);
-        renderEditForm(request, response, topic, meeting, null, isAdmin, null);
+        renderEditForm(request, response, viewer, topic, meeting, null, isAdmin, null);
     }
 
     @Override
@@ -255,7 +255,7 @@ public class EsTopicEditServlet extends HttpServlet {
                 meeting.setStatus(EsTopicMeeting.MeetingStatus.ACTIVE);
             }
 
-            renderEditForm(request, response, topic, meetingEnabled ? meeting : null, ex.getMessage(), isAdmin,
+            renderEditForm(request, response, viewer, topic, meetingEnabled ? meeting : null, ex.getMessage(), isAdmin,
                     selectedNeighborhoodIds);
         }
     }
@@ -283,7 +283,7 @@ public class EsTopicEditServlet extends HttpServlet {
         }
     }
 
-    private void renderEditForm(HttpServletRequest request, HttpServletResponse response, EsTopic topic,
+    private void renderEditForm(HttpServletRequest request, HttpServletResponse response, User viewer, EsTopic topic,
             EsTopicMeeting meeting, String errorMessage, boolean isAdminViewer,
             Set<Long> selectedNeighborhoodIdsOverride) throws IOException {
         String contextPath = request.getContextPath();
@@ -316,7 +316,8 @@ public class EsTopicEditServlet extends HttpServlet {
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
-            out.println("    <div class=\"aira-container aira-stack\">");
+            out.println("    <div class=\"aira-container--wide aira-stack\">");
+            TopicManageRail.openLayout(out);
             out.println("      <div class=\"aira-page-header\">");
             out.println("        <div>");
             out.println("          <h1 class=\"aira-page-title\">Edit Topic</h1>");
@@ -619,6 +620,7 @@ public class EsTopicEditServlet extends HttpServlet {
             out.println("        <p><a class=\"aira-inline-link\" href=\"" + contextPath + "/es/topic/"
                     + topic.getEsTopicId() + "\">Cancel and return to View Topic Page</a></p>");
             out.println("      </section>");
+            TopicManageRail.closeLayout(out, contextPath, viewer, topic, TopicManagePage.EDIT);
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);

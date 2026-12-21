@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.airahub.interophub.dao.UserDao;
+import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.ApiTime;
 import org.airahub.interophub.service.AuthFlowService;
@@ -463,15 +464,18 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
             String failedIntent) throws IOException {
         String contextPath = request.getContextPath();
         ZoneId zone = ReviewTimes.zone(viewer.user);
+        EsTopic topicEntity = TopicManageRail.findTopic(viewer.topic.id);
         AiraPage page = InteropAiraPageFactory.base(request, "Review rounds - InteropHub")
                 .applicationSubtitle("Topic management")
                 .mainClass("aira-main")
+                .context(TopicManageRail.topicsContext(topicEntity))
                 .build();
         response.setContentType("text/html;charset=UTF-8");
         String csrf = CsrfTokenSupport.getOrCreateToken(request);
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
-            out.println("    <div class=\"aira-container aira-stack\">");
+            out.println("    <div class=\"aira-container--wide aira-stack\">");
+            TopicManageRail.openLayout(out);
             out.println("      <h1 class=\"aira-page-title\">Review rounds</h1>");
             out.println("      <p class=\"aira-meta\"><a class=\"aira-inline-link\" href=\"" + contextPath + "/es/topic/"
                     + viewer.topic.id + "\">" + esc(viewer.topic.name) + "</a> (" + esc(viewer.topic.code) + ")"
@@ -492,8 +496,13 @@ public class GuideReviewRoundsPageServlet extends HttpServlet {
                 Page state = new Page(viewer, contextPath, zone, csrf, request, failedIntent);
                 body(out, state);
             }
-            out.println("      <p><a class=\"aira-inline-link\" href=\"" + contextPath + "/es/topic/" + viewer.topic.id
-                    + "\">Back to the topic</a></p>");
+            if (topicEntity != null) {
+                TopicManageRail.closeLayout(out, contextPath, viewer.user, topicEntity,
+                        TopicManagePage.GUIDE_REVIEWS);
+            } else {
+                out.println("        </div>");
+                out.println("      </div>");
+            }
             out.println("    </div>");
             out.println(PersonPickerRenderer.scriptTag(contextPath));
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));

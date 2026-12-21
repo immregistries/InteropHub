@@ -205,13 +205,17 @@ class TopicReferenceAuthorPagesTest {
     void managementLinkSitsNextToGuideRegistration() {
         var counts = new TopicManageNavRenderer.TopicManageCounts(0, 0, 0, 0, 0, 0);
         var writer = new StringWriter();
-        TopicManageNavRenderer.render(new PrintWriter(writer), "/hub", 7L, null, false, null, false, counts, false, false);
+        TopicManageNavRenderer.render(new PrintWriter(writer), "/hub", 7L, null, null, false, counts,
+                new TopicManageNavRenderer.RailOptions(false, false, false, null));
         String html = writer.toString();
         int registration = html.indexOf("/es/topic-guide/7");
         int comments = html.indexOf("/es/topic-guide-comments/7");
         assertTrue(registration >= 0);
         assertTrue(comments > registration);
         assertTrue(html.contains("Topic Reference comments"));
+        int reviews = html.indexOf("/es/topic-guide-reviews/7");
+        assertTrue(reviews > comments);
+        assertTrue(html.contains(">Review rounds</span>"));
     }
 
     @Test

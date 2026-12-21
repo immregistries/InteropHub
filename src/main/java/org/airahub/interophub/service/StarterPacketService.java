@@ -37,14 +37,16 @@ public class StarterPacketService {
 
     public boolean canAccess(User user, EsTopic topic) {
         return user != null && user.getUserId() != null && topic != null && access.canViewTopic(user, topic)
-                && (Boolean.TRUE.equals(user.getIsAdmin()) || TopicFollowerManagementService.isChampionOrSupportForTopic(
-                        user, subscriptions.findActiveByTopicId(topic.getEsTopicId())));
+                && (Boolean.TRUE.equals(user.getIsAdmin())
+                        || access.canAdministerSpace(user, topic.getEsTopicSpaceId())
+                        || TopicFollowerManagementService.isChampionOrSupportForTopic(
+                                user, subscriptions.findActiveByTopicId(topic.getEsTopicId())));
     }
 
     public EsTopic requireAccess(User user, Long topicId) {
         var topic = topics.findById(topicId).orElseThrow(() -> new IllegalArgumentException("Topic was not found."));
         if (!canAccess(user, topic)) {
-            throw new SecurityException("Only this Topic's active champions/support contacts and global administrators can access Starter Packets.");
+            throw new SecurityException("Only this Topic's active champions/support contacts, its Topic Space's admins and InteropHub admins can access Starter Packets.");
         }
         return topic;
     }

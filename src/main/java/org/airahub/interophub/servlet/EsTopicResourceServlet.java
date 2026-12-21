@@ -236,7 +236,8 @@ public class EsTopicResourceServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
-            out.println("<div class=\"aira-container aira-stack\">");
+            out.println("<div class=\"aira-container--wide aira-stack\">");
+            TopicManageRail.openLayout(out);
             if (input.error() != null) {
                 out.println("<p class=\"aira-alert aira-alert--error\" role=\"alert\">"
                         + TopicOrientationResourceRenderer.escape(input.error()) + "</p>");
@@ -248,6 +249,7 @@ public class EsTopicResourceServlet extends HttpServlet {
             TopicOrientationResourceRenderer.editor(out, request.getContextPath(), topic.getEsTopicId(),
                     topic.getTopicName(), CsrfTokenSupport.getOrCreateToken(request), orientation, resources,
                     bundles.storage(), bundles.storage().writeProblem(null), input);
+            TopicManageRail.closeLayout(out, request.getContextPath(), user, topic, TopicManagePage.RESOURCES);
             out.println("</div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(request.getContextPath()));
             out.println("<script src=\"" + TopicOrientationResourceRenderer.escape(request.getContextPath())

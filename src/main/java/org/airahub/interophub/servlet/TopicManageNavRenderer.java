@@ -19,11 +19,12 @@ import org.airahub.interophub.service.TopicSpaceAccessService;
 
 /**
  * Renders the "Manage This Topic" navigation card linking to each
- * {@link TopicManageView}, an Edit Topic link (open to anyone who can reach
- * this card, i.e. admins and active Topic Champions/Support), and an
- * admin-only link to Meeting Polls. Used both on the topic-manage page
- * itself (with the active view highlighted) and on the topic detail page (as
- * a jump-off menu, with no active view).
+ * {@link TopicManageView} and each other topic-management page
+ * ({@link TopicManagePage}), open to anyone who can edit the topic (its space's
+ * admins, InteropHub admins and active Topic Champions/Support), plus a Meeting
+ * Polls link for the space's admins. Shown on every topic-management page with
+ * the current page highlighted, and on the topic detail page as a jump-off menu
+ * (see {@link TopicManageRail}).
  */
 final class TopicManageNavRenderer {
 
@@ -78,16 +79,21 @@ final class TopicManageNavRenderer {
         return new TopicManageCounts(followers, meetingCount, comments, relationships, curated, supporters);
     }
 
-    static void render(PrintWriter out, String contextPath, Long topicId, TopicManageView activeView,
-            boolean isAdmin, Long topicMeetingSeriesId, boolean includeViewTopicLink, TopicManageCounts counts,
-            boolean canManageResources) {
-        render(out, contextPath, topicId, activeView, isAdmin, topicMeetingSeriesId, includeViewTopicLink,
-                counts, canManageResources, isAdmin);
+    /**
+     * What the viewer may see on the rail, besides the manage views everyone who
+     * reaches it can open.
+     *
+     * @param isAdmin InteropHub admin (Supporters is admin-only)
+     * @param canManageResources may open Orientation Resources
+     * @param canManageStarterPackets may open Starter Packet
+     * @param meetingPollsHref full link to the topic's meeting polls in its space, or null to hide it
+     */
+    record RailOptions(boolean isAdmin, boolean canManageResources, boolean canManageStarterPackets,
+            String meetingPollsHref) {
     }
 
     static void render(PrintWriter out, String contextPath, Long topicId, TopicManageView activeView,
-            boolean isAdmin, Long topicMeetingSeriesId, boolean includeViewTopicLink, TopicManageCounts counts,
-            boolean canManageResources, boolean canManageStarterPackets) {
+            TopicManagePage activePage, boolean includeViewTopicLink, TopicManageCounts counts, RailOptions options) {
         out.println("          <section class=\"aira-section-card\">");
         out.println(
                 "            <div class=\"aira-section-card__header\"><h2 class=\"aira-section-card__title\">Manage This Topic</h2></div>");
@@ -100,55 +106,39 @@ final class TopicManageNavRenderer {
         }
         for (TopicManageView menuView : TopicManageView.values()) {
             // Supporter administration is admin-only, unlike the other manage views
-            // which champions/support subscribers can also reach.
-            if (menuView == TopicManageView.SUPPORTERS && !isAdmin) {
+            // which champions/support subscribers and space admins can also reach.
+            if (menuView == TopicManageView.SUPPORTERS && !options.isAdmin()) {
                 continue;
             }
-            String ariaCurrent = menuView == activeView ? " aria-current=\"page\"" : "";
-            int count = counts.forView(menuView);
-            out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath + "/es/topic-manage/"
-                    + topicId + "/" + menuView.slug + "\"" + ariaCurrent + ">");
-            if (count > 0) {
-                out.println("                <span><span class=\"aira-recent-topic__title\">" + menuView.label
-                        + "</span><span class=\"aira-recent-topic__meta\">" + count + "</span></span>");
-            } else {
-                out.println("                <span class=\"aira-recent-topic__title\">" + menuView.label
-                        + "</span>");
+            link(out, contextPath + "/es/topic-manage/" + topicId + "/" + menuView.slug, menuView.label,
+                    counts.forView(menuView) > 0 ? String.valueOf(counts.forView(menuView)) : null,
+                    menuView == activeView);
+        }
+        for (TopicManagePage menuPage : TopicManagePage.values()) {
+            if (menuPage == TopicManagePage.RESOURCES && !options.canManageResources()) {
+                continue;
             }
-            out.println("              </a>");
+            if (menuPage == TopicManagePage.STARTER_PACKETS && !options.canManageStarterPackets()) {
+                continue;
+            }
+            link(out, contextPath + menuPage.pathPrefix + topicId, menuPage.label, null, menuPage == activePage);
         }
-        out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath + "/es/topic-edit/"
-                + topicId + "\">");
-        out.println("                <span class=\"aira-recent-topic__title\">Edit Topic</span>");
-        out.println("              </a>");
-        out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath + "/es/topic-guide/"
-                + topicId + "\">");
-        out.println("                <span class=\"aira-recent-topic__title\">Topic Reference</span>");
-        out.println("              </a>");
-        out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath + "/es/topic-guide-comments/"
-                + topicId + "\">");
-        out.println("                <span class=\"aira-recent-topic__title\">Topic Reference comments</span>");
-        out.println("              </a>");
-        if (canManageResources) {
-            out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath
-                    + "/es/topic-resources/" + topicId + "\">");
-            out.println("                <span class=\"aira-recent-topic__title\">Orientation Resources</span>");
-            out.println("              </a>");
-        }
-        if (canManageStarterPackets) {
-            out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath
-                    + "/es/starter-packets/" + topicId + "\">");
-            out.println("                <span class=\"aira-recent-topic__title\">Starter Packet</span>");
-            out.println("              </a>");
-        }
-        if (isAdmin && topicMeetingSeriesId != null) {
-            out.println("              <a class=\"aira-recent-topic\" href=\"" + contextPath
-                    + "/admin/es/meeting-polls?esTopicMeetingId=" + topicMeetingSeriesId + "\">");
-            out.println("                <span><span class=\"aira-recent-topic__title\">Meeting Polls</span>"
-                    + "<span class=\"aira-recent-topic__meta\">Admin</span></span>");
-            out.println("              </a>");
+        if (options.meetingPollsHref() != null) {
+            link(out, options.meetingPollsHref(), "Meeting Polls", "Admin", false);
         }
         out.println("            </div>");
         out.println("          </section>");
+    }
+
+    private static void link(PrintWriter out, String href, String label, String meta, boolean current) {
+        out.println("              <a class=\"aira-recent-topic\" href=\"" + href + "\""
+                + (current ? " aria-current=\"page\"" : "") + ">");
+        if (meta != null) {
+            out.println("                <span><span class=\"aira-recent-topic__title\">" + label
+                    + "</span><span class=\"aira-recent-topic__meta\">" + meta + "</span></span>");
+        } else {
+            out.println("                <span class=\"aira-recent-topic__title\">" + label + "</span>");
+        }
+        out.println("              </a>");
     }
 }

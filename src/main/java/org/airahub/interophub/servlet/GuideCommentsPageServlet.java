@@ -10,6 +10,7 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.airahub.interophub.model.EsTopic;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.ApiTime;
 import org.airahub.interophub.service.AuthFlowService;
@@ -102,14 +103,17 @@ public class GuideCommentsPageServlet extends HttpServlet {
         String show = showFilter(request.getParameter("show"));
         String labelFilter = trim(request.getParameter("label"));
         DocumentRow document = selected(viewer.documents, trim(request.getParameter("document")));
+        EsTopic topicEntity = TopicManageRail.findTopic(viewer.topic.id);
         AiraPage page = InteropAiraPageFactory.base(request, "Topic Reference comments - InteropHub")
                 .applicationSubtitle("Topic management")
                 .mainClass("aira-main")
+                .context(TopicManageRail.topicsContext(topicEntity))
                 .build();
         response.setContentType("text/html;charset=UTF-8");
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
-            out.println("    <div class=\"aira-container aira-stack\">");
+            out.println("    <div class=\"aira-container--wide aira-stack\">");
+            TopicManageRail.openLayout(out);
             out.println("      <h1 class=\"aira-page-title\">Topic Reference comments</h1>");
             out.println("      <p class=\"aira-meta\">" + escape(viewer.topic.name) + " (" + escape(viewer.topic.code)
                     + ")</p>");
@@ -193,8 +197,13 @@ public class GuideCommentsPageServlet extends HttpServlet {
                             threads.getJSONObject(i), csrf);
                 }
             }
-            out.println("      <p><a class=\"aira-inline-link\" href=\"" + contextPath + "/es/topic-manage/"
-                    + viewer.topic.id + "/followers\">Back to topic management</a></p>");
+            if (topicEntity != null) {
+                TopicManageRail.closeLayout(out, contextPath, viewer.user, topicEntity,
+                        TopicManagePage.GUIDE_COMMENTS);
+            } else {
+                out.println("        </div>");
+                out.println("      </div>");
+            }
             out.println("    </div>");
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);

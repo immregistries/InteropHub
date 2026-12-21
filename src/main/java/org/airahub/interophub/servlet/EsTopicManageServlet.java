@@ -126,10 +126,7 @@ public class EsTopicManageServlet extends HttpServlet {
         }
 
         boolean isAdmin = authFlowService.isAdminUser(viewer);
-        boolean isSpaceAdmin = topicSpaceAccessService.canAdministerSpace(viewer, topicEntity.getEsTopicSpaceId());
         List<EsSubscription> topicSubscriptions = subscriptionDao.findActiveByTopicId(topicId);
-        boolean isChampionOrSupport = TopicFollowerManagementService.isChampionOrSupportForTopic(viewer,
-                topicSubscriptions);
         boolean canManage = topicSpaceAccessService.canEditTopic(viewer, topicEntity);
         if (!canManage) {
             response.sendRedirect(contextPath + "/es/topic/" + topicId);
@@ -210,11 +207,8 @@ public class EsTopicManageServlet extends HttpServlet {
 
             out.println("        </div>"); // end main content aira-stack
 
-            TopicManageNavRenderer.TopicManageCounts counts = TopicManageNavRenderer.computeCounts(topicId, viewer,
-                    subscriptionDao, agendaItemDao, esMeetingDao, commentDao, relationshipDao, curationDao,
-                    topicSupporterDao, topicSpaceAccessService);
-            renderRightRail(out, contextPath, topicId, view, isAdmin, isSpaceAdmin, topicMeetingSeries, recentlyViewedTopics,
-                    manageableTopicIds, counts, isAdmin || isChampionOrSupport);
+            renderRightRail(out, contextPath, viewer, topicEntity, view, isAdmin, recentlyViewedTopics,
+                    manageableTopicIds);
 
             out.println("      </div>"); // end aira-right-rail-layout
             out.println("    </div>"); // end aira-container--wide aira-stack
@@ -230,10 +224,11 @@ public class EsTopicManageServlet extends HttpServlet {
     // Right rail: recently viewed topics + management nav menu
     // -------------------------------------------------------------------------
 
-    private void renderRightRail(PrintWriter out, String contextPath, Long topicId, TopicManageView activeView,
-            boolean isAdmin, boolean isSpaceAdmin, EsTopicMeeting topicMeetingSeries,
+    private void renderRightRail(PrintWriter out, String contextPath, User viewer, EsTopic topicEntity,
+            TopicManageView activeView, boolean isAdmin,
             List<EsTopicViewHistoryService.RecentlyViewedTopic> recentlyViewedTopics,
-            Set<Long> manageableTopicIds, TopicManageNavRenderer.TopicManageCounts counts, boolean canManageStarterPackets) {
+            Set<Long> manageableTopicIds) {
+        Long topicId = topicEntity.getEsTopicId();
         out.println("        <aside class=\"aira-right-rail\" aria-label=\"Topic management\">");
 
         // Keep managers inside the manage flow, on the same view, when jumping
@@ -244,9 +239,7 @@ public class EsTopicManageServlet extends HttpServlet {
                         ? contextPath + "/es/topic-manage/" + otherTopicId + "/" + activeView.slug
                         : contextPath + "/es/topic/" + otherTopicId);
 
-        TopicManageNavRenderer.render(out, contextPath, topicId, activeView, isAdmin,
-                topicMeetingSeries != null ? topicMeetingSeries.getEsTopicMeetingId() : null, true, counts,
-                isSpaceAdmin, canManageStarterPackets);
+        TopicManageRail.renderCard(out, contextPath, viewer, topicEntity, activeView, null, true);
 
         out.println("        </aside>");
     }

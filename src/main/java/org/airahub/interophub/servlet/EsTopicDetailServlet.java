@@ -206,6 +206,10 @@ public class EsTopicDetailServlet extends HttpServlet {
                                                                                         && curEmail.equals(s
                                                                                                         .getEmailNormalized()))));
                 }
+                // Space admins (and anyone else who may edit the topic) manage it too.
+                if (!canManageTopic && viewer != null) {
+                        canManageTopic = topicSpaceAccessService.canEditTopic(viewer, topicEntity);
+                }
 
                 String topicName = orEmpty(topic.getTopicName());
                 String description = orEmpty(topic.getDescription());
@@ -910,16 +914,7 @@ public class EsTopicDetailServlet extends HttpServlet {
                         RecentlyViewedTopicsRenderer.render(out, topicId, recentlyViewedTopics, canInteract,
                                         otherTopicId -> contextPath + "/es/topic/" + otherTopicId);
                         if (canManageTopic) {
-                                TopicManageNavRenderer.TopicManageCounts manageCounts = TopicManageNavRenderer
-                                                .computeCounts(
-                                                                topicId, viewer, subscriptionDao, agendaItemDao,
-                                                                esMeetingDao, commentDao,
-                                                                relationshipDao, curationDao, topicSupporterDao,
-                                                                topicSpaceAccessService);
-                                TopicManageNavRenderer.render(out, contextPath, topicId, null, isAdmin,
-                                                meeting != null ? meeting.getEsTopicMeetingId() : null, false,
-                                                manageCounts, topicSpaceAccessService.canEditTopic(viewer, topicEntity),
-                                                canAccessStarterPackets);
+                                TopicManageRail.renderCard(out, contextPath, viewer, topicEntity, null, null, false);
                         }
                         out.println("        </aside>");
                         out.println("      </div>");
