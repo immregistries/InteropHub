@@ -490,12 +490,24 @@ public class EsTopicDetailServlet extends HttpServlet {
                                                 + escapeHtml(supporterNames)
                                                 + "</span></span>");
                         }
+                        // Managers (champion, support, space admin, admin) can open the
+                        // follower list, so the count links there; for everyone else it
+                        // stays plain text so it doesn't look clickable.
+                        String followerCountHtml = canManageTopic
+                                        ? "<a href=\"" + contextPath + "/es/topic-manage/" + topicId + "/"
+                                                        + TopicManageView.FOLLOWERS.slug
+                                                        + "\" title=\"View and manage followers\">" + followerCount
+                                                        + "</a>"
+                                        : String.valueOf(followerCount);
                         out.println("              <span class=\"aira-meta-chip\"><span class=\"aira-meta-chip__label\">Followers</span><span class=\"aira-meta-chip__value\">"
-                                        + followerCount
+                                        + followerCountHtml
                                         + "</span></span>");
                         if (!curatedEntries.isEmpty()) {
                                 out.println("              <span class=\"aira-meta-chip\"><span class=\"aira-meta-chip__label\">Topics</span><span class=\"aira-meta-chip__value\">"
-                                                + curatedEntries.size()
+                                                + (curatedTopicRows.isEmpty()
+                                                                ? String.valueOf(curatedEntries.size())
+                                                                : "<a href=\"#topics-panel-title\" title=\"Jump to the Topics list\">"
+                                                                                + curatedEntries.size() + "</a>")
                                                 + "</span></span>");
                         }
                         out.println("            </div>");
