@@ -100,7 +100,7 @@ public class EsTopicRelationshipServlet extends HttpServlet {
             if (relOpt.isEmpty()) {
                 String fallback = fromTopicId != null
                         ? topicReturnUrl(contextPath, fromTopicId, returnToManage)
-                        : contextPath + "/es/topics";
+                        : TopicSpaceLinks.topicsHref(request);
                 response.sendRedirect(fallback);
                 return;
             }

@@ -52,7 +52,6 @@ final class InteropAiraPageFactory {
     private static final String ALL_TOPIC_SPACES_LABEL = "All Topic Spaces";
     /** The full list on the home page; {@code WelcomeServlet} gives that section this id. */
     static final String TOPIC_SPACES_SECTION_ID = "topic-spaces";
-    private static final String ALL_TOPIC_SPACES_HREF = "/welcome#" + TOPIC_SPACES_SECTION_ID;
 
     private static final Logger LOGGER = Logger.getLogger(InteropAiraPageFactory.class.getName());
     private static final String INITIATIVES_NAV_ACTIVE = "initiativesNavActive";
@@ -134,21 +133,20 @@ final class InteropAiraPageFactory {
         if (label == null) {
             label = "InteropHub";
         }
-        String topicsHref = "/es/topics";
-        String meetingsHref = "/es/meetings";
+        List<AiraNavigationItem> items = new ArrayList<>();
         String titleHref = null;
         String normalizedSpaceCode = trimToNull(spaceCode);
         if (normalizedSpaceCode != null) {
             String encodedSpaceCode = URLEncoder.encode(normalizedSpaceCode, StandardCharsets.UTF_8)
                     .replace("+", "%20");
-            topicsHref += "?space=" + encodedSpaceCode;
-            meetingsHref += "?space=" + encodedSpaceCode;
+            items.add(new AiraNavigationItem("Topics", "/es/topics?space=" + encodedSpaceCode, topicsActive));
+            items.add(new AiraNavigationItem("Meetings", "/es/meetings?space=" + encodedSpaceCode, meetingsActive));
             // The Topic Space name in the context header leads back to that space's home.
             titleHref = "/spaces/" + encodedSpaceCode + "/topics";
+        } else {
+            // No space is the default, so offer the list instead of one space's topics and meetings.
+            items.add(new AiraNavigationItem("Topic Spaces", TopicSpaceLinks.TOPIC_SPACES_PATH, false));
         }
-        List<AiraNavigationItem> items = new ArrayList<>();
-        items.add(new AiraNavigationItem("Topics", topicsHref, topicsActive));
-        items.add(new AiraNavigationItem("Meetings", meetingsHref, meetingsActive));
         // Supporters is currently Emerging-Standards-specific presentation of a
         // system-wide model (see docs/add-supporters.md) - only that Topic Space
         // gets the nav entry, not every Topic Space using this shared context.
@@ -169,9 +167,9 @@ final class InteropAiraPageFactory {
     /**
      * Initiatives do not belong to a Topic Space, so their pages draw the blue
      * bar of the space the person was last in. Topics and Meetings then take
-     * them back where they came from instead of to Emerging Standards. With no
-     * remembered space (or one they can no longer see), the Emerging Standards
-     * bar is used, titled "InteropHub" and not linked to a space.
+     * them back where they came from. With no remembered space (or one they can
+     * no longer see), the bar is titled "InteropHub" and links to the Topic
+     * Spaces list.
      */
     static AiraContextConfig initiativesContext() {
         EsTopicSpace lastSpace = rememberedTopicSpace(PAGE_REQUEST.get());
@@ -179,9 +177,7 @@ final class InteropAiraPageFactory {
             return buildTopicsMeetingsContext(lastSpace.getSpaceName(), lastSpace.getSpaceCode(), false, false,
                     false, false);
         }
-        AiraContextConfig emergingStandards = buildTopicsMeetingsContext("InteropHub",
-                EMERGING_STANDARDS_SPACE_CODE, false, false, false, false);
-        return new AiraContextConfig(emergingStandards.title(), emergingStandards.navigationItems());
+        return buildTopicsMeetingsContext("InteropHub", null, false, false, false, false);
     }
 
     /** Only stored for people who see the Initiatives link: they are the only ones who read it back. */
@@ -209,7 +205,7 @@ final class InteropAiraPageFactory {
             User user = AUTH_FLOW_SERVICE.findAuthenticatedUser(request).orElse(null);
             return space != null && TOPIC_SPACE_ACCESS_SERVICE.canViewSpace(user, space) ? space : null;
         } catch (RuntimeException ex) {
-            LOGGER.log(Level.WARNING, "Could not read the remembered Topic Space; using Emerging Standards", ex);
+            LOGGER.log(Level.WARNING, "Could not read the remembered Topic Space; linking to the Topic Spaces list", ex);
             return null;
         }
     }
@@ -324,7 +320,7 @@ final class InteropAiraPageFactory {
                     false));
         }
         if (moreSpaces) {
-            items.add(new AiraNavigationItem(ALL_TOPIC_SPACES_LABEL, ALL_TOPIC_SPACES_HREF, false));
+            items.add(new AiraNavigationItem(ALL_TOPIC_SPACES_LABEL, TopicSpaceLinks.TOPIC_SPACES_PATH, false));
         }
         return new AiraContextConfig(WELCOME_CONTEXT_TITLE, items);
     }

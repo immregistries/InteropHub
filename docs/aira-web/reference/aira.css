@@ -1840,6 +1840,158 @@ a.aira-stat:focus-visible,
   gap: var(--aira-space-2);
 }
 
+/* 13. Grouped Card Map */
+.aira-map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--aira-section-gap);
+}
+
+.aira-map__region {
+  --aira-map-color: var(--aira-text-muted);
+  flex: var(--aira-map-span, 1) 1 calc(var(--aira-map-span, 1) * 10.2rem);
+  min-width: min(100%, 10.5rem);
+  padding: 0.625rem;
+  border: 1px solid var(--aira-border-subtle);
+  border-top: 4px solid var(--aira-map-color);
+  border-radius: var(--aira-radius-panel);
+  background: var(--aira-surface-muted);
+}
+
+.aira-map__region--1 { --aira-map-color: #1f4e5f; }
+.aira-map__region--2 { --aira-map-color: var(--aira-green-accessible); }
+.aira-map__region--3 { --aira-map-color: #8f5212; }
+.aira-map__region--4 { --aira-map-color: var(--aira-info); }
+.aira-map__region--5 { --aira-map-color: #7a4a8c; }
+.aira-map__region--6 { --aira-map-color: #8a3b52; }
+
+.aira-map__title {
+  margin: 0 0 var(--aira-space-2);
+  color: var(--aira-map-color);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.aira-map__cards {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--aira-space-2);
+  min-width: 0;
+}
+
+.aira-map-card,
+.aira-main a.aira-map-card {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 6.4rem;
+  padding: 0.625rem;
+  border: 1px solid var(--aira-border-subtle);
+  border-radius: var(--aira-radius-panel);
+  background: var(--aira-surface);
+  color: var(--aira-text);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.aira-map-card:hover,
+.aira-map-card:focus-visible,
+.aira-main a.aira-map-card:hover {
+  border-color: var(--aira-map-color, var(--aira-border-strong));
+  box-shadow: var(--aira-shadow-card);
+  text-decoration: none;
+}
+
+.aira-map-card__title {
+  display: block;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.aira-map-card__lock {
+  width: 0.75em;
+  height: 0.75em;
+  color: var(--aira-text-muted);
+}
+
+.aira-map-card__description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: var(--aira-space-1);
+  color: var(--aira-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+/* As wide as the card, so it can't leave the page. aira-map.js widens it and keeps it in bounds. */
+.aira-map-card__popover {
+  display: none;
+  position: absolute;
+  z-index: var(--aira-z-overlay);
+  top: calc(100% + 0.3125rem);
+  left: var(--aira-map-popover-left, -1px);
+  width: var(--aira-map-popover-width, calc(100% + 2px));
+  padding: 0.625rem;
+  border: 1px solid var(--aira-map-color, var(--aira-border-strong));
+  border-radius: var(--aira-radius-panel);
+  background: var(--aira-surface-elevated);
+  box-shadow: var(--aira-shadow-elevated);
+  color: var(--aira-text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* Bridges the gap to the card, so the pointer can move onto the popover without closing it. */
+.aira-map-card__popover::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  height: 0.5rem;
+}
+
+.aira-map-card[data-aira-map-placement="above"] .aira-map-card__popover {
+  top: auto;
+  bottom: calc(100% + 0.3125rem);
+}
+
+.aira-map-card[data-aira-map-placement="above"] .aira-map-card__popover::before {
+  top: 100%;
+  bottom: auto;
+}
+
+.aira-map-card:focus-visible .aira-map-card__popover {
+  display: block;
+}
+
+@media (hover: hover) {
+  .aira-map-card:hover .aira-map-card__popover {
+    display: block;
+    animation: aira-map-popover-show 0s 0.15s backwards;
+  }
+
+  .aira-map-card:focus-visible .aira-map-card__popover {
+    animation: none;
+  }
+}
+
+.aira-map-card[data-aira-map-popover="off"] .aira-map-card__popover {
+  display: none;
+}
+
+/* A short wait, so crossing the map with the pointer doesn't flash every description. */
+@keyframes aira-map-popover-show {
+  from { visibility: hidden; }
+}
+
 /* 14. Tables */
 .aira-table-wrap {
   width: 100%;
@@ -2620,6 +2772,15 @@ a.aira-stat:focus-visible,
 }
 
 @media (max-width: 36rem) {
+  .aira-map__region {
+    flex-basis: 100%;
+  }
+
+  .aira-map-card,
+  .aira-main a.aira-map-card {
+    min-height: 0;
+  }
+
   .aira-toast-region {
     right: 50%;
     bottom: var(--aira-space-4);
@@ -2691,6 +2852,19 @@ a.aira-stat:focus-visible,
     overflow: visible;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  .aira-map-card {
+    break-inside: avoid;
+  }
+
+  .aira-map-card__description {
+    display: block;
+    overflow: visible;
+  }
+
+  .aira-map-card .aira-map-card__popover {
+    display: none !important;
   }
 
   .aira-table--sticky-header thead th {

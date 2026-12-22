@@ -136,7 +136,7 @@ public class EsTopicCurationServlet extends HttpServlet {
             if (entryOpt.isEmpty()) {
                 String fallback = curatorTopicId != null
                         ? topicReturnUrl(contextPath, curatorTopicId, returnToManage)
-                        : contextPath + "/es/topics";
+                        : TopicSpaceLinks.topicsHref(request);
                 response.sendRedirect(fallback);
                 return;
             }

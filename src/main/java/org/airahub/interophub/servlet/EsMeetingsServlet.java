@@ -49,7 +49,6 @@ public class EsMeetingsServlet extends HttpServlet {
 
     private static final String VIEW_MY = "my";
     private static final String VIEW_PAST = "past";
-    private static final String DEFAULT_SPACE_CODE = "emerging-standards";
     private static final int LIST_LIMIT = 12;
     private static final int UPCOMING_SIDEBAR_LIMIT = 5;
     private static final int RECENTLY_VIEWED_LIMIT = 8;
@@ -86,6 +85,11 @@ public class EsMeetingsServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         String contextPath = request.getContextPath();
         String requestedSpaceCode = trimToNull(request.getParameter("space"));
+        if (requestedSpaceCode == null) {
+            // There is no default Topic Space: let the person choose one.
+            response.sendRedirect(contextPath + TopicSpaceLinks.TOPIC_SPACES_PATH);
+            return;
+        }
         String view = trimToNull(request.getParameter("view"));
         String query = trimToNull(request.getParameter("q"));
         String monthParam = trimToNull(request.getParameter("month"));
@@ -97,19 +101,9 @@ public class EsMeetingsServlet extends HttpServlet {
         List<EsTopicSpace> visibleSpaces = topicSpaceAccessService
                 .filterVisibleSpaces(viewer, topicSpaceDao.findAllActiveOrdered());
         EsTopicSpace selectedSpace = findSelectedSpace(visibleSpaces, requestedSpaceCode);
-        if (selectedSpace == null && requestedSpaceCode != null) {
+        if (selectedSpace == null) {
             TopicSpaceNotVisible.respond(request, response, viewer, requestedSpaceCode, authFlowService,
                     topicSpaceDao);
-            return;
-        }
-        if (selectedSpace == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            response.setContentType("text/html;charset=UTF-8");
-            try (PrintWriter out = response.getWriter()) {
-                out.println("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" />"
-                        + "<title>Topic Spaces Not Found - InteropHub</title></head>"
-                        + "<body><p>No visible Topic Spaces are available.</p></body></html>");
-            }
             return;
         }
         String selectedSpaceCode = selectedSpace.getSpaceCode();
@@ -717,22 +711,13 @@ public class EsMeetingsServlet extends HttpServlet {
         if (visibleSpaces == null || visibleSpaces.isEmpty()) {
             return null;
         }
-        String normalizedRequested = trimToNull(requestedSpaceCode);
-        if (normalizedRequested != null) {
-            for (EsTopicSpace topicSpace : visibleSpaces) {
-                if (equalsIgnoreCaseTrimmed(topicSpace.getSpaceCode(), normalizedRequested)) {
-                    return topicSpace;
-                }
-            }
-            // Never swap in another space: the caller sends the viewer to sign in or "not found".
-            return null;
-        }
         for (EsTopicSpace topicSpace : visibleSpaces) {
-            if (equalsIgnoreCaseTrimmed(DEFAULT_SPACE_CODE, topicSpace.getSpaceCode())) {
+            if (equalsIgnoreCaseTrimmed(topicSpace.getSpaceCode(), requestedSpaceCode)) {
                 return topicSpace;
             }
         }
-        return visibleSpaces.get(0);
+        // Never swap in another space: the caller sends the viewer to sign in or "not found".
+        return null;
     }
 
     private String buildMeetingsUrl(String contextPath, String spaceCode, String view, String query,

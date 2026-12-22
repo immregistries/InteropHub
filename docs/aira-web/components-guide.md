@@ -23,6 +23,7 @@ It does not provide a base servlet and does not render page-specific business co
 `AiraDefaults` includes constants for public resource paths so applications do not need to hard-code filenames:
 
 - `AiraDefaults.STYLESHEET_PATH` - `/aira/css/aira.css`
+- `AiraDefaults.MAP_SCRIPT_PATH` - `/aira/js/aira-map.js`, needed only by pages with a [grouped card map](#grouped-card-map)
 - `AiraDefaults.DEFAULT_LOGO_PATH` - `/aira/images/AIRA_2018Logo_BlueGreen_Hor.png`
 - `AiraDefaults.DEFAULT_LOGO_ALT_TEXT` - `American Immunization Registry Association`
 
@@ -88,6 +89,7 @@ The renderer writes:
 
 - HTML document start and metadata.
 - Shared `aira.css` link before local stylesheets.
+- Shared scripts added with `addSharedScript(...)`, deferred. None by default.
 - Skip link.
 - Global header and optional header controls.
 - Optional contextual title/navigation with `aria-current`.
@@ -183,6 +185,44 @@ Use `aira-stat` for a small count stacked over a short label, such as Open, Over
 ```
 
 Use metadata chips, not stats, for side-by-side label/value facts.
+
+### Grouped Card Map
+
+Use `aira-map` for a compact overview of grouped destinations, such as spaces, projects, or applications. Each group is a colored region, and small regions sit side by side. Each card is a link with a title and a description cut to two lines; the full description opens on hover or keyboard focus.
+
+Add the popover script to the page:
+
+```java
+.addSharedScript(AiraDefaults.MAP_SCRIPT_PATH)
+```
+
+```html
+<div class="aira-map">
+  <section class="aira-map__region aira-map__region--3" style="--aira-map-span: 3" aria-labelledby="map-growth">
+    <h3 class="aira-map__title" id="map-growth">Growth</h3>
+    <div class="aira-map__cards">
+      <a class="aira-map-card" href="/spaces/proposals" aria-labelledby="map-proposals-title" aria-describedby="map-proposals-description">
+        <span class="aira-map-card__title" id="map-proposals-title">Funding Proposals
+          <svg class="aira-map-card__lock" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2h1v8H3V7h1zm2 0h4V5a2 2 0 0 0-4 0v2z"/></svg>
+          <span class="aira-visually-hidden">Private</span></span>
+        <span class="aira-map-card__description" id="map-proposals-description">Full description</span>
+        <span class="aira-map-card__popover" aria-hidden="true">Full description</span>
+      </a>
+      <!-- more cards -->
+    </div>
+  </section>
+</div>
+```
+
+- Set `--aira-map-span` to the number of cards in the region. It sets the region's share of the row.
+- `aira-map__region--1` to `--6` set the color. Leave the modifier off for neutral gray, for example for "Other". Color only separates the regions, so always give each one a title.
+- Use `aira-map__cards` alone, without a region or `aira-map`, for a plain set of cards.
+- Put the same full text in the description and the popover. CSS does the cutting, and the popover stays closed when the whole description already fits.
+- Keep the ids and the `aria-labelledby` / `aria-describedby` pair, so the link's name is the title rather than the whole description. Leave out the lock and its "Private" text on public cards, and leave out `aria-describedby`, the description, and the popover when there is no description.
+- The popover is part of the link, so it can hold only text.
+- Don't place the map in an element that hides overflow, such as `aira-card`; it would cut off popovers. `aira-section-card` and `aira-panel` work.
+
+The script needs no setup call and also covers cards added later. It keeps the popover on the page, closes it on Escape, and skips it for touch, where a tap opens the link. Without the script the popover still opens, only as wide as its card.
 
 ### Links
 
@@ -689,4 +729,4 @@ Default table padding is already compact for technical applications.
 
 ## Deliberately Not Included
 
-This release does not include shared JavaScript, menus, bottom sheets, drag-and-drop, authentication hooks, session handling, data-grid renderers, or domain-specific component renderers.
+The only shared JavaScript is the small popover script for the [grouped card map](#grouped-card-map). This release does not include menus, bottom sheets, drag-and-drop, authentication hooks, session handling, data-grid renderers, or domain-specific component renderers.

@@ -1,4 +1,4 @@
-> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.19`.
+> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.20`.
 > Refresh this copy from the source project on every version bump — see `docs/aira-web/README.md`.
 # AIRA Web Adoption Guide
 
@@ -69,6 +69,7 @@ Bump `applicationVersion` whenever you deploy changed application CSS. Applicati
 | Resource | Request path | Public contract |
 |---|---|---|
 | Shared stylesheet | `{contextPath}/aira/css/aira.css` | Stable first-release path. In Java, use `AiraDefaults.STYLESHEET_PATH`. `AiraPage` appends `?v={AIRA Web version}` (see Stylesheet versioning). |
+| Grouped card map script | `{contextPath}/aira/js/aira-map.js` | Only for pages that use `aira-map`. In Java, use `addSharedScript(AiraDefaults.MAP_SCRIPT_PATH)`, which appends `?v={AIRA Web version}`. |
 | Default horizontal AIRA logo | `{contextPath}/aira/images/AIRA_2018Logo_BlueGreen_Hor.png` | Stable first-release path for the packaged default logo. In Java, use `AiraDefaults.DEFAULT_LOGO_PATH`. |
 
 Other files under `/aira/` should be treated as internal unless the documentation explicitly lists them as public.
@@ -210,7 +211,7 @@ Tables use light headers by default and should remain semantic HTML tables. Wrap
 
 ## Application-Specific Behavior
 
-AIRA Web does not implement JavaScript interactions, authentication, routing, form processing, menu behavior, dialog behavior, bottom sheets, drag-and-drop, or domain rules. Use native HTML controls where possible and layer application behavior separately.
+Apart from the small popover script for the grouped card map (`AiraDefaults.MAP_SCRIPT_PATH`, added with `addSharedScript`), AIRA Web does not implement JavaScript interactions. It does not implement authentication, routing, form processing, menu behavior, dialog behavior, bottom sheets, drag-and-drop, or domain rules. Use native HTML controls where possible and layer application behavior separately.
 
 ## Upgrades
 

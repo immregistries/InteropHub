@@ -23,6 +23,124 @@ Entries below the revision history are the **active queue** — proposals not ye
 | 0.1.17 | 2026-11-17 | [`aira-css-changes-revision-17.md`](aira-css-changes-revision-17.md) | Preformatted code / JSON block (`aira-code-block`, `aira-code-block--wrap`) |
 | 0.1.18 | 2026-12-01 | [`aira-css-changes-revision-18.md`](aira-css-changes-revision-18.md) | Disabled state for `aira-search-option` (`aria-disabled="true"`); linked stat figure (`aira-stat`) |
 | 0.1.19 | 2026-12-03 | [`aira-css-changes-revision-19.md`](aira-css-changes-revision-19.md) | Optional link on the context header title (`AiraContextConfig.titleHref`, `aira-context-title__link`) |
+| 0.1.20 | 2026-12-22 | [`aira-css-changes-revision-20.md`](aira-css-changes-revision-20.md) | Grouped card map (`aira-map`) with a popover script (`/aira/js/aira-map.js`, `AiraPage.Builder.addSharedScript`) |
+
+---
+
+## Proposal: Grouped card map (`aira-map`)
+
+**Status:** Available in this project
+**Found during:** Topic Spaces list on the InteropHub home page (Dandelion action 799778). Nathan approved the look from a mock-up on 2026-12-22.
+**Date:** 2026-12-22
+
+### Problem
+
+The InteropHub home page lists up to 15 Topic Spaces in 5 or 6 groups. As headings with full-width names and paragraphs it takes about two screens, has too much text, and shows nothing about how the spaces fit together. We want a compact visual map: each group is a colored region sized by how many items it holds, small groups sit side by side, and each item is a card with a name and two lines of description. The full description appears on hover or keyboard focus.
+
+`aira-resource-grid` / `aira-resource-link` give plain cards, but there is no region that groups cards, no region color, no line clamp, and no hover description.
+
+### Current local workaround
+
+None. InteropHub waits for this. `WelcomeServlet` then uses it for the signed-in list (regions) and the signed-out list (cards only, when everything is in one group).
+
+### Proposed shared interface
+
+```html
+<div class="aira-map">
+  <section class="aira-map__region aira-map__region--2" style="--aira-map-span: 3" aria-labelledby="map-g3">
+    <h3 class="aira-map__title" id="map-g3">Growing AIRA</h3>
+    <div class="aira-map__cards">
+      <a class="aira-map-card" href="...">
+        <span class="aira-map-card__title">Funding Proposals
+          <svg class="aira-map-card__lock" aria-hidden="true">...</svg>
+          <span class="aira-visually-hidden">Private</span></span>
+        <span class="aira-map-card__description">Full description, clamped to two lines</span>
+        <span class="aira-map-card__popover" aria-hidden="true">Full description</span>
+      </a>
+    </div>
+  </section>
+</div>
+```
+
+- `--aira-map-span`: number of cards in the region; sets its share of the row.
+- `aira-map__region--1` to `--6`: region colors. No modifier means neutral gray (used for "Other").
+- `aira-map__cards` also works without a region, for a plain set of cards.
+- Class names are a suggestion; aira-web may choose better ones.
+
+### Proposed `aira.css` changes
+
+Taken from the approved mock-up, with darker green and amber so the small titles have enough contrast:
+
+```css
+.aira-map { display: flex; flex-wrap: wrap; gap: var(--aira-section-gap); }
+.aira-map__region {
+  --aira-map-color: var(--aira-text-muted);
+  flex: var(--aira-map-span, 1) 1 calc(var(--aira-map-span, 1) * 10.2rem);
+  min-width: min(100%, 10.5rem);
+  padding: 0.625rem;
+  border: 1px solid var(--aira-border-subtle);
+  border-top: 4px solid var(--aira-map-color);
+  border-radius: var(--aira-radius-panel);
+  background: var(--aira-surface-muted);
+}
+.aira-map__region--1 { --aira-map-color: #1f4e5f; }
+.aira-map__region--2 { --aira-map-color: var(--aira-green-accessible); }
+.aira-map__region--3 { --aira-map-color: #8f5212; }
+.aira-map__region--4 { --aira-map-color: var(--aira-info); }
+.aira-map__region--5 { --aira-map-color: #7a4a8c; }
+.aira-map__region--6 { --aira-map-color: #8a3b52; }
+.aira-map__title { margin: 0 0 var(--aira-space-2); color: var(--aira-map-color); font-size: 0.8125rem; font-weight: 700; }
+.aira-map__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: var(--aira-space-2); }
+.aira-map-card,
+.aira-main a.aira-map-card {
+  position: relative;
+  display: block;
+  min-height: 6.4rem;
+  padding: 0.625rem;
+  border: 1px solid var(--aira-border-subtle);
+  border-radius: var(--aira-radius-panel);
+  background: var(--aira-surface);
+  color: var(--aira-text);
+  text-decoration: none;
+}
+.aira-map-card:hover,
+.aira-map-card:focus-visible { border-color: var(--aira-map-color, var(--aira-border-strong)); box-shadow: var(--aira-shadow-card); }
+.aira-map-card__title { display: block; font-size: 0.9rem; font-weight: 700; line-height: 1.25; }
+.aira-map-card__lock { width: 0.75em; height: 0.75em; color: var(--aira-text-muted); }
+.aira-map-card__description {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; margin-top: var(--aira-space-1);
+  color: var(--aira-text-secondary); font-size: 0.75rem; line-height: 1.35;
+}
+.aira-map-card__popover {
+  display: none; position: absolute; z-index: var(--aira-z-overlay); top: 100%; left: -1px; width: 20rem;
+  padding: 0.625rem; border: 1px solid var(--aira-map-color, var(--aira-border-strong));
+  border-radius: var(--aira-radius-panel); background: var(--aira-surface);
+  box-shadow: var(--aira-shadow-elevated); font-size: 0.8125rem; line-height: 1.4;
+}
+.aira-map-card:hover .aira-map-card__popover,
+.aira-map-card:focus-visible .aira-map-card__popover { display: block; }
+```
+
+What the mock-up does not solve, and the shared version should:
+
+- **Right edge.** A 20rem popover on the last card in a row runs past the map. It must stay inside the page at every width.
+- **Hover content rules (WCAG 1.4.13).** The pointer can move onto the popover without it closing, and Escape closes it without moving focus. If that needs a small script, ship it with the component.
+- **Touch.** With no hover (`@media (hover: none)`), a tap opens the link and no popover appears.
+- **Phone widths.** Regions stack full width.
+- **Long text.** The longest description today is about 450 characters.
+
+### Why this belongs in `aira.css`
+
+A home page that shows grouped destinations (spaces, projects, applications, tools) is common to AIRA applications.
+
+### Compatibility and migration impact
+
+Additive only.
+
+### Resolution
+
+Shipped in aira-web 0.1.20 ([`aira-css-changes-revision-20.md`](aira-css-changes-revision-20.md)) with the proposed class names, plus a small script that keeps the popover on the page and closes it on Escape. InteropHub uses it for the Topic Spaces on `/welcome` (`TopicSpaceMapRenderer`).
 
 ---
 

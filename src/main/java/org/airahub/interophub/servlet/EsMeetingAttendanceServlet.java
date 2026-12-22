@@ -371,7 +371,7 @@ public class EsMeetingAttendanceServlet extends HttpServlet {
         if (esTopicMeetingId != null) {
             return contextPath + "/es/meeting-series?seriesId=" + esTopicMeetingId;
         }
-        return contextPath + "/es/topics";
+        return contextPath + TopicSpaceLinks.TOPIC_SPACES_PATH;
     }
 
     // -------------------------------------------------------------------------

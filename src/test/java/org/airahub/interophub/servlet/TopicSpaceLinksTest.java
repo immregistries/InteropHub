@@ -13,8 +13,8 @@ class TopicSpaceLinksTest {
     }
 
     @Test
-    void fallsBackToTheDefaultTopicsListWithoutASpace() {
-        assertEquals("/es/topics", TopicSpaceLinks.topicsPath(null));
-        assertEquals("/es/topics", TopicSpaceLinks.topicsPath("  "));
+    void opensTheTopicSpacesListWithoutASpace() {
+        assertEquals("/welcome#topic-spaces", TopicSpaceLinks.topicsPath(null));
+        assertEquals("/welcome#topic-spaces", TopicSpaceLinks.topicsPath("  "));
     }
 }

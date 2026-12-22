@@ -40,7 +40,6 @@ public class EsTopicsServlet extends HttpServlet {
 
     private static final String VIEW_ALL = "all";
     private static final String VIEW_MY_TOPICS = "my-topics";
-    private static final String DEFAULT_SPACE_CODE = "emerging-standards";
     private static final String UNCATEGORIZED_LABEL = "Uncategorized";
 
     private final AuthFlowService authFlowService;
@@ -76,6 +75,11 @@ public class EsTopicsServlet extends HttpServlet {
         String contextPath = request.getContextPath();
         String view = trimToNull(request.getParameter("view"));
         String requestedSpaceCode = trimToNull(request.getParameter("space"));
+        if (requestedSpaceCode == null) {
+            // There is no default Topic Space: let the person choose one.
+            response.sendRedirect(contextPath + TopicSpaceLinks.TOPIC_SPACES_PATH);
+            return;
+        }
         String neighborhoodParam = trimToNull(request.getParameter("n"));
         Long stageDefinitionIdParam = parseLong(request.getParameter("s"));
         Long pathDefinitionIdParam = parseLong(request.getParameter("p"));
@@ -90,23 +94,11 @@ public class EsTopicsServlet extends HttpServlet {
         List<EsTopicSpace> visibleSpaces = topicSpaceAccessService
                 .filterVisibleSpaces(viewer, topicSpaceDao.findAllActiveOrdered());
         EsTopicSpace selectedSpace = findSelectedSpace(visibleSpaces, requestedSpaceCode);
-        if (selectedSpace == null && requestedSpaceCode != null) {
+        if (selectedSpace == null) {
             TopicSpaceNotVisible.respond(request, response, viewer, requestedSpaceCode, authFlowService,
                     topicSpaceDao);
             return;
         }
-        if (selectedSpace == null) {
-            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
-            response.setContentType("text/html;charset=UTF-8");
-            try (PrintWriter out = response.getWriter()) {
-                out.println("<!doctype html>");
-                out.println("<html lang=\"en\"><head><meta charset=\"utf-8\" />");
-                out.println("<title>Topic Spaces Not Found - InteropHub</title></head>");
-                out.println("<body><p>No visible Topic Spaces are available.</p></body></html>");
-            }
-            return;
-        }
-
         String selectedSpaceCode = selectedSpace.getSpaceCode();
         Long selectedSpaceId = selectedSpace.getEsTopicSpaceId();
 
@@ -770,22 +762,13 @@ public class EsTopicsServlet extends HttpServlet {
         if (visibleSpaces == null || visibleSpaces.isEmpty()) {
             return null;
         }
-        String normalizedRequested = trimToNull(requestedSpaceCode);
-        if (normalizedRequested != null) {
-            for (EsTopicSpace topicSpace : visibleSpaces) {
-                if (equalsIgnoreCaseTrimmed(topicSpace.getSpaceCode(), normalizedRequested)) {
-                    return topicSpace;
-                }
-            }
-            // Never swap in another space: the caller sends the viewer to sign in or "not found".
-            return null;
-        }
         for (EsTopicSpace topicSpace : visibleSpaces) {
-            if (equalsIgnoreCaseTrimmed(DEFAULT_SPACE_CODE, topicSpace.getSpaceCode())) {
+            if (equalsIgnoreCaseTrimmed(topicSpace.getSpaceCode(), requestedSpaceCode)) {
                 return topicSpace;
             }
         }
-        return visibleSpaces.get(0);
+        // Never swap in another space: the caller sends the viewer to sign in or "not found".
+        return null;
     }
 
     public static String buildOverviewFilterUrl(String contextPath, String spaceCode, Long stageDefinitionId,

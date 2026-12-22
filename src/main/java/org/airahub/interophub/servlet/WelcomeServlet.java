@@ -11,20 +11,24 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import org.airahub.interophub.dao.AppRegistryDao;
 import org.airahub.interophub.dao.EsTopicSpaceDao;
+import org.airahub.interophub.dao.EsTopicSpaceGroupDao;
 import org.airahub.interophub.model.AppRegistry;
 import org.airahub.interophub.model.EsTopicSpace;
+import org.airahub.interophub.model.EsTopicSpaceGroup;
 import org.airahub.interophub.model.UserAction;
 import org.airahub.interophub.model.User;
 import org.airahub.interophub.service.AuthFlowService;
 import org.airahub.interophub.service.EsInterestService;
 import org.airahub.interophub.service.UserActionQueueService;
 import org.airahub.interophub.service.TopicSpaceAccessService;
+import org.immregistries.aira.web.AiraDefaults;
 import org.immregistries.aira.web.AiraPage;
 
 public class WelcomeServlet extends HttpServlet {
     private final AuthFlowService authFlowService;
     private final AppRegistryDao appRegistryDao;
     private final EsTopicSpaceDao topicSpaceDao;
+    private final EsTopicSpaceGroupDao topicSpaceGroupDao;
     private final EsInterestService esInterestService;
     private final TopicSpaceAccessService topicSpaceAccessService;
     private final UserActionQueueService userActionQueueService;
@@ -33,6 +37,7 @@ public class WelcomeServlet extends HttpServlet {
         this.authFlowService = new AuthFlowService();
         this.appRegistryDao = new AppRegistryDao();
         this.topicSpaceDao = new EsTopicSpaceDao();
+        this.topicSpaceGroupDao = new EsTopicSpaceGroupDao();
         this.esInterestService = new EsInterestService();
         this.topicSpaceAccessService = new TopicSpaceAccessService();
         this.userActionQueueService = new UserActionQueueService();
@@ -56,17 +61,20 @@ public class WelcomeServlet extends HttpServlet {
         }
         List<EsTopicSpace> spacePickerOrder = new ArrayList<>(publicSpaces);
         spacePickerOrder.addAll(privateSpaces);
+        List<EsTopicSpaceGroup> spaceGroups = topicSpaceGroupDao.findAllOrdered();
+        List<AdminSpacesServlet.SpaceSection> spaceSections = spaceSections(spaceGroups, visibleTopicSpaces);
 
         if (user == null) {
             response.setContentType("text/html;charset=UTF-8");
             AiraPage page = InteropAiraPageFactory.base(request, "Welcome - InteropHub")
                     .applicationSubtitle("Welcome")
                     .mainClass("aira-main")
+                    .addSharedScript(AiraDefaults.MAP_SCRIPT_PATH)
                     .context(InteropAiraPageFactory.topicSpacePickerContext(spacePickerOrder))
                     .build();
             try (PrintWriter out = response.getWriter()) {
                 page.writeStart(out);
-                renderAnonymousContent(out, contextPath, publicSpaces);
+                renderAnonymousContent(out, contextPath, spaceSections, spaceGroups);
                 out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
                 page.writeEnd(out);
             }
@@ -93,18 +101,37 @@ public class WelcomeServlet extends HttpServlet {
         AiraPage page = InteropAiraPageFactory.base(request, "Welcome - InteropHub")
                 .applicationSubtitle("Welcome")
                 .mainClass("aira-main")
+                .addSharedScript(AiraDefaults.MAP_SCRIPT_PATH)
                 .context(InteropAiraPageFactory.topicSpacePickerContextForUser(user.getUserId(), spacePickerOrder))
                 .build();
         try (PrintWriter out = response.getWriter()) {
             page.writeStart(out);
-            renderAuthenticatedContent(out, contextPath, name, availableApps, publicSpaces, privateSpaces,
+            renderAuthenticatedContent(out, contextPath, name, availableApps, spaceSections, spaceGroups,
                     adminUser, userActions);
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
     }
 
-    private void renderAnonymousContent(PrintWriter out, String contextPath, List<EsTopicSpace> publicSpaces) {
+    /**
+     * The spaces the viewer can see, under their space groups. Spaces with no group come last under "Other".
+     * When everything falls in one group the section has no name (null): a single heading would add nothing.
+     */
+    static List<AdminSpacesServlet.SpaceSection> spaceSections(List<EsTopicSpaceGroup> groups,
+            List<EsTopicSpace> visibleSpaces) {
+        List<AdminSpacesServlet.SpaceSection> sections = AdminSpacesServlet.groupSpaces(groups, visibleSpaces);
+        if (sections.size() == 1) {
+            return List.of(new AdminSpacesServlet.SpaceSection(null, sections.get(0).spaces()));
+        }
+        return sections.stream()
+                .map(section -> AdminSpacesServlet.NO_GROUP.equals(section.name())
+                        ? new AdminSpacesServlet.SpaceSection("Other", section.spaces())
+                        : section)
+                .toList();
+    }
+
+    private void renderAnonymousContent(PrintWriter out, String contextPath,
+            List<AdminSpacesServlet.SpaceSection> spaceSections, List<EsTopicSpaceGroup> spaceGroups) {
         out.println("      <div class=\"aira-container--standard\">");
         out.println("        <div class=\"aira-page-header\">");
         out.println("          <div>");
@@ -119,10 +146,10 @@ public class WelcomeServlet extends HttpServlet {
 
         out.println("        <div class=\"aira-stack\">");
 
-        out.println("          <section class=\"aira-panel\" id=\"" + InteropAiraPageFactory.TOPIC_SPACES_SECTION_ID
+        out.println("          <section id=\"" + InteropAiraPageFactory.TOPIC_SPACES_SECTION_ID
                 + "\">");
         out.println("            <h2 class=\"aira-section-title\">Public Topic Spaces</h2>");
-        renderTopicSpaceGrid(out, contextPath, publicSpaces);
+        TopicSpaceMapRenderer.render(out, contextPath, spaceSections, spaceGroups);
         out.println("          </section>");
 
         out.println("          <section class=\"aira-panel\">");
@@ -137,7 +164,8 @@ public class WelcomeServlet extends HttpServlet {
     }
 
     private void renderAuthenticatedContent(PrintWriter out, String contextPath, String name,
-            List<AppRegistry> availableApps, List<EsTopicSpace> publicSpaces, List<EsTopicSpace> privateSpaces,
+            List<AppRegistry> availableApps, List<AdminSpacesServlet.SpaceSection> spaceSections,
+            List<EsTopicSpaceGroup> spaceGroups,
             boolean adminUser, List<UserAction> userActions) {
         out.println("      <div class=\"aira-container--standard\">");
         out.println("        <div class=\"aira-page-header\">");
@@ -163,7 +191,7 @@ public class WelcomeServlet extends HttpServlet {
 
         // Topic Spaces come first: the header menu shows only a few of them, so this
         // list is the one place every reachable space is shown.
-        renderTopicSpacesSection(out, contextPath, publicSpaces, privateSpaces);
+        renderTopicSpacesSection(out, contextPath, spaceSections, spaceGroups);
         UserActionQueueRenderer.render(out, contextPath, userActions, LocalDateTime.now(ZoneOffset.UTC));
         renderApplicationsSection(out, contextPath, availableApps);
         renderHowInteropHubSupportsSection(out, contextPath);
@@ -176,37 +204,12 @@ public class WelcomeServlet extends HttpServlet {
         out.println("      </div>");
     }
 
-    private void renderTopicSpacesSection(PrintWriter out, String contextPath, List<EsTopicSpace> publicSpaces,
-            List<EsTopicSpace> privateSpaces) {
-        out.println("          <section class=\"aira-panel\" id=\"" + InteropAiraPageFactory.TOPIC_SPACES_SECTION_ID
+    private void renderTopicSpacesSection(PrintWriter out, String contextPath,
+            List<AdminSpacesServlet.SpaceSection> spaceSections, List<EsTopicSpaceGroup> spaceGroups) {
+        out.println("          <section id=\"" + InteropAiraPageFactory.TOPIC_SPACES_SECTION_ID
                 + "\">");
-        out.println("            <h2 class=\"aira-section-title\">Explore work through Topic Spaces</h2>");
-        out.println("            <p class=\"aira-meta\">Topic Spaces organize related topics, meetings, resources, "
-                + "participants, and outcomes. Choose one below to explore the work available to you.</p>");
-        List<EsTopicSpace> allSpaces = new ArrayList<>(publicSpaces);
-        allSpaces.addAll(privateSpaces);
-        if (allSpaces.isEmpty()) {
-            out.println(
-                    "            <p class=\"aira-meta\">No Topic Spaces are currently available.</p>");
-        } else {
-            out.println("            <div class=\"aira-stack aira-stack--compact\">");
-            for (EsTopicSpace topicSpace : allSpaces) {
-                boolean isPrivate = topicSpace.getVisibility() == EsTopicSpace.Visibility.PRIVATE;
-                String spaceName = orEmpty(topicSpace.getSpaceName());
-                out.println("              <div>");
-                out.println("                <p><a class=\"aira-inline-link\" href=\""
-                        + buildTopicSpaceUrl(contextPath, topicSpace.getSpaceCode()) + "\">" + escapeHtml(spaceName)
-                        + "</a>"
-                        + (isPrivate ? " <span class=\"aira-badge aira-badge--subtle\">Private</span>" : "")
-                        + "</p>");
-                String description = trimToNull(topicSpace.getDescription());
-                if (description != null) {
-                    out.println("                <p class=\"aira-meta\">" + escapeHtml(description) + "</p>");
-                }
-                out.println("              </div>");
-            }
-            out.println("            </div>");
-        }
+        out.println("            <h2 class=\"aira-section-title\">Topic Spaces</h2>");
+        TopicSpaceMapRenderer.render(out, contextPath, spaceSections, spaceGroups);
         out.println("          </section>");
     }
 
@@ -267,25 +270,6 @@ public class WelcomeServlet extends HttpServlet {
         out.println("              </div>");
     }
 
-    private void renderTopicSpaceGrid(PrintWriter out, String contextPath, List<EsTopicSpace> spaces) {
-        if (spaces.isEmpty()) {
-            out.println(
-                    "                <div class=\"aira-empty-state\"><p class=\"aira-empty-state__title\">None available.</p></div>");
-            return;
-        }
-        out.println("                <div class=\"aira-resource-grid\">");
-        for (EsTopicSpace topicSpace : spaces) {
-            String spaceName = orEmpty(topicSpace.getSpaceName());
-            out.println("                  <a class=\"aira-resource-link\" href=\""
-                    + buildTopicSpaceUrl(contextPath, topicSpace.getSpaceCode())
-                    + "\"><span class=\"aira-resource-link__icon\" aria-hidden=\"true\">"
-                    + escapeHtml(initialFor(spaceName))
-                    + "</span><span><span class=\"aira-resource-link__title\">" + escapeHtml(spaceName)
-                    + "</span>" + renderResourceDescription(topicSpace.getDescription()) + "</span></a>");
-        }
-        out.println("                </div>");
-    }
-
     private void renderAdminSection(PrintWriter out, String contextPath) {
         out.println("          <section class=\"aira-section-card\">");
         out.println(
@@ -297,30 +281,6 @@ public class WelcomeServlet extends HttpServlet {
                 + contextPath + "/admin\">Open Admin Home</a>");
         out.println("            </div>");
         out.println("          </section>");
-    }
-
-    private String renderResourceDescription(String description) {
-        String trimmed = trimToNull(description);
-        if (trimmed == null) {
-            return "";
-        }
-        String preview = trimmed.length() <= 110 ? trimmed : trimmed.substring(0, 107) + "...";
-        return "<span class=\"aira-resource-link__description\">" + escapeHtml(preview) + "</span>";
-    }
-
-    private String initialFor(String name) {
-        String trimmed = trimToNull(name);
-        if (trimmed == null) {
-            return "?";
-        }
-        return trimmed.substring(0, 1).toUpperCase();
-    }
-
-    private String buildTopicSpaceUrl(String contextPath, String spaceCode) {
-        return contextPath + "/spaces/"
-                + java.net.URLEncoder.encode(orEmpty(spaceCode), java.nio.charset.StandardCharsets.UTF_8)
-                        .replace("+", "%20")
-                + "/topics";
     }
 
     private String escapeHtml(String value) {

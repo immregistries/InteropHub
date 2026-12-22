@@ -182,14 +182,12 @@ class InteropAiraPageFactoryTest {
     }
 
     @Test
-    void initiativesContextKeepsTheEmergingStandardsHeaderItems() {
+    void initiativesContextOffersTheTopicSpacesListWhenNoSpaceIsRemembered() {
         AiraContextConfig initiatives = InteropAiraPageFactory.initiativesContext();
 
-        assertEquals(List.of("Topics", "Meetings", "Supporters"), navLabels(initiatives));
-        assertEquals("/es/topics?space=emerging-standards", navItem(initiatives, "Topics").href());
-        assertEquals("/es/meetings?space=emerging-standards", navItem(initiatives, "Meetings").href());
-        assertEquals("/es/supporters", navItem(initiatives, "Supporters").href());
-        assertFalse(navItem(initiatives, "Supporters").active());
+        assertEquals("InteropHub", initiatives.title());
+        assertEquals(List.of("Topic Spaces"), navLabels(initiatives));
+        assertEquals("/welcome#topic-spaces", navItem(initiatives, "Topic Spaces").href());
     }
 
     @Test
@@ -236,8 +234,7 @@ class InteropAiraPageFactoryTest {
 
         assertEquals("/es/topics?space=hl7-conformance", navItem(conformance, "Topics").href());
         assertEquals("/es/meetings?space=hl7-conformance", navItem(conformance, "Meetings").href());
-        assertEquals("/es/topics", navItem(noSpace, "Topics").href());
-        assertEquals("/es/meetings", navItem(noSpace, "Meetings").href());
+        assertEquals(List.of("Topic Spaces"), navLabels(noSpace));
     }
 
     private List<String> navLabels(AiraContextConfig context) {

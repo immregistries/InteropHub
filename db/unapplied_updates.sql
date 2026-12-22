@@ -135,3 +135,14 @@ SET s.es_topic_space_group_id = g.es_topic_space_group_id;
 -- (2026-12-18) to drop the concept and its values rather than clean them up.
 -- ---------------------------------------------------------------------------
 ALTER TABLE es_topic DROP COLUMN topic_type;
+
+
+-- ---------------------------------------------------------------------------
+-- Emerging Standards is no longer the default Topic Space (2026-12-22,
+-- Dandelion action 799778): replace its dated "Legacy default" description.
+-- Leaves any description edited in the app alone.
+-- ---------------------------------------------------------------------------
+UPDATE es_topic_space
+SET description = 'Interoperability topics that may be important to the immunization community, from early ideas through pilots to rollout. See what each topic is about, where it stands and how to take part.'
+WHERE space_code = 'emerging-standards'
+  AND description = 'Legacy default Topic Space for existing InteropHub behavior.';
