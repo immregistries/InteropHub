@@ -240,6 +240,17 @@
   </servlet-mapping>
 
   <servlet>
+    <servlet-name>AdminChecklistTemplatesServlet</servlet-name>
+    <servlet-class>org.airahub.interophub.servlet.AdminChecklistTemplatesServlet</servlet-class>
+  </servlet>
+
+  <servlet-mapping>
+    <servlet-name>AdminChecklistTemplatesServlet</servlet-name>
+    <url-pattern>/admin/checklist-templates</url-pattern>
+    <url-pattern>/admin/checklist-templates/*</url-pattern>
+  </servlet-mapping>
+
+  <servlet>
     <servlet-name>AdminAppLoginStatsServlet</servlet-name>
     <servlet-class>org.airahub.interophub.servlet.AdminAppLoginStatsServlet</servlet-class>
   </servlet>

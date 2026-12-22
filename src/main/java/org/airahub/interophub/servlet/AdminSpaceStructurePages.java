@@ -17,12 +17,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import org.airahub.interophub.dao.EsTopicSpaceDao;
 
 /**
  * Neighborhoods, Stages and Advancement Paths inside a Topic Space, drawn by one set of pages:
  * <ul>
- * <li>{@code /admin/spaces/{code}/{tab}}: the list, the concept text (stages and paths) and the bulk load;</li>
+ * <li>{@code /admin/spaces/{code}/{tab}}: the list, the meaning text (stages and paths; edited on Settings) and the bulk load;</li>
  * <li>{@code .../{tab}/new}: add one;</li>
  * <li>{@code .../{tab}/{id}}: details; {@code .../{tab}/{id}/edit}: edit.</li>
  * </ul>
@@ -36,7 +35,6 @@ final class AdminSpaceStructurePages<T> implements AdminSpacePage.Handler {
     private static final String EDIT = "edit";
 
     private final SpaceStructureKind<T> kind;
-    private final EsTopicSpaceDao topicSpaceDao = new EsTopicSpaceDao();
 
     AdminSpaceStructurePages(SpaceStructureKind<T> kind) {
         this.kind = kind;
@@ -84,9 +82,6 @@ final class AdminSpaceStructurePages<T> implements AdminSpacePage.Handler {
             return count == null ? kind.singular + " block imported."
                     : count + " " + (count == 1 ? kind.singularLower() : kind.pluralLower()) + " imported.";
         }
-        if (page.request.getParameter("conceptSaved") != null) {
-            return kind.singular + " meaning saved.";
-        }
         return null;
     }
 
@@ -99,12 +94,6 @@ final class AdminSpaceStructurePages<T> implements AdminSpacePage.Handler {
             String action = page.param("action");
             if ("bulkUpsert".equalsIgnoreCase(action)) {
                 handleBulkUpsert(page);
-                return;
-            }
-            if ("saveConceptDescription".equalsIgnoreCase(action) && kind.concept != null) {
-                kind.concept.setter().accept(page.space, page.param("conceptDescription"));
-                topicSpaceDao.saveOrUpdate(page.space);
-                page.redirect(kind.tab, null, "conceptSaved=1");
                 return;
             }
             page.notFound();
@@ -346,29 +335,18 @@ final class AdminSpaceStructurePages<T> implements AdminSpacePage.Handler {
         });
     }
 
+    /** The space's meaning text for this kind, shown read-only; it is edited on the Settings tab. */
     private void renderConcept(PrintWriter out, AdminSpacePage page) {
         String current = trimToNull(kind.concept.getter().apply(page.space));
         out.println("          <section class=\"aira-panel\">");
         out.println("            <h3 class=\"aira-subsection-title\">What \"" + escapeHtml(kind.singular)
                 + "\" Means in This Topic Space</h3>");
+        out.println("            <p>" + escapeHtml(current == null ? kind.concept.defaultText() : current) + "</p>");
         out.println("            <p class=\"aira-meta\">" + (current == null
-                ? "No custom meaning set. The standard description (shown greyed out) is used instead."
-                : "Custom meaning set for this Topic Space.") + "</p>");
-        out.println("            <form class=\"aira-form\" action=\"" + escapeHtml(page.href(kind.tab))
-                + "\" method=\"post\">");
-        out.println("              <input type=\"hidden\" name=\"action\" value=\"saveConceptDescription\" />");
-        out.println("              <div class=\"aira-field\">");
-        out.println("                <label for=\"conceptDescription\">" + escapeHtml(kind.singular)
-                + " meaning (leave blank to use the standard description)</label>");
-        out.println("                <textarea class=\"aira-textarea\" id=\"conceptDescription\""
-                + " name=\"conceptDescription\" rows=\"3\" placeholder=\""
-                + escapeHtml(kind.concept.defaultText()) + "\">" + escapeHtml(orEmpty(current)) + "</textarea>");
-        out.println("              </div>");
-        out.println("              <div class=\"aira-action-group\">");
-        out.println("                <button class=\"aira-button aira-button--secondary\" type=\"submit\">Save "
-                + escapeHtml(kind.singular) + " Meaning</button>");
-        out.println("              </div>");
-        out.println("            </form>");
+                ? "This space uses the standard description."
+                : "Custom meaning for this Topic Space.")
+                + " <a class=\"aira-inline-link\" href=\"" + escapeHtml(page.href(AdminSpacesServlet.Tab.SETTINGS))
+                + "#stage-path-meanings\">Edit on Settings</a></p>");
         out.println("          </section>");
     }
 

@@ -506,8 +506,12 @@ public class AdminSpacesServlet extends HttpServlet {
         String visibilityRaw = trimToNull(request.getParameter("visibility"));
         String autoDomainsRaw = trimToNull(request.getParameter("autoMemberEmailDomains"));
         Long groupId = parseGroupId(request.getParameter("spaceGroupId"));
+        String stageConcept = trimToNull(request.getParameter("stageConceptDescription"));
+        String pathConcept = trimToNull(request.getParameter("pathConceptDescription"));
 
         try {
+            topicSpace.setStageConceptDescription(stageConcept);
+            topicSpace.setPathConceptDescription(pathConcept);
             topicSpace.setSpaceName(required(spaceName, "Topic Space name"));
             if (groupId != null && groupDao.findById(groupId).isEmpty()) {
                 throw new IllegalArgumentException("That space group no longer exists. Choose another.");
@@ -559,6 +563,8 @@ public class AdminSpacesServlet extends HttpServlet {
             topicSpace.setIsActive(isActive);
             topicSpace.setAutoMemberEmailDomains(autoDomainsRaw);
             topicSpace.setEsTopicSpaceGroupId(groupId);
+            topicSpace.setStageConceptDescription(stageConcept);
+            topicSpace.setPathConceptDescription(pathConcept);
             if (creating && visibilityRaw != null) {
                 try {
                     topicSpace.setVisibility(parseVisibility(visibilityRaw));
@@ -988,6 +994,16 @@ public class AdminSpacesServlet extends HttpServlet {
                 + " rows=\"4\">" + escapeHtml(orEmpty(topicSpace.getDescription())) + "</textarea>");
         out.println("              </div>");
 
+        out.println("              <fieldset class=\"aira-fieldset\" id=\"stage-path-meanings\">");
+        out.println("                <legend>What stages and paths mean</legend>");
+        out.println("                <p class=\"aira-meta\">Shown above the stage and path filters on this space's"
+                + " public topics page. Leave blank to use the standard description (shown greyed out).</p>");
+        printConceptField(out, "stageConceptDescription", "Stage meaning",
+                topicSpace.getStageConceptDescription(), EsTopicSpace.DEFAULT_STAGE_CONCEPT_DESCRIPTION);
+        printConceptField(out, "pathConceptDescription", "Advancement path meaning",
+                topicSpace.getPathConceptDescription(), EsTopicSpace.DEFAULT_PATH_CONCEPT_DESCRIPTION);
+        out.println("              </fieldset>");
+
         out.println("              <div class=\"aira-field\">");
         out.println("                <label for=\"visibility\">Visibility" + (creating ? " (required)" : "")
                 + "</label>");
@@ -1040,6 +1056,16 @@ public class AdminSpacesServlet extends HttpServlet {
                 + (creating ? "Add Topic Space" : "Save") + "</button>");
         out.println("              </div>");
         out.println("            </form>");
+    }
+
+    private static void printConceptField(PrintWriter out, String name, String label, String value,
+            String defaultText) {
+        out.println("                <div class=\"aira-field\">");
+        out.println("                  <label for=\"" + name + "\">" + escapeHtml(label) + "</label>");
+        out.println("                  <textarea class=\"aira-textarea\" id=\"" + name + "\" name=\"" + name + "\""
+                + " rows=\"3\" placeholder=\"" + escapeHtml(defaultText) + "\">" + escapeHtml(orEmpty(value))
+                + "</textarea>");
+        out.println("                </div>");
     }
 
     private void renderMembers(HttpServletRequest request, HttpServletResponse response, EsTopicSpace topicSpace,

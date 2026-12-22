@@ -78,11 +78,17 @@ final class AdminSectionNavRenderer {
                                         new NavItem("Registered Users", "/admin/users"),
                                         new NavItem("Admins", "/admin/users/admins"),
                                         new NavItem("Space Roles", AdminSpaceRolesServlet.HREF))));
-                        case MESSAGING -> List.of(new NavGroup(null, List.of(
-                                        new NavItem("Email Log", "/admin/emails"),
-                                        new NavItem("Email Preview", "/admin/email-preview"),
-                                        new NavItem("Communication Bundle Templates", "/admin/content/bundle-templates"),
-                                        new NavItem("Meeting Communications", "/es/meeting-communications"))));
+                        case MESSAGING -> List.of(
+                                        new NavGroup(null, List.of(
+                                                        new NavItem("Email Log", "/admin/emails"),
+                                                        new NavItem("Email Preview", "/admin/email-preview"),
+                                                        new NavItem("Meeting Communications",
+                                                                        "/es/meeting-communications"))),
+                                        new NavGroup("Templates", List.of(
+                                                        new NavItem("Communication Bundle Templates",
+                                                                        "/admin/content/bundle-templates"),
+                                                        new NavItem("Checklist Templates",
+                                                                        AdminChecklistTemplatesServlet.HREF))));
                         // Everything about one space (structure, topics, meetings, polls, survey assignments,
                         // campaigns, guides, its Dandelion Sync) lives inside that space's own rail at
                         // /admin/spaces/{code}; this menu keeps only what is shared by every space.

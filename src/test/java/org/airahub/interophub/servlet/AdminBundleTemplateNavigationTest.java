@@ -33,6 +33,27 @@ class AdminBundleTemplateNavigationTest {
     }
 
     @Test
+    void checklistTemplatesSitNextToBundleTemplates() {
+        String html = menu(AdminSection.MESSAGING, "/hub/admin/checklist-templates");
+        assertTrue(html.contains("Templates"));
+        assertTrue(html.contains("href=\"/hub/admin/checklist-templates\" aria-current=\"page\""));
+        assertTrue(html.indexOf("Communication Bundle Templates") < html.indexOf("Checklist Templates"));
+    }
+
+    @Test
+    void oldChecklistTemplateUrlsMapToTheAdminPages() {
+        assertEquals("/admin/checklist-templates", AdminChecklistTemplatesServlet.newPath(""));
+        assertEquals("/admin/checklist-templates/12", AdminChecklistTemplatesServlet.newPath("12"));
+        assertEquals("/admin/checklist-templates/12/download",
+                AdminChecklistTemplatesServlet.newPath("/12/download"));
+        assertEquals("/admin/checklist-templates/feedback/SMALL_GROUP",
+                AdminChecklistTemplatesServlet.newPath("feedback/SMALL_GROUP"));
+        assertEquals(0, AdminChecklistTemplatesServlet.parts("/").length);
+        assertArrayEquals(new String[] {"feedback", "INITIATIVE"},
+                AdminChecklistTemplatesServlet.parts("/feedback/INITIATIVE/"));
+    }
+
+    @Test
     void messagingGathersEmailAndMeetingCommunications() {
         String html = menu(AdminSection.MESSAGING, "");
         assertTrue(html.contains("href=\"/hub/admin/emails\""));

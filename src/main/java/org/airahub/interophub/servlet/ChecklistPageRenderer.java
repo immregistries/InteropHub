@@ -98,7 +98,7 @@ final class ChecklistPageRenderer {
                 + "\">" + (hideDone ? "Show done" : "Hide done") + "</a>");
         if (templateAdmin) {
             out.println("          <a class=\"aira-button aira-button--small aira-button--ghost\" href=\""
-                    + InitiativeHtml.esc(contextPath + "/es/initiatives/templates") + "\">Templates</a>");
+                    + InitiativeHtml.esc(contextPath + AdminChecklistTemplatesServlet.HREF) + "\">Templates</a>");
         }
         if (canEdit) {
             out.println("          <button class=\"aira-button aira-button--small aira-button--secondary\" type=\"button\" data-dialog-open=\"add-phase\">Add phase</button>");
@@ -226,11 +226,12 @@ final class ChecklistPageRenderer {
 
     static void templates(PrintWriter out, String contextPath, List<EsChecklistTemplate> templates,
             ChecklistService.TemplatePreview preview, FormInput input) {
-        String base = contextPath + "/es/initiatives/templates";
+        String base = contextPath + AdminChecklistTemplatesServlet.HREF;
         out.println("      <div class=\"aira-page-header\"><div>");
-        out.println("        <h1 class=\"aira-page-title\">Checklist templates</h1>");
-        out.println("        <p class=\"aira-meta\"><a href=\"" + InitiativeHtml.esc(contextPath + "/es/initiatives")
-                + "\">Initiatives</a></p>");
+        out.println("        <h1 class=\"aira-page-title\">Checklist Templates</h1>");
+        out.println("        <p class=\"aira-meta\">The starting checklists for <a class=\"aira-inline-link\" href=\""
+                + InitiativeHtml.esc(contextPath + "/es/initiatives") + "\">initiatives</a> and their small groups."
+                + " Saving an uploaded version makes it current.</p>");
         out.println("      </div></div>");
         out.println("      <div class=\"aira-cluster\">");
         out.println("        <a class=\"aira-button aira-button--secondary aira-button--small\" href=\""
@@ -286,8 +287,9 @@ final class ChecklistPageRenderer {
     }
 
     static void templateSource(PrintWriter out, String contextPath, EsChecklistTemplate template) {
-        String base = contextPath + "/es/initiatives/templates/" + template.getEsChecklistTemplateId();
-        out.println("      <p><a href=\"" + InitiativeHtml.esc(contextPath + "/es/initiatives/templates") + "\">Templates</a></p>");
+        String base = contextPath + AdminChecklistTemplatesServlet.HREF + "/" + template.getEsChecklistTemplateId();
+        out.println("      <p class=\"aira-meta\"><a href=\"" + InitiativeHtml.esc(contextPath
+                + AdminChecklistTemplatesServlet.HREF) + "\">Checklist Templates</a></p>");
         out.println("      <h1 class=\"aira-page-title\">" + InitiativeHtml.esc(template.getTitle()) + "</h1>");
         out.println("      <p class=\"aira-meta\">" + kindLabel(template.getTemplateKind().name()) + " v" + template.getVersionNo()
                 + (Boolean.TRUE.equals(template.getCurrent()) ? " · current" : "") + "</p>");
@@ -298,7 +300,8 @@ final class ChecklistPageRenderer {
     }
 
     static void feedback(PrintWriter out, String contextPath, EsChecklistTemplate.Kind kind, ChecklistFeedback.Report report) {
-        out.println("      <p><a href=\"" + InitiativeHtml.esc(contextPath + "/es/initiatives/templates") + "\">Templates</a></p>");
+        out.println("      <p class=\"aira-meta\"><a href=\"" + InitiativeHtml.esc(contextPath
+                + AdminChecklistTemplatesServlet.HREF) + "\">Checklist Templates</a></p>");
         out.println("      <h1 class=\"aira-page-title\">" + kindLabel(kind.name()) + " template feedback</h1>");
         feedbackTable(out, "Items organizers added", report.added());
         feedbackTable(out, "Removed or not applicable", report.removedOrNotApplicable());

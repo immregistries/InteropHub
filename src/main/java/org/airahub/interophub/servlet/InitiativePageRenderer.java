@@ -76,7 +76,7 @@ final class InitiativePageRenderer {
         if (admin) {
             out.println("        <div class=\"aira-cluster\">");
             out.println("          <a class=\"aira-button aira-button--secondary\" href=\""
-                    + InitiativeHtml.esc(contextPath + "/es/initiatives/templates") + "\">Templates</a>");
+                    + InitiativeHtml.esc(contextPath + AdminChecklistTemplatesServlet.HREF) + "\">Templates</a>");
             out.println("          <a class=\"aira-button aira-button--primary\" href=\""
                     + InitiativeHtml.esc(contextPath + "/es/initiatives/new") + "\">New initiative</a>");
             out.println("        </div>");

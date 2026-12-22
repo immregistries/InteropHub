@@ -86,14 +86,7 @@ public class EsInitiativeServlet extends HttpServlet {
         }
         String[] parts = parts(request);
         if (parts.length > 0 && "templates".equals(parts[0])) {
-            if (!InitiativeAccess.canManageTemplates(authFlowService.isAdminUser(user))) {
-                renderMissing(request, response);
-                return;
-            }
-            if (serveTemplateDownload(request, response, parts)) {
-                return;
-            }
-            renderTemplates(request, response, parts, FormInput.none(), null);
+            redirectToAdminTemplates(request, response, parts);
             return;
         }
         if (parts.length == 0) {
@@ -147,23 +140,7 @@ public class EsInitiativeServlet extends HttpServlet {
         String[] parts = parts(request);
         try {
             if (parts.length > 0 && "templates".equals(parts[0])) {
-                if (!InitiativeAccess.canManageTemplates(authFlowService.isAdminUser(user))) {
-                    renderMissing(request, response);
-                    return;
-                }
-                String action = param(request, "action");
-                if ("save-template".equals(action)) {
-                    checklists.saveUpload(user, param(request, "markdown"));
-                    flash(request, "success", "Template saved.");
-                    response.sendRedirect(request.getContextPath() + "/es/initiatives/templates");
-                } else {
-                    ChecklistService.TemplatePreview preview = checklists.previewUpload(param(request, "markdown"));
-                    if (!preview.ok()) {
-                        throw new IllegalArgumentException(preview.errorText());
-                    }
-                    renderTemplates(request, response, parts, FormInput.replay(request, "preview-template", null, null),
-                            preview);
-                }
+                redirectToAdminTemplates(request, response, parts);
                 return;
             }
             if (parts.length == 1 && "new".equals(parts[0])) {
@@ -238,11 +215,6 @@ public class EsInitiativeServlet extends HttpServlet {
         } catch (IllegalArgumentException ex) {
             if (wantsJson(request)) {
                 writeJsonError(response, HttpServletResponse.SC_BAD_REQUEST, ex.getMessage());
-                return;
-            }
-            if (parts.length > 0 && "templates".equals(parts[0])) {
-                renderTemplates(request, response, parts,
-                        FormInput.replay(request, param(request, "action"), ex.getMessage(), null), null);
                 return;
             }
             if (parts.length == 1 && "new".equals(parts[0])) {
@@ -1011,53 +983,11 @@ public class EsInitiativeServlet extends HttpServlet {
                         result, canApply));
     }
 
-    private void renderTemplates(HttpServletRequest request, HttpServletResponse response, String[] parts,
-            FormInput input, ChecklistService.TemplatePreview preview) throws IOException {
-        if (parts.length >= 3 && "feedback".equals(parts[1])) {
-            EsChecklistTemplate.Kind kind;
-            try {
-                kind = EsChecklistTemplate.Kind.valueOf(parts[2]);
-            } catch (IllegalArgumentException ex) {
-                renderMissing(request, response);
-                return;
-            }
-            ChecklistFeedback.Report report = checklists.feedback(kind);
-            page(request, response, kind.name() + " template feedback - InteropHub", null, null, input,
-                    out -> ChecklistPageRenderer.feedback(out, request.getContextPath(), kind, report));
-            return;
-        }
-        if (parts.length >= 2 && !"feedback".equals(parts[1])) {
-            Long id = pathId(parts[1]);
-            EsChecklistTemplate template = id == null ? null : checklists.findTemplate(id).orElse(null);
-            if (template == null) {
-                renderMissing(request, response);
-                return;
-            }
-            page(request, response, template.getTitle() + " - InteropHub", null, null, input,
-                    out -> ChecklistPageRenderer.templateSource(out, request.getContextPath(), template));
-            return;
-        }
-        page(request, response, "Checklist templates - InteropHub", null, null, input,
-                out -> ChecklistPageRenderer.templates(out, request.getContextPath(), checklists.templates(), preview,
-                        input));
-    }
-
-    private boolean serveTemplateDownload(HttpServletRequest request, HttpServletResponse response, String[] parts)
+    /** Checklist templates moved to the admin Messaging menu; old links land on the same page there. */
+    private void redirectToAdminTemplates(HttpServletRequest request, HttpServletResponse response, String[] parts)
             throws IOException {
-        if (parts.length == 3 && "download".equals(parts[2])) {
-            Long id = pathId(parts[1]);
-            EsChecklistTemplate template = id == null ? null : checklists.findTemplate(id).orElse(null);
-            if (template == null) {
-                renderMissing(request, response);
-                return true;
-            }
-            response.setContentType("text/markdown;charset=UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + template.getTemplateKind().name()
-                    .toLowerCase(java.util.Locale.US) + "-v" + template.getVersionNo() + ".md\"");
-            response.getWriter().write(template.getSourceMarkdown());
-            return true;
-        }
-        return false;
+        String rest = String.join("/", java.util.Arrays.copyOfRange(parts, 1, parts.length));
+        response.sendRedirect(request.getContextPath() + AdminChecklistTemplatesServlet.newPath(rest));
     }
 
     private ChecklistHints.Facts hintFacts(EsInitiative initiative) {
