@@ -11,6 +11,25 @@ round's file under `rounds/`.
 
 ---
 
+## 2026-12-18 — Ad hoc addition (MITRE and VCI)
+
+**Scope:** One topic, not a round: *MITRE and the Vaccine Credential
+Initiative* (166, Building Bridges), after its Topic Reference was written
+from the October 2026 exchange on VCI's status. No round file.
+**Result:** 3 relationships added, applied in `db/unapplied_updates.sql`
+(pending release). Approved by Nathan in conversation.
+
+- 166 `RELATED_TO` *Digital Vaccine Cards (SMART Health Cards)* (19): VCI
+  produced the standard.
+- 166 `RELATED_TO` *Digital Vaccine Cards (SMART Health Links)* (43): the
+  follow-on standard, now kept by CARIN Alliance.
+- 166 `RELATED_TO` *Immunization Vocabularies Collaborative (IVC)* (31):
+  the relationship is kept for IVC.
+
+The watermark in `state.md` is unchanged.
+
+---
+
 ## 2026-11-11 — Round 2 (Immunization CDS cluster)
 
 **Scope:** Focused review of topics 1, 7, 13, 137, 140, and 141, after the

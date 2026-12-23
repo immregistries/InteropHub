@@ -71,6 +71,31 @@ WHERE term_code IN ('WORKSPACE_COLLABORATION_SYSTEMS', 'WORKSPACE_CONTACT_SHARIN
 
 
 -- ---------------------------------------------------------------------------
+-- Topic relationships: link the Building Bridges topic for MITRE and the
+-- Vaccine Credential Initiative (VCI) to the SMART Health Cards, SMART Health
+-- Links and IVC topics (2026-12-18, Dandelion action 796818; see
+-- docs/topic-relationships/decisions-log.md).
+-- ---------------------------------------------------------------------------
+INSERT INTO es_topic_relationship
+  (from_topic_id, to_topic_id, relationship_type, display_order, created_by_user_id, created_at)
+SELECT ft.es_topic_id, tt.es_topic_id, x.rel_type, 0, 2, UTC_TIMESTAMP(6)
+FROM (
+  VALUES
+    ROW('ORG-MITRE-VCI', 'Digital-Vaccine-Cards-SMART-Health-Cards', 'RELATED_TO'),
+    ROW('ORG-MITRE-VCI', 'Digital-Vaccine-Cards-SMART-Health-Links', 'RELATED_TO'),
+    ROW('ORG-MITRE-VCI', 'Vaccine-Coding', 'RELATED_TO')
+) AS x (from_code, to_code, rel_type)
+JOIN es_topic ft ON ft.topic_code = x.from_code
+JOIN es_topic tt ON tt.topic_code = x.to_code
+WHERE NOT EXISTS (
+  SELECT 1 FROM es_topic_relationship r
+  WHERE r.from_topic_id = ft.es_topic_id
+    AND r.to_topic_id = tt.es_topic_id
+    AND r.relationship_type = x.rel_type
+);
+
+
+-- ---------------------------------------------------------------------------
 -- Admin reorganization Phase 3 (part 3): Topic Space groups
 -- (docs/admin-reorganization-plan.md, section 3.4 and decision 5.4). An
 -- admin-editable list of groups (Topic Spaces > Space Groups), and a group on
@@ -126,6 +151,7 @@ JOIN (
 ) AS x (space_code, group_name) ON x.space_code = s.space_code
 JOIN es_topic_space_group g ON g.group_name = x.group_name
 SET s.es_topic_space_group_id = g.es_topic_space_group_id;
+
 
 -- ---------------------------------------------------------------------------
 -- Admin reorganization Phase 4 (part 3): remove topic types
