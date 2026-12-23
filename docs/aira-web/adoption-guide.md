@@ -1,4 +1,4 @@
-> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.21`.
+> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.22`.
 > Refresh this copy from the source project on every version bump — see `docs/aira-web/README.md`.
 # AIRA Web Adoption Guide
 
@@ -179,6 +179,7 @@ Use panels, cards, and elevation deliberately:
 | Pattern | Use |
 |---|---|
 | `aira-panel` | General grouped application sections and forms. |
+| `aira-panel aira-fold` | A `<details>` section that folds to one summary line. |
 | `aira-section-card` | Compact dashboard/topic sections with a header and body. |
 | `aira-card` | Repeated content items such as resources or topic summaries. |
 | `aira-card--elevated` | Emphasized or intentionally highlighted cards only. |

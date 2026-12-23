@@ -90,10 +90,37 @@ class EsAgendaServletRedirectTest {
                 items, LocalDateTime.of(2027, 1, 5, 11, 0), zone, zone));
     }
 
+    @Test
+    void plannedTimeSaysWhenTheAgendaIsTooLong() {
+        EsMeeting meeting = new EsMeeting();
+        assertEquals("", EsAgendaServlet.plannedTimeHtml(List.of(), meeting));
+        meeting.setScheduledStart(LocalDateTime.of(2027, 1, 5, 11, 0));
+        meeting.setScheduledEnd(LocalDateTime.of(2027, 1, 5, 12, 0));
+        EsMeetingAgendaItem item = item(1, AgendaItemStatus.ACCEPTED);
+        item.setTimeMinutes(55);
+        assertEquals("55 of 60 min planned", EsAgendaServlet.plannedTimeHtml(List.of(item), meeting));
+        item.setTimeMinutes(70);
+        assertTrue(EsAgendaServlet.plannedTimeHtml(List.of(item), meeting).contains("70 of 60 min planned, 10 min over"));
+    }
+
+    @Test
+    void theSummaryLineShowsOnlyWhatApplies() {
+        EsMeeting meeting = new EsMeeting();
+        meeting.setStatus(MeetingStatus.FINALIZED);
+        String bare = EsAgendaServlet.meetingSummaryHtml(meeting, "", "", null, null, null);
+        assertTrue(bare.contains("Finalized"));
+        assertFalse(bare.contains("<a ") || bare.contains("attendee"));
+        meeting.setOnlineMeetingUrl("https://example.org/?a=1&b=2");
+        String full = EsAgendaServlet.meetingSummaryHtml(meeting, "Tuesday", "11:00 AM EST",
+                EsAgendaServlet.rsvpSummaryText(null), 1, "/hub/attend/x");
+        assertTrue(full.contains("a=1&amp;b=2") && full.contains("Will you attend?"));
+        assertTrue(full.contains("1 attendee<") && full.contains("/hub/attend/x"));
+    }
+
     private static String progress(MeetingStatus status, List<EsMeetingAgendaItem> items) {
         EsMeeting meeting = new EsMeeting();
         meeting.setStatus(status);
-        return EsAgendaServlet.progressLineHtml("/hub", meeting, items, false);
+        return EsAgendaServlet.progressLineHtml("/hub", meeting, items, true, false);
     }
 
     private static String notice(String saved, String error) {

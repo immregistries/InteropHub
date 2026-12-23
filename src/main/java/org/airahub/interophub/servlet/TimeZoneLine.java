@@ -46,6 +46,13 @@ public final class TimeZoneLine {
         return choice;
     }
 
+    /** Whether the line will say, this once, that the zone was just set or changed. */
+    static boolean hasNotice(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        return session != null && (session.getAttribute(SESSION_DETECTED_NOTICE) != null
+                || session.getAttribute(SESSION_SAVED_NOTICE) != null);
+    }
+
     /** The line, its picker and the browser detection, returning to this page after a change. */
     public static void write(PrintWriter out, HttpServletRequest request, ViewerTimeZones.Choice choice,
             boolean signedIn) {

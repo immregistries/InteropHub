@@ -1,6 +1,6 @@
 # Meeting Agenda Page: Layout Plan
 
-**Status:** Plan agreed by the product owner 2026-12-16 (Dandelion action 799347). Piece 1 built locally 2026-12-23 (Dandelion action 799547), tested by the product owner and pushed to main the same day. Piece 2 built and tested locally 2026-12-23 (Dandelion action 799846), tested by the product owner and pushed to main the same day. Pieces 3 and 4 not started.
+**Status:** Plan agreed by the product owner 2026-12-16 (Dandelion action 799347). Piece 1 built locally 2026-12-23 (Dandelion action 799547), tested by the product owner and pushed to main the same day. Piece 2 built and tested locally 2026-12-23 (Dandelion action 799846), tested by the product owner and pushed to main the same day. Piece 3 built and tested locally 2026-12-23 (Dandelion action 799850), tested by the product owner and pushed to main the same day. Piece 4 not started.
 **Page:** `/es/agenda?meetingId=…`, drawn by `EsAgendaServlet.renderPage` (`src/main/java/org/airahub/interophub/servlet/EsAgendaServlet.java`), styles in `src/main/webapp/css/agenda.css`, live updates in `src/main/webapp/js/agenda-live.js`.
 
 ## 1. The problem
@@ -57,6 +57,8 @@ The agenda is the main thing on the page, but everything above it pushes it down
 - The Attendance list inside the section can also be folded behind its count (D3).
 
 **Done when:** on a signed-in participant's screen during a meeting, the agenda table starts right after the title and the one summary line.
+
+**As built (2026-12-23):** the "Times are shown in..." line moved inside the section too, since the summary line names the time zone. It shows above the section once, just after the time zone changes. Someone who hasn't signed in for a started meeting also gets "Sign in for this meeting" on the summary line, so folding doesn't hide it. The number of attendees shows to everyone from 15 minutes before the start; the names still show only to people who signed in. A save that comes back to a folded section opens it without changing the remembered setting. The planned minutes share a line with "5 of 7 items accepted". The script is `agenda-fold.js`; the style is the shared `aira-fold` (AIRA Web 0.1.22).
 
 ### Piece 4: Fold the planning tools below the agenda
 

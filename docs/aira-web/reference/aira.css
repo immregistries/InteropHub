@@ -1253,6 +1253,63 @@ mark,
   color: var(--aira-text-secondary);
 }
 
+/* A native <details> panel that folds to its summary line. */
+.aira-fold__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--aira-space-1) var(--aira-space-3);
+  padding-left: calc(0.45rem + var(--aira-space-3));
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  list-style: none;
+}
+
+.aira-fold__summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The arrow sits in the summary's left padding and takes no room on the line,
+   so a long title wraps beside it instead of dropping below it. */
+.aira-fold__summary::before {
+  content: "";
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: calc(-0.45rem - var(--aira-space-3));
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.aira-fold__summary > * {
+  max-width: 100%;
+}
+
+.aira-fold__summary > :is(h1, h2, h3, h4, h5, h6, p) {
+  margin: 0;
+}
+
+.aira-fold[open] > .aira-fold__summary {
+  margin-bottom: var(--aira-space-3);
+}
+
+.aira-fold[open] > .aira-fold__summary::before {
+  transform: rotate(45deg);
+}
+
+.aira-fold > section {
+  margin-top: var(--aira-space-3);
+  padding-top: var(--aira-space-3);
+  border-top: 1px solid var(--aira-border-subtle);
+}
+
+@media (pointer: coarse) {
+  .aira-fold__summary {
+    min-height: var(--aira-touch-target);
+  }
+}
+
 .aira-interactive-card,
 .aira-main a.aira-interactive-card {
   display: block;

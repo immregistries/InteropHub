@@ -91,6 +91,7 @@ public class EsAgendaServlet extends HttpServlet {
     // Ids of the parts of the page a save goes back to; agenda items use agendaItemAnchor.
     private static final String ANCHOR_SUGGESTION = "agenda-suggestion";
     private static final String ANCHOR_INVITATIONS = "agenda-invitations";
+    private static final String ANCHOR_TITLE = "agenda-title";
     private static final String ANCHOR_DETAILS = "agenda-details";
     private static final String ANCHOR_INFORMATION = "agenda-information";
     private static final String ANCHOR_RSVP = "agenda-rsvp";
@@ -619,12 +620,12 @@ public class EsAgendaServlet extends HttpServlet {
         String name = trimToNull(request.getParameter("name"));
         if (name == null) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting name is required.", ANCHOR_DETAILS);
+                    "Meeting name is required.", ANCHOR_TITLE);
             return;
         }
         meeting.setMeetingName(name);
         meetingDao.saveOrUpdate(meeting);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_TITLE);
     }
 
     private void handleUpdateMeetingDate(HttpServletRequest request, HttpServletResponse response,
@@ -1057,7 +1058,7 @@ public class EsAgendaServlet extends HttpServlet {
                 .put("progressText", acceptedProgressText(items))
                 .put("allAccepted", allActiveItemsAccepted(items))
                 .put("finalizeBlocked", isFinalizeBlocked(items))
-                .put("durationHtml", durationAlertHtml(items, meeting));
+                .put("durationHtml", plannedTimeHtml(items, meeting));
         if (error != null) {
             json.put("error", error);
         }
@@ -1931,26 +1932,18 @@ public class EsAgendaServlet extends HttpServlet {
         return html;
     }
 
-    private static String durationAlertHtml(List<EsMeetingAgendaItem> items, EsMeeting meeting) {
+    /** How much of the meeting the agenda fills, or "" when the meeting has no start and end. */
+    static String plannedTimeHtml(List<EsMeetingAgendaItem> items, EsMeeting meeting) {
         if (meeting.getScheduledStart() == null || meeting.getScheduledEnd() == null) {
             return "";
         }
-        int agendaMinutes = items.stream().filter(EsAgendaServlet::isActiveItem)
+        int planned = items.stream().filter(EsAgendaServlet::isActiveItem)
                 .mapToInt(i -> i.getTimeMinutes() != null ? i.getTimeMinutes() : 0).sum();
-        long meetingMinutes = ChronoUnit.MINUTES.between(meeting.getScheduledStart(), meeting.getScheduledEnd());
-        long diff = agendaMinutes - meetingMinutes;
-        if (diff > 0) {
-            return "<div class=\"aira-alert aira-alert--warning\"><p>Agenda uses <strong>" + agendaMinutes
-                    + " minutes</strong>, but meeting is scheduled for <strong>" + meetingMinutes
-                    + " minutes</strong>. Reduce agenda by <strong>" + diff + " minute" + (diff == 1 ? "" : "s")
-                    + "</strong>.</p></div>";
-        }
-        if (diff < 0) {
-            return "<div class=\"aira-alert aira-alert--info\"><p>Agenda has <strong>" + (-diff)
-                    + " unallocated minute" + (diff == -1 ? "" : "s") + "</strong>.</p></div>";
-        }
-        return "<div class=\"aira-alert aira-alert--success\">"
-                + "<p>Agenda time matches scheduled meeting length.</p></div>";
+        long available = ChronoUnit.MINUTES.between(meeting.getScheduledStart(), meeting.getScheduledEnd());
+        String text = planned + " of " + available + " min planned";
+        return planned > available
+                ? "<span class=\"agenda-duration-over\">" + text + ", " + (planned - available) + " min over</span>"
+                : text;
     }
 
     private static String itemStatusBadgeHtml(EsMeetingAgendaItem item) {
@@ -2002,14 +1995,22 @@ public class EsAgendaServlet extends HttpServlet {
         return "<input type=\"hidden\" name=\"" + name + "\" value=\"" + value + "\">";
     }
 
-    /** How many items are accepted, with Finalize once they all are. */
+    /**
+     * The line above the agenda, for editors: the minutes planned and, while the
+     * agenda can be edited, how many items are accepted, with Finalize once they
+     * all are.
+     */
     static String progressLineHtml(String contextPath, EsMeeting meeting, List<EsMeetingAgendaItem> items,
-            boolean editOverride) {
-        StringBuilder html = new StringBuilder(
-                "<div class=\"aira-cluster aira-no-print agenda-progress\">"
-                        + "<span id=\"agenda-progress-text\" role=\"status\">")
-                .append(acceptedProgressText(items)).append("</span>");
-        if (meeting.getStatus() == MeetingStatus.DRAFT || meeting.getStatus() == MeetingStatus.PROPOSED) {
+            boolean canEdit, boolean editOverride) {
+        StringBuilder html = new StringBuilder("<div class=\"aira-cluster aira-no-print agenda-progress\">");
+        if (canEdit) {
+            html.append("<span id=\"agenda-progress-text\" role=\"status\">")
+                    .append(acceptedProgressText(items)).append("</span>");
+        }
+        html.append("<span id=\"agenda-duration\" class=\"aira-meta\">").append(plannedTimeHtml(items, meeting))
+                .append("</span>");
+        if (canEdit && (meeting.getStatus() == MeetingStatus.DRAFT
+                || meeting.getStatus() == MeetingStatus.PROPOSED)) {
             html.append("<form id=\"agenda-progress-finalize\" method=\"post\" action=\"").append(contextPath)
                     .append("/es/agenda\"").append(allActiveItemsAccepted(items) ? "" : " hidden").append(">")
                     .append(hiddenInput("meetingId", meeting.getEsMeetingId()))
@@ -2022,6 +2023,51 @@ public class EsAgendaServlet extends HttpServlet {
                     .append(" onclick=\"return confirm('Finalize this meeting?')\">Finalize</button></form>");
         }
         return html.append("</div>").toString();
+    }
+
+    /**
+     * The line that stands for the folded Meeting details section: what is needed
+     * during a meeting. The links work without unfolding it.
+     */
+    static String meetingSummaryHtml(EsMeeting meeting, String date, String time, String rsvpText,
+            Integer attendeeCount, String signInUrl) {
+        StringBuilder html = new StringBuilder("<summary class=\"aira-fold__summary aira-no-print\">")
+                .append("<span class=\"aira-visually-hidden\">Meeting details: </span>");
+        if (!date.isEmpty()) {
+            html.append("<strong>").append(escapeHtml(date)).append("</strong>");
+        }
+        if (!time.isEmpty()) {
+            html.append("<span>").append(escapeHtml(time)).append("</span>");
+        }
+        html.append("<span class=\"aira-badge ").append(meetingStatusBadgeVariant(meeting.getStatus())).append("\">")
+                .append(escapeHtml(titleCase(meeting.getStatus().name()))).append("</span>");
+        if (trimToNull(meeting.getOnlineMeetingUrl()) != null) {
+            html.append("<a class=\"aira-button aira-button--primary aira-button--small\" href=\"")
+                    .append(escapeHtml(meeting.getOnlineMeetingUrl()))
+                    .append("\" target=\"_blank\" rel=\"noopener noreferrer\">Join Online &#8599;</a>");
+        }
+        if (rsvpText != null) {
+            html.append("<span>").append(escapeHtml(rsvpText)).append("</span>");
+        }
+        if (attendeeCount != null) {
+            html.append("<span>").append(attendeeCount).append(attendeeCount == 1 ? " attendee" : " attendees")
+                    .append("</span>");
+        }
+        if (signInUrl != null) {
+            html.append("<a href=\"").append(escapeHtml(signInUrl)).append("\">Sign in for this meeting &rarr;</a>");
+        }
+        return html.append("</summary>").toString();
+    }
+
+    static String rsvpSummaryText(MeetingRsvpResponse response) {
+        if (response == null) {
+            return "Will you attend?";
+        }
+        return switch (response) {
+            case COMING -> "You plan to attend";
+            case MAYBE -> "You might attend";
+            case NOT_COMING -> "You can't attend";
+        };
     }
 
     // =========================================================================
@@ -2437,10 +2483,8 @@ public class EsAgendaServlet extends HttpServlet {
 
             // --- YOUR AGENDA ITEMS BANNER ---
             if (!myInvitations.isEmpty()) {
-                out.println("      <section class=\"aira-panel aira-no-print\" id=\"" + ANCHOR_INVITATIONS + "\">");
-                out.println("        <h2 class=\"aira-section-title\">Your Agenda Items</h2>");
-                out.println(
-                        "        <p class=\"aira-meta\">You have been added as a presenter. Please confirm or decline each item below.</p>");
+                out.println("      <section class=\"aira-panel aira-no-print\" id=\"" + ANCHOR_INVITATIONS
+                        + "\" aria-label=\"Your agenda items\">");
                 out.println("        <div class=\"aira-stack aira-stack--compact\">");
                 for (EsAgendaItemPresenter inv : myInvitations) {
                     EsMeetingAgendaItem invItem = itemById.get(inv.getEsMeetingAgendaItemId());
@@ -2448,19 +2492,11 @@ public class EsAgendaServlet extends HttpServlet {
                         continue;
                     EsTopic invTopic = invItem.getEsTopicId() != null ? topicById.get(invItem.getEsTopicId()) : null;
                     String invTitle = invItem.getTitle() != null ? invItem.getTitle() : "Agenda Item";
-                    String invRoleLabel = titleCase(
-                            inv.getPresenterRole() != null ? inv.getPresenterRole().name() : "LEAD");
-                    out.println("          <article class=\"aira-card\">");
-                    out.println("            <div class=\"aira-card__body\">");
-                    out.println("              <p class=\"aira-card__title\">");
-                    if (invTopic != null) {
-                        out.println("                " + escapeHtml(invTopic.getTopicName()) + " &rsaquo; ");
-                    }
-                    out.println("                " + escapeHtml(invTitle));
-                    out.println("              </p>");
-                    out.println("              <p class=\"aira-card__description\">Invited as: <strong>"
-                            + escapeHtml(invRoleLabel) + "</strong></p>");
-                    out.println("              <div class=\"aira-cluster\">");
+                    String invName = (invTopic != null ? escapeHtml(invTopic.getTopicName()) + " &rsaquo; " : "")
+                            + escapeHtml(invTitle);
+                    out.println("          <div class=\"aira-cluster agenda-invitation\">");
+                    out.println("                <span>You're invited to present <strong>" + invName
+                            + "</strong></span>");
                     // Accept form
                     out.println("                <form method=\"post\" action=\"" + contextPath
                             + "/es/agenda\" class=\"aira-inline-form\">");
@@ -2471,14 +2507,14 @@ public class EsAgendaServlet extends HttpServlet {
                             + inv.getEsAgendaItemPresenterId() + "\">");
                     if (editOverride)
                         out.println("                  <input type=\"hidden\" name=\"edit\" value=\"true\">");
-                    out.println("                  <label>Role:");
-                    out.println("                  <select class=\"aira-select\" name=\"presenterRole\">");
+                    out.println("                  <select class=\"aira-select\" name=\"presenterRole\""
+                            + " aria-label=\"Your role\">");
                     for (EsAgendaItemPresenter.PresenterRole r : EsAgendaItemPresenter.PresenterRole.values()) {
                         boolean sel = r == inv.getPresenterRole();
                         out.println("                    <option value=\"" + r.name() + "\"" + (sel ? " selected" : "")
                                 + ">" + escapeHtml(titleCase(r.name())) + "</option>");
                     }
-                    out.println("                  </select></label>");
+                    out.println("                  </select>");
                     out.println(
                             "                  <button type=\"submit\" class=\"aira-button aira-button--success aira-button--small\">Accept</button>");
                     out.println("                </form>");
@@ -2494,13 +2530,11 @@ public class EsAgendaServlet extends HttpServlet {
                     if (editOverride)
                         out.println("                  <input type=\"hidden\" name=\"edit\" value=\"true\">");
                     out.println(
-                            "                  <input class=\"aira-input\" type=\"text\" name=\"responseNote\" placeholder=\"Reason (optional)\">");
+                            "                  <input class=\"aira-input\" type=\"text\" name=\"responseNote\" placeholder=\"Reason (optional)\" aria-label=\"Reason for declining (optional)\">");
                     out.println(
                             "                  <button type=\"submit\" class=\"aira-button aira-button--danger aira-button--small\">Decline</button>");
                     out.println("                </form>");
-                    out.println("              </div>");
-                    out.println("            </div>");
-                    out.println("          </article>");
+                    out.println("          </div>");
                 }
                 out.println("        </div>");
                 out.println("      </section>");
@@ -2510,7 +2544,7 @@ public class EsAgendaServlet extends HttpServlet {
             out.println("        <div class=\"aira-stack\">");
 
             // --- PAGE HEADER: title, previous/next nav, meeting registration ---
-            out.println("          <div class=\"aira-page-header\">");
+            out.println("          <div class=\"aira-page-header\" id=\"" + ANCHOR_TITLE + "\">");
             out.println("            <div>");
             out.println("              <div class=\"aira-cluster\">");
             if (previousMeeting != null) {
@@ -2519,8 +2553,29 @@ public class EsAgendaServlet extends HttpServlet {
                                 + contextPath + "/es/agenda?meetingId=" + previousMeeting.getEsMeetingId()
                                 + "\">&laquo; Previous</a>");
             }
-            out.println("                <h1 class=\"aira-page-title\">"
-                    + escapeHtml(orEmpty(meeting.getMeetingName())) + "</h1>");
+            if (canEdit) {
+                out.println("                <h1 id=\"meeting-name-display\" class=\"aira-page-title click-to-edit\""
+                        + " onclick=\"esShowEdit('meeting-name')\" title=\"Click to edit the name\">"
+                        + escapeHtml(orEmpty(meeting.getMeetingName())) + "</h1>");
+                out.println(
+                        "              <form id=\"meeting-name-form\" class=\"aira-inline-form aira-no-print\" method=\"post\" action=\""
+                                + contextPath + "/es/agenda\" style=\"display:none\">");
+                out.println("                <input type=\"hidden\" name=\"meetingId\" value=\""
+                        + meeting.getEsMeetingId() + "\">");
+                out.println("                <input type=\"hidden\" name=\"action\" value=\"updateMeetingName\">");
+                if (editOverride)
+                    out.println("                <input type=\"hidden\" name=\"edit\" value=\"true\">");
+                out.println("                <input class=\"aira-input\" type=\"text\" name=\"name\" aria-label=\"Meeting name\" value=\""
+                        + escapeHtml(orEmpty(meeting.getMeetingName())) + "\" required size=\"40\">");
+                out.println(
+                        "                <button class=\"aira-button aira-button--primary aira-button--small\" type=\"submit\">Save</button>");
+                out.println(
+                        "                <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"button\" onclick=\"esHideEdit('meeting-name')\">Cancel</button>");
+                out.println("              </form>");
+            } else {
+                out.println("                <h1 class=\"aira-page-title\">"
+                        + escapeHtml(orEmpty(meeting.getMeetingName())) + "</h1>");
+            }
             if (nextMeeting != null) {
                 out.println(
                         "                <a class=\"aira-button aira-button--tertiary aira-button--small\" href=\""
@@ -2550,40 +2605,51 @@ public class EsAgendaServlet extends HttpServlet {
                 out.println("            </div>");
             }
             out.println("          </div>");
-            TimeZoneLine.write(out, request, timeZone, user != null);
+            // The time zone line says once that the zone changed; that must be seen even
+            // while the details are folded.
+            boolean timeZoneNotice = TimeZoneLine.hasNotice(request);
+            if (timeZoneNotice) {
+                TimeZoneLine.write(out, request, timeZone, user != null);
+            }
+
+            // Requires self_signed_at specifically, not just a matching attendance row -
+            // a staff-observed-only record must not read back as "you're registered"
+            // (docs/meeting-attendance-console-design.md: observation supplements
+            // attendance but never replaces participant self-confirmation).
+            boolean viewerIsRegistered = attendanceViewerEmail != null
+                    && meetingAttendees.stream()
+                            .anyMatch(a -> a.getSelfSignedAt() != null
+                                    && attendanceViewerEmail.equalsIgnoreCase(a.getEmailNormalized()));
+
+            // Build the /attend/ URL using the topic code from the meeting series topic
+            EsTopic meetingSeriesTopic = (topicMeeting != null && topicMeeting.getEsTopicId() != null)
+                    ? topicById.get(topicMeeting.getEsTopicId())
+                    : null;
+            String attendUrl = null;
+            if (meetingSeriesTopic != null && meetingSeriesTopic.getTopicCode() != null) {
+                attendUrl = contextPath + "/attend/"
+                        + URLEncoder.encode(meetingSeriesTopic.getTopicCode(), StandardCharsets.UTF_8);
+                if (meeting.getMeetingKey() != null) {
+                    attendUrl += "/" + URLEncoder.encode(meeting.getMeetingKey(), StandardCharsets.UTF_8);
+                }
+            }
+
+            // --- MEETING DETAILS: folded to one summary line (agenda-fold.js) ---
+            String viewerTimeDisplay = startTimeDisplay.isEmpty() ? ""
+                    : startTimeDisplay + (endTimeDisplay.isEmpty() ? "" : " – " + endTimeDisplay) + " " + tzAbbr;
+            boolean signInOffered = isWithinAttendanceWindow && !viewerIsRegistered
+                    && (rsvpOpen || meeting.getStatus() == MeetingStatus.IN_SESSION);
+            out.println("          <details class=\"aira-panel aira-fold\" data-fold=\"meeting-details\">");
+            out.println("            " + meetingSummaryHtml(meeting, dateDisplay, viewerTimeDisplay,
+                    rsvpOpen && user != null ? rsvpSummaryText(currentRsvp) : null,
+                    meetingAttendees.isEmpty() ? null : meetingAttendees.size(),
+                    signInOffered ? attendUrl : null));
+            if (!timeZoneNotice) {
+                TimeZoneLine.write(out, request, timeZone, user != null);
+            }
 
             // --- METADATA BLOCK ---
-            out.println("          <section class=\"aira-panel\" id=\"" + ANCHOR_DETAILS + "\">");
-
-            // Meeting name (editable)
-            if (canEdit) {
-                out.println("            <div class=\"aira-field\">");
-                out.println("              <span class=\"aira-label\">Meeting</span>");
-                out.println(
-                        "              <div id=\"meeting-name-display\" class=\"click-to-edit\" onclick=\"esShowEdit('meeting-name')\" title=\"Click to edit\">"
-                                + escapeHtml(orEmpty(meeting.getMeetingName())) + "</div>");
-                out.println(
-                        "              <form id=\"meeting-name-form\" class=\"aira-inline-form aira-no-print\" method=\"post\" action=\""
-                                + contextPath + "/es/agenda\" style=\"display:none\">");
-                out.println("                <input type=\"hidden\" name=\"meetingId\" value=\""
-                        + meeting.getEsMeetingId() + "\">");
-                out.println("                <input type=\"hidden\" name=\"action\" value=\"updateMeetingName\">");
-                if (editOverride)
-                    out.println("                <input type=\"hidden\" name=\"edit\" value=\"true\">");
-                out.println("                <input class=\"aira-input\" type=\"text\" name=\"name\" value=\""
-                        + escapeHtml(orEmpty(meeting.getMeetingName())) + "\" required size=\"40\">");
-                out.println(
-                        "                <button class=\"aira-button aira-button--primary aira-button--small\" type=\"submit\">Save</button>");
-                out.println(
-                        "                <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"button\" onclick=\"esHideEdit('meeting-name')\">Cancel</button>");
-                out.println("              </form>");
-                out.println("            </div>");
-            } else {
-                out.println("            <div class=\"aira-field\">");
-                out.println("              <span class=\"aira-label\">Meeting</span>");
-                out.println("              <div>" + escapeHtml(orEmpty(meeting.getMeetingName())) + "</div>");
-                out.println("            </div>");
-            }
+            out.println("          <section id=\"" + ANCHOR_DETAILS + "\">");
 
             // Date (editable)
             if (canEdit) {
@@ -2780,7 +2846,7 @@ public class EsAgendaServlet extends HttpServlet {
             boolean hasChair = designatedChairUser != null;
             boolean hasScribe = designatedScribeUser != null;
             if (hasDescription || canEdit || hasOnlineMeetingUrl || hasSeriesLink || hasChair || hasScribe) {
-                out.println("          <section class=\"aira-panel\" id=\"" + ANCHOR_INFORMATION + "\">");
+                out.println("          <section id=\"" + ANCHOR_INFORMATION + "\">");
                 out.println("            <div class=\"aira-cluster aira-cluster--between\">");
                 out.println("              <h2 class=\"aira-section-title\">Meeting Information</h2>");
                 if (hasSeriesLink) {
@@ -2800,7 +2866,7 @@ public class EsAgendaServlet extends HttpServlet {
                         out.println("            <div>" + renderPlainText(meeting.getMeetingDescription())
                                 + "</div>");
                     }
-                } else {
+                } else if (canEdit) {
                     out.println(
                             "            <span id=\"description-display\" class=\"aira-meta click-to-edit\" onclick=\"esShowEdit('description')\" title=\"Click to add\">No meeting information provided. Click to add.</span>");
                 }
@@ -2954,7 +3020,7 @@ public class EsAgendaServlet extends HttpServlet {
             // needs to self-sign when they actually attend
             // (docs/meeting-attendance-console-design.md, Phase 4).
             if (rsvpOpen && user != null) {
-                out.println("          <section class=\"aira-panel\" id=\"" + ANCHOR_RSVP + "\">");
+                out.println("          <section id=\"" + ANCHOR_RSVP + "\">");
                 out.println("            <h2 class=\"aira-section-title\">Will you attend?</h2>");
                 out.println("            <div class=\"aira-action-group\">");
                 out.println(rsvpButtonForm(contextPath, meeting.getEsMeetingId(), "COMING", "I plan to attend",
@@ -2969,29 +3035,7 @@ public class EsAgendaServlet extends HttpServlet {
 
             // --- ATTENDANCE SECTION ---
             if (isWithinAttendanceWindow) {
-                // Requires self_signed_at specifically, not just a matching attendance row -
-                // a staff-observed-only record must not read back as "you're registered"
-                // (docs/meeting-attendance-console-design.md: observation supplements
-                // attendance but never replaces participant self-confirmation).
-                boolean viewerIsRegistered = attendanceViewerEmail != null
-                        && meetingAttendees.stream()
-                                .anyMatch(a -> a.getSelfSignedAt() != null
-                                        && attendanceViewerEmail.equalsIgnoreCase(a.getEmailNormalized()));
-
-                // Build the /attend/ URL using the topic code from the meeting series topic
-                EsTopic meetingSeriesTopic = (topicMeeting != null && topicMeeting.getEsTopicId() != null)
-                        ? topicById.get(topicMeeting.getEsTopicId())
-                        : null;
-                String attendUrl = null;
-                if (meetingSeriesTopic != null && meetingSeriesTopic.getTopicCode() != null) {
-                    attendUrl = contextPath + "/attend/"
-                            + URLEncoder.encode(meetingSeriesTopic.getTopicCode(), StandardCharsets.UTF_8);
-                    if (meeting.getMeetingKey() != null) {
-                        attendUrl += "/" + URLEncoder.encode(meeting.getMeetingKey(), StandardCharsets.UTF_8);
-                    }
-                }
-
-                out.println("          <section class=\"aira-panel\">");
+                out.println("          <section>");
                 out.println("            <h2 class=\"aira-section-title\">Attendance</h2>");
                 if (!viewerIsRegistered) {
                     out.println("            <p>Haven't signed in for this meeting yet?</p>");
@@ -3001,6 +3045,9 @@ public class EsAgendaServlet extends HttpServlet {
                     }
                 } else {
                     if (!meetingAttendees.isEmpty()) {
+                        out.println("            <details data-fold=\"attendance\">");
+                        out.println("            <summary>" + meetingAttendees.size() + " registered attendee"
+                                + (meetingAttendees.size() == 1 ? "" : "s") + "</summary>");
                         out.println("            <ul>");
                         for (EsMeetingAttendance a : meetingAttendees) {
                             String name = escapeHtml(a.getFirstName()
@@ -3016,22 +3063,17 @@ public class EsAgendaServlet extends HttpServlet {
                                     + "</li>");
                         }
                         out.println("            </ul>");
+                        out.println("            </details>");
                     }
-                    out.println("            <p class=\"aira-meta\">"
-                            + meetingAttendees.size() + " registered attendee"
-                            + (meetingAttendees.size() == 1 ? "" : "s") + "</p>");
                 }
                 out.println("          </section>");
             }
+            out.println("          </details>");
+            // Right after the section, so it opens (or not) before it is seen.
+            out.println("          <script src=\"" + contextPath + "/js/agenda-fold.js\"></script>");
 
-            // --- DURATION WARNING ---
-            String durationHtml = durationAlertHtml(items, meeting);
-            if (!durationHtml.isEmpty()) {
-                out.println("          <div id=\"agenda-duration\">" + durationHtml + "</div>");
-            }
-
-            if (canEdit) {
-                out.println("          " + progressLineHtml(contextPath, meeting, items, editOverride));
+            if (isEditor) {
+                out.println("          " + progressLineHtml(contextPath, meeting, items, canEdit, editOverride));
             }
 
             // --- AGENDA TABLE ---

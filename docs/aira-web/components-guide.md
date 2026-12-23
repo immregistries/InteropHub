@@ -122,7 +122,7 @@ The renderer only emits the shell. Page content should use the shared `aira-` CS
 - Action menus.
 - Forms and selection controls.
 - Badges, tags, and statuses.
-- Cards, panels, choice rows, and empty states.
+- Cards, panels, folding panels, choice rows, and empty states.
 - Event lists.
 - Right-rail layouts and compact topic-page patterns.
 - Tables.
@@ -145,6 +145,34 @@ Dense application layouts are the default. Use `aira-panel` or `aira-section-car
   <div class="aira-section-card__body">...</div>
 </section>
 ```
+
+### Folding Panel
+
+Use `aira-fold` with `aira-panel` on a native `<details>` for a section that is needed now and then but takes a lot of room. It folds to one summary line, which can hold a plain title or several facts, a badge, and a link. It needs no script.
+
+```html
+<details class="aira-panel aira-fold">
+  <summary class="aira-fold__summary">
+    <strong>Tuesday, January 5, 2027</strong>
+    <span>11:00 AM &ndash; 12:00 PM EST</span>
+    <span class="aira-badge aira-badge--success">Finalized</span>
+    <a class="aira-button aira-button--primary aira-button--small" href="/join">Join Online</a>
+  </summary>
+  <section>...</section>
+  <section>...</section>
+</details>
+
+<details class="aira-panel aira-fold">
+  <summary class="aira-fold__summary"><h2 class="aira-section-title">Open Items (2)</h2></summary>
+  ...
+</details>
+```
+
+- Put each fact in its own element, not as bare text. The line wraps between them on a phone, and a long title wraps beside the arrow.
+- Links and buttons in the summary work without opening or closing the panel. Give buttons `type="button"` unless they submit a form.
+- Each `<section>` directly inside the panel gets a rule above it. Other content can go straight in the panel.
+- When the facts don't say what the panel is, start the summary with a label in `aira-visually-hidden`, such as "Meeting details: ".
+- Add the `open` attribute to start open. Remembering the reader's choice, and opening panels to print, belong to the application; a folded panel prints folded.
 
 ### Right-Rail Layout
 
@@ -753,4 +781,4 @@ Default table padding is already compact for technical applications.
 
 ## Deliberately Not Included
 
-The only shared JavaScript is the small popover script for the [grouped card map](#grouped-card-map). The [action menu](#action-menu) uses native browser behavior. This release does not include menus with arrow-key navigation, bottom sheets, drag-and-drop, authentication hooks, session handling, data-grid renderers, or domain-specific component renderers.
+The only shared JavaScript is the small popover script for the [grouped card map](#grouped-card-map). The [action menu](#action-menu) and [folding panel](#folding-panel) use native browser behavior. This release does not include menus with arrow-key navigation, bottom sheets, drag-and-drop, authentication hooks, session handling, data-grid renderers, or domain-specific component renderers.

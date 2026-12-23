@@ -25,6 +25,54 @@ Entries below the revision history are the **active queue** — proposals not ye
 | 0.1.19 | 2026-12-03 | [`aira-css-changes-revision-19.md`](aira-css-changes-revision-19.md) | Optional link on the context header title (`AiraContextConfig.titleHref`, `aira-context-title__link`) |
 | 0.1.20 | 2026-12-22 | [`aira-css-changes-revision-20.md`](aira-css-changes-revision-20.md) | Grouped card map (`aira-map`) with a popover script (`/aira/js/aira-map.js`, `AiraPage.Builder.addSharedScript`) |
 | 0.1.21 | 2026-12-23 | [`aira-css-changes-revision-21.md`](aira-css-changes-revision-21.md) | Compact action menu (`aira-menu`) |
+| 0.1.22 | 2026-12-23 | [`aira-css-changes-revision-22.md`](aira-css-changes-revision-22.md) | Panel that folds to a summary line (`aira-fold`) |
+
+---
+
+## Proposal: Panel that folds to a summary line (`aira-fold`)
+
+**Status:** Available in this project
+**Found during:** Folding the top of the meeting agenda page (Dandelion action 799850).
+**Date:** 2026-12-23
+
+### Problem
+
+A page often has a section that is needed now and then but takes a lot of room. The native `<details>` element folds it, but AIRA Web has no style for one: there is no panel version, and no summary that holds several facts, a badge and a link on one wrapping line.
+
+### Current local workaround
+
+`.agenda-fold` and `.agenda-fold__summary` in `agenda.css`, marked temporary. Its markup comes from `EsAgendaServlet`. Remembering whether it is open (`agenda-fold.js`) stays local.
+
+### Proposed shared interface
+
+```html
+<details class="aira-panel aira-fold">
+  <summary class="aira-fold__summary">
+    <strong>Tuesday, 5 January 2027</strong>
+    <span>11:00 AM - 12:00 PM EST</span>
+    <span class="aira-badge aira-badge--success">Finalized</span>
+    <a class="aira-button aira-button--primary aira-button--small" href="...">Join Online</a>
+  </summary>
+  <section>...</section>
+  <section>...</section>
+</details>
+```
+
+### Proposed CSS
+
+The `.agenda-fold` rules in `agenda.css`: a wrapping flex summary, an arrow that turns when open, and a rule above each section inside.
+
+### Why this belongs upstream
+
+Any AIRA application with a long page can use it. The planning tools below the agenda are the next use in InteropHub.
+
+### Compatibility
+
+New classes only.
+
+### Resolution
+
+Shipped in aira-web 0.1.22 ([`aira-css-changes-revision-22.md`](aira-css-changes-revision-22.md)) with the proposed class names and markup. Wrapped lines start beside the arrow, and the summary is taller on touch screens. InteropHub uses it for the meeting details on the agenda page, and the local `.agenda-fold` style is gone.
 
 ---
 

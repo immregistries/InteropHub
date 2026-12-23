@@ -187,3 +187,14 @@
 .agenda-status-more {
   grid-column: 3;
 }
+
+.agenda-duration-over {
+  color: var(--aira-warning-text);
+  font-weight: 600;
+}
+
+/* One line per presenter invitation; its fields keep their own width. */
+.agenda-invitation .aira-select,
+.agenda-invitation .aira-input {
+  width: auto;
+}
