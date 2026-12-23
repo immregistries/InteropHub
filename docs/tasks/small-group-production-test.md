@@ -332,13 +332,13 @@ order; nothing here deletes the space, its members or Sabrina's admin flag.
 
 | What | Id(s) |
 |---|---|
-| Topic Space InteropHub Testing (kept) | |
-| Test topic `interophub-test-work-group` | |
-| Initiative `interophub-test-work-group` | |
+| Topic Space InteropHub Testing (kept) | `interophub-testing` (numeric id not shown in the UI or API; look up by code) |
+| Test topic `interophub-test-work-group` | 239 |
+| Initiative `interophub-test-work-group` | by code (numeric id not shown in the UI) |
 | Small Group "Test Work Group, cycle 1" | |
-| Meeting series "Test Work Group meetings (dry run)" | |
-| Meetings (four seeded, plus any added) | |
-| Guide document `test-work-group-2027` | |
+| Meeting series "Test Work Group meetings (dry run)" | 6 |
+| Meetings (four seeded, plus any added) | 125 (Tue 29 Dec 2026), 126 (Thu 31 Dec), 127 (Tue 5 Jan 2027), 128 (Thu 7 Jan); all 1:00 PM ET, Draft |
+| Guide document `test-work-group-2027` | registered 17 Dec 2026, v0.1.0 + latest uploaded, current; Scope review flag id 13 |
 | Review round(s) | |
 | Campaign(s) | |
 
