@@ -119,6 +119,7 @@ The renderer only emits the shell. Page content should use the shared `aira-` CS
 - Typography and page headers.
 - Header search suggestion popovers.
 - Buttons and actions.
+- Action menus.
 - Forms and selection controls.
 - Badges, tags, and statuses.
 - Cards, panels, choice rows, and empty states.
@@ -564,6 +565,29 @@ Button variants work on both native buttons and links:
 <a class="aira-button aira-button--tertiary" href="/reports">Open report</a>
 ```
 
+### Action Menu
+
+Use `aira-menu` for the less common actions of a table row or card, behind a small button such as ⋯. Keep the main action as its own button beside it. The menu uses the native `popover` attribute, so it needs no script and isn't clipped by `aira-table-wrap` or `aira-table-panel`.
+
+```html
+<button class="aira-button aira-button--success aira-button--small" type="submit" name="status" value="accepted" aria-label="Accept Welcome">Accept</button>
+<button class="aira-button aira-button--tertiary aira-button--small" type="button"
+    popovertarget="item-1-menu" title="More actions" aria-label="More actions for Welcome">&#8943;</button>
+<div class="aira-menu" id="item-1-menu" popover>
+  <button class="aira-button aira-button--ghost aira-button--small" type="submit" name="status" value="postponed">Postponed</button>
+  <a class="aira-button aira-button--ghost aira-button--small" href="/items/1/history">View history</a>
+</div>
+```
+
+- Give each menu a unique `id`, and point the button's `popovertarget` at it. The button must be `type="button"`; a submit button inside a form submits instead of opening the menu.
+- Name the row in the button's `aria-label`. The browser reports open and closed to screen readers, so don't add `aria-expanded`.
+- Items are ghost buttons or links. They can submit a form around the whole menu, or each sit in their own form inside it.
+- Don't add `role="menu"`. It promises arrow-key movement, which this doesn't have; Tab moves through the items.
+- Escape or a click outside closes the menu. If a script handles an item without loading a new page, it must close the menu with `menu.hidePopover()`.
+- Don't set `display` on the menu; that would show it while closed.
+
+The menu opens below its button with right edges aligned, and flips up or to the other side when it doesn't fit. Browsers without CSS anchor positioning show it centered on the screen, where it works the same.
+
 ### Dialogs
 
 Use `aira-dialog` on a native HTML `<dialog>` element for small blocking prompts, confirmation details, and bounded modal content. AIRA Web provides only the styling contract. Applications own the JavaScript that calls `showModal()` and `close()`.
@@ -729,4 +753,4 @@ Default table padding is already compact for technical applications.
 
 ## Deliberately Not Included
 
-The only shared JavaScript is the small popover script for the [grouped card map](#grouped-card-map). This release does not include menus, bottom sheets, drag-and-drop, authentication hooks, session handling, data-grid renderers, or domain-specific component renderers.
+The only shared JavaScript is the small popover script for the [grouped card map](#grouped-card-map). The [action menu](#action-menu) uses native browser behavior. This release does not include menus with arrow-key navigation, bottom sheets, drag-and-drop, authentication hooks, session handling, data-grid renderers, or domain-specific component renderers.

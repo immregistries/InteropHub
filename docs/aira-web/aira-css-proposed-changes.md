@@ -24,6 +24,69 @@ Entries below the revision history are the **active queue** — proposals not ye
 | 0.1.18 | 2026-12-01 | [`aira-css-changes-revision-18.md`](aira-css-changes-revision-18.md) | Disabled state for `aira-search-option` (`aria-disabled="true"`); linked stat figure (`aira-stat`) |
 | 0.1.19 | 2026-12-03 | [`aira-css-changes-revision-19.md`](aira-css-changes-revision-19.md) | Optional link on the context header title (`AiraContextConfig.titleHref`, `aira-context-title__link`) |
 | 0.1.20 | 2026-12-22 | [`aira-css-changes-revision-20.md`](aira-css-changes-revision-20.md) | Grouped card map (`aira-map`) with a popover script (`/aira/js/aira-map.js`, `AiraPage.Builder.addSharedScript`) |
+| 0.1.21 | 2026-12-23 | [`aira-css-changes-revision-21.md`](aira-css-changes-revision-21.md) | Compact action menu (`aira-menu`) |
+
+---
+
+## Proposal: Compact action menu (`aira-menu`)
+
+**Status:** Available in this project
+**Found during:** One-click agenda approval on the meeting agenda page (Dandelion action 799846).
+**Date:** 2026-12-23
+
+### Problem
+
+A table row often has one main action and several rarer ones. Showing them all as buttons makes tall rows. There is no shared menu: `aira-search-popover` is positioned under a search field, and an absolutely positioned panel inside `aira-table-wrap` is clipped by its `overflow-x: auto`.
+
+### Current local workaround
+
+`.agenda-status-menu` in `agenda.css`, marked temporary. Its markup comes from `EsAgendaServlet.itemStatusFormHtml`.
+
+### Proposed shared interface
+
+```html
+<button class="aira-button aira-button--tertiary aira-button--small" type="button"
+    popovertarget="menu-1" aria-label="Change status of Welcome">&#8943;</button>
+<div class="aira-menu" id="menu-1" popover>
+  <button class="aira-button aira-button--ghost aira-button--small" type="submit">Postponed</button>
+</div>
+```
+
+The native `popover` attribute puts the menu above the page, so nothing clips it, and gives Escape, click-outside and focus return with no script.
+
+### Proposed CSS
+
+```css
+.aira-menu {
+  padding: 0.25rem;
+  border: 1px solid var(--aira-border);
+  border-radius: var(--aira-radius-control);
+  background: var(--aira-surface-elevated);
+  box-shadow: var(--aira-shadow-elevated);
+}
+.aira-menu:popover-open { display: flex; flex-direction: column; }
+.aira-menu .aira-button { justify-content: flex-start; }
+@supports (position-area: bottom) {
+  .aira-menu {
+    inset: auto;
+    margin: 0.25rem 0;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block;
+  }
+}
+```
+
+### Why this belongs upstream
+
+Any AIRA application with row actions can use it.
+
+### Compatibility
+
+New class only. A browser without CSS anchor positioning shows the menu centered on the screen, where it still works.
+
+### Resolution
+
+Shipped in aira-web 0.1.21 ([`aira-css-changes-revision-21.md`](aira-css-changes-revision-21.md)) with the proposed class name and markup, plus sideways flipping, size limits, touch-size items and print hiding. InteropHub uses it for item status changes on the meeting agenda, and the local `.agenda-status-menu` style is gone.
 
 ---
 

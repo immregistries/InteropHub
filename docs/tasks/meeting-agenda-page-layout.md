@@ -1,6 +1,6 @@
 # Meeting Agenda Page: Layout Plan
 
-**Status:** Plan agreed by the product owner 2026-12-16 (Dandelion action 799347). Piece 1 built locally 2026-12-23 (Dandelion action 799547), tested by the product owner and pushed to main the same day. Pieces 2 to 4 not started.
+**Status:** Plan agreed by the product owner 2026-12-16 (Dandelion action 799347). Piece 1 built locally 2026-12-23 (Dandelion action 799547), tested by the product owner and pushed to main the same day. Piece 2 built and tested locally 2026-12-23 (Dandelion action 799846), tested by the product owner and pushed to main the same day. Pieces 3 and 4 not started.
 **Page:** `/es/agenda?meetingId=…`, drawn by `EsAgendaServlet.renderPage` (`src/main/java/org/airahub/interophub/servlet/EsAgendaServlet.java`), styles in `src/main/webapp/css/agenda.css`, live updates in `src/main/webapp/js/agenda-live.js`.
 
 ## 1. The problem
@@ -42,6 +42,8 @@ The agenda is the main thing on the page, but everything above it pushes it down
 - Above the agenda table, editors see a progress line: **"5 of 7 items accepted"**. When every active item is accepted and the meeting can be finalized, a **Finalize** button appears on that line (the same `updateMeetingStatus` action and the same confirmation as now). The Status field in the Details panel keeps working as it does today.
 
 **Done when:** you can accept a 7-item agenda and finalize it with 8 clicks, without scrolling or reloading the page.
+
+**As built (2026-12-23):** the badge, Accept and ⋯ have fixed places in the Status column, so accepting one item doesn't move the other buttons. A status change also updates what depends on it: item times, planned minutes, the progress line and the Finalize button in the Details panel. A cancelled item's row goes away. Postponed and cancelled items aren't counted; Covered and Not Covered count as accepted. The progress line shows only while the agenda can be edited, and Finalize on it needs every active item accepted (the one in Details still allows Needs Revision, as before). Finalize itself posts normally after its confirmation, then goes to the suggested message. The script is `agenda-status.js`. The menu is the shared `aira-menu` (AIRA Web 0.1.21).
 
 ### Piece 3: Fold the top of the page
 

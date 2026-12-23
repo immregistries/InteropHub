@@ -161,3 +161,29 @@
 #agenda-notice.agenda-notice-fading {
   opacity: 0;
 }
+
+/* The progress line above the agenda keeps its height when Finalize appears, so
+   the rows below it don't move. */
+.agenda-progress {
+  min-height: var(--aira-control-height-small);
+  font-weight: 600;
+}
+
+/* An item's status, Accept and the menu of other changes, each in a fixed place:
+   the buttons must not move when another item is accepted. */
+.agenda-status-form {
+  display: grid;
+  grid-template-columns: 7.5rem 5.25rem auto;
+  align-items: center;
+  justify-content: start;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.agenda-status-form > .aira-badge {
+  justify-self: start;
+}
+
+.agenda-status-more {
+  grid-column: 3;
+}

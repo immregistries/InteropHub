@@ -1,4 +1,4 @@
-> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.20`.
+> Mirrored from the `aira-web` project's `docs/adoption-guide.md`, current as of aira-web `0.1.21`.
 > Refresh this copy from the source project on every version bump — see `docs/aira-web/README.md`.
 # AIRA Web Adoption Guide
 
@@ -211,7 +211,7 @@ Tables use light headers by default and should remain semantic HTML tables. Wrap
 
 ## Application-Specific Behavior
 
-Apart from the small popover script for the grouped card map (`AiraDefaults.MAP_SCRIPT_PATH`, added with `addSharedScript`), AIRA Web does not implement JavaScript interactions. It does not implement authentication, routing, form processing, menu behavior, dialog behavior, bottom sheets, drag-and-drop, or domain rules. Use native HTML controls where possible and layer application behavior separately.
+Apart from the small popover script for the grouped card map (`AiraDefaults.MAP_SCRIPT_PATH`, added with `addSharedScript`), AIRA Web does not implement JavaScript interactions. It does not implement authentication, routing, form processing, menu behavior beyond the native popover used by `aira-menu`, dialog behavior, bottom sheets, drag-and-drop, or domain rules. Use native HTML controls where possible and layer application behavior separately.
 
 ## Upgrades
 

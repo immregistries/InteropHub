@@ -2394,6 +2394,69 @@ a.aira-stat:focus-visible,
   text-underline-offset: 0.15em;
 }
 
+/* 14. Action Menu */
+
+/* No display here: it would override the browser's rule that hides a closed popover. */
+.aira-menu {
+  max-width: calc(100vw - var(--aira-space-4));
+  max-height: calc(100vh - var(--aira-space-4));
+  padding: var(--aira-space-1);
+  overflow: auto;
+  border: 1px solid var(--aira-border);
+  border-radius: var(--aira-radius-control);
+  background: var(--aira-surface-elevated);
+  box-shadow: var(--aira-shadow-elevated);
+  color: var(--aira-text);
+  text-align: left;
+  white-space: normal;
+}
+
+.aira-menu:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+
+.aira-menu form {
+  margin: 0;
+}
+
+/* The a.aira-button selectors match the specificity of the .aira-main link button rules. */
+.aira-menu .aira-button,
+.aira-menu a.aira-button {
+  flex: none;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.aira-menu .aira-button--ghost:hover,
+.aira-menu a.aira-button--ghost:hover {
+  background: var(--aira-row-hover);
+}
+
+.aira-menu .aira-button:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .aira-menu .aira-button,
+  .aira-menu a.aira-button {
+    min-height: var(--aira-touch-target);
+  }
+}
+
+/* Below the button that opened it, right edges aligned; flips when it doesn't fit.
+   A browser without anchor positioning keeps the native popover position, centered on the screen. */
+@supports (position-area: bottom) {
+  .aira-menu {
+    inset: auto;
+    margin: var(--aira-space-1) 0;
+    position-anchor: auto;
+    position-area: bottom span-left;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+}
+
 /* 14b. Code Blocks */
 .aira-code-block {
   display: block;
@@ -2819,6 +2882,7 @@ a.aira-stat:focus-visible,
   .aira-context-header,
   .aira-sticky-actions,
   .aira-right-rail,
+  .aira-menu,
   .aira-toast-region {
     display: none !important;
   }

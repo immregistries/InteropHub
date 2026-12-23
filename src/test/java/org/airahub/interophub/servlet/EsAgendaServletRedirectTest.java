@@ -7,8 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 
+import org.airahub.interophub.model.EsMeeting;
+import org.airahub.interophub.model.EsMeeting.MeetingStatus;
 import org.airahub.interophub.model.EsMeetingAgendaItem;
 import org.airahub.interophub.model.EsMeetingAgendaItem.AgendaItemStatus;
 import org.junit.jupiter.api.Test;
@@ -44,6 +49,51 @@ class EsAgendaServletRedirectTest {
         assertTrue(error.contains("aira-toast--error") && error.contains("No &lt;b&gt;"));
         assertFalse(error.contains("data-fades"));
         assertFalse(notice(null, null).contains("agenda-notice"));
+    }
+
+    @Test
+    void finalizeIsOfferedOnceEveryActiveItemIsAccepted() {
+        List<EsMeetingAgendaItem> waiting = List.of(item(1, AgendaItemStatus.ACCEPTED),
+                item(2, AgendaItemStatus.NEEDS_REVISION), item(3, AgendaItemStatus.CANCELLED));
+        assertEquals("1 of 2 items accepted", EsAgendaServlet.acceptedProgressText(waiting));
+        assertTrue(progress(MeetingStatus.DRAFT, waiting).contains(" hidden>"));
+
+        List<EsMeetingAgendaItem> ready = List.of(item(1, AgendaItemStatus.ACCEPTED),
+                item(2, AgendaItemStatus.POSTPONED));
+        assertEquals("1 of 1 item accepted", EsAgendaServlet.acceptedProgressText(ready));
+        assertFalse(progress(MeetingStatus.PROPOSED, ready).contains(" hidden>"));
+        assertFalse(progress(MeetingStatus.FINALIZED, ready).contains("Finalize"));
+        assertFalse(EsAgendaServlet.allActiveItemsAccepted(List.of(item(1, AgendaItemStatus.CANCELLED))));
+    }
+
+    @Test
+    void acceptIsAButtonAndTheOtherChangesAreInTheMenu() {
+        EsMeetingAgendaItem draft = item(1, AgendaItemStatus.DRAFT);
+        draft.setTitle("A \"B\"");
+        String html = EsAgendaServlet.itemStatusFormHtml("/hub", draft, true);
+        assertTrue(html.indexOf("value=\"ACCEPTED\"") < html.indexOf(" popover>"));
+        assertTrue(html.indexOf("value=\"POSTPONED\"") > html.indexOf(" popover>"));
+        assertTrue(html.contains("name=\"edit\"") && html.contains("Accept A &quot;B&quot;"));
+        assertFalse(EsAgendaServlet.itemStatusFormHtml("/hub", item(1, AgendaItemStatus.ACCEPTED), false)
+                .contains("value=\"ACCEPTED\""));
+        assertFalse(EsAgendaServlet.itemStatusFormHtml("/hub", item(1, AgendaItemStatus.COVERED), false)
+                .contains("<form"));
+    }
+
+    @Test
+    void aPostponedItemGivesItsTimeToTheNextOne() {
+        List<EsMeetingAgendaItem> items = List.of(item(1, AgendaItemStatus.ACCEPTED),
+                item(2, AgendaItemStatus.POSTPONED), item(3, AgendaItemStatus.DRAFT));
+        items.forEach(i -> i.setTimeMinutes(10));
+        ZoneId zone = ZoneId.of("America/New_York");
+        assertEquals(Map.of(1L, "11:00 AM–11:10 AM", 3L, "11:10 AM–11:20 AM"), EsAgendaServlet.itemTimeRanges(
+                items, LocalDateTime.of(2027, 1, 5, 11, 0), zone, zone));
+    }
+
+    private static String progress(MeetingStatus status, List<EsMeetingAgendaItem> items) {
+        EsMeeting meeting = new EsMeeting();
+        meeting.setStatus(status);
+        return EsAgendaServlet.progressLineHtml("/hub", meeting, items, false);
     }
 
     private static String notice(String saved, String error) {

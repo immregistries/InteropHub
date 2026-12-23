@@ -359,6 +359,12 @@ public class EsAgendaServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         request.setCharacterEncoding("UTF-8");
 
+        boolean wantsJson = wantsJson(request);
+        if (wantsJson && authFlowService.findAuthenticatedUser(request).isEmpty()) {
+            writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED,
+                    "Your change was not saved because you are signed out. Reload the page to sign in again.");
+            return;
+        }
         Optional<User> userOpt = requireLogin(request, response);
         if (userOpt.isEmpty()) {
             return;
@@ -459,6 +465,12 @@ public class EsAgendaServlet extends HttpServlet {
 
         // All other actions require edit permission
         if (!canEdit) {
+            if (wantsJson) {
+                writeJsonError(response, HttpServletResponse.SC_FORBIDDEN,
+                        "Your change was not saved. This agenda can't be edited right now; reload the page to see"
+                                + " its current status.");
+                return;
+            }
             redirectBackWithError(response, contextPath, meetingId, editOverride,
                     "You do not have permission to edit this agenda.");
             return;
@@ -505,7 +517,7 @@ public class EsAgendaServlet extends HttpServlet {
                 handleCancelAgendaItem(request, response, contextPath, meeting, editOverride);
                 break;
             case "updateItemStatus":
-                handleUpdateItemStatus(request, response, contextPath, meeting, editOverride);
+                handleUpdateItemStatus(request, response, contextPath, meeting, user, editOverride, wantsJson);
                 break;
             case "addPresenter":
                 handleAddPresenter(request, response, contextPath, meeting, user, editOverride);
@@ -978,36 +990,93 @@ public class EsAgendaServlet extends HttpServlet {
     }
 
     private void handleUpdateItemStatus(HttpServletRequest request, HttpServletResponse response,
-            String contextPath, EsMeeting meeting, boolean editOverride) throws IOException {
+            String contextPath, EsMeeting meeting, User user, boolean editOverride, boolean wantsJson)
+            throws IOException {
+        Long meetingId = meeting.getEsMeetingId();
         Long itemId = parseId(trimToNull(request.getParameter("itemId")));
-        String targetStatusRaw = trimToNull(request.getParameter("targetStatus"));
-        if (itemId == null || targetStatusRaw == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
-            return;
+        String error = changeItemStatus(meeting, itemId, trimToNull(request.getParameter("targetStatus")));
+        List<EsMeetingAgendaItem> items = agendaItemDao.findByMeetingIdOrdered(meetingId);
+        if (wantsJson) {
+            renderItemStatusJson(request, response, contextPath, user, meeting, items, editOverride, error);
+        } else if (error != null) {
+            redirectBackWithError(response, contextPath, meetingId, editOverride, error, agendaItemAnchor(itemId));
+        } else {
+            // The item's own row, or the one that took its place if it was cancelled.
+            redirectBack(response, contextPath, meetingId, editOverride, nearestShownItemAnchor(items, itemId));
         }
-        EsMeetingAgendaItem item = agendaItemDao.findById(itemId).orElse(null);
+    }
+
+    /** Changes an item's status, or returns why it could not be changed. */
+    private String changeItemStatus(EsMeeting meeting, Long itemId, String targetStatusRaw) {
+        EsMeetingAgendaItem item = itemId == null ? null : agendaItemDao.findById(itemId).orElse(null);
         if (item == null || !meeting.getEsMeetingId().equals(item.getEsMeetingId())) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
-            return;
+            return "Agenda item not found.";
         }
         AgendaItemStatus targetStatus;
         try {
-            targetStatus = AgendaItemStatus.valueOf(targetStatusRaw);
+            targetStatus = AgendaItemStatus.valueOf(orEmpty(targetStatusRaw));
         } catch (IllegalArgumentException ex) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
-            return;
+            return "Unknown agenda item status.";
         }
-        AgendaItemStatus current = item.getStatus();
-        if (!isValidItemStatusTransition(current, targetStatus)) {
-            redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid status transition: " + current + " → " + targetStatus, agendaItemAnchor(itemId));
-            return;
+        if (item.getStatus() == targetStatus) {
+            return null; // someone else already made this change
+        }
+        if (!isValidItemStatusTransition(item.getStatus(), targetStatus)) {
+            return "This item is now " + titleCase(item.getStatus().name()) + ", so it can't be changed to "
+                    + titleCase(targetStatus.name()) + ".";
         }
         applyItemStatusTransition(item, targetStatus);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                targetStatus == AgendaItemStatus.CANCELLED
-                        ? nearestShownItemAnchor(meeting.getEsMeetingId(), itemId)
-                        : agendaItemAnchor(itemId));
+        return null;
+    }
+
+    /**
+     * Everything on the page that an item's status affects, for agenda-status.js to
+     * put in place: each shown item's status and time, the progress line and the
+     * planned duration.
+     */
+    private void renderItemStatusJson(HttpServletRequest request, HttpServletResponse response, String contextPath,
+            User user, EsMeeting meeting, List<EsMeetingAgendaItem> items, boolean editOverride, String error)
+            throws IOException {
+        Map<Long, String> timeRanges = itemTimeRanges(items, meeting.getScheduledStart(),
+                safeZoneId(meeting.getTimezoneId(), MeetingTimeFormatter.DEFAULT_TIMEZONE),
+                TimeZoneLine.resolve(request, user).zone());
+        JSONArray itemsJson = new JSONArray();
+        for (EsMeetingAgendaItem item : items) {
+            if (item.getStatus() == AgendaItemStatus.CANCELLED) {
+                continue;
+            }
+            itemsJson.put(new JSONObject()
+                    .put("agendaItemId", item.getEsMeetingAgendaItemId())
+                    .put("status", item.getStatus().name())
+                    .put("statusHtml", itemStatusFormHtml(contextPath, item, editOverride))
+                    .put("timeHtml", itemTimeHtml(item, timeRanges.get(item.getEsMeetingAgendaItemId()))));
+        }
+        JSONObject json = new JSONObject()
+                .put("ok", error == null)
+                .put("items", itemsJson)
+                .put("progressText", acceptedProgressText(items))
+                .put("allAccepted", allActiveItemsAccepted(items))
+                .put("finalizeBlocked", isFinalizeBlocked(items))
+                .put("durationHtml", durationAlertHtml(items, meeting));
+        if (error != null) {
+            json.put("error", error);
+        }
+        writeJson(response, error == null ? HttpServletResponse.SC_OK : HttpServletResponse.SC_CONFLICT, json);
+    }
+
+    private static boolean wantsJson(HttpServletRequest request) {
+        return orEmpty(request.getHeader("Accept")).startsWith("application/json");
+    }
+
+    private static void writeJsonError(HttpServletResponse response, int status, String error) throws IOException {
+        writeJson(response, status, new JSONObject().put("ok", false).put("error", error));
+    }
+
+    private static void writeJson(HttpServletResponse response, int status, JSONObject json) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.getWriter().print(json);
     }
 
     private boolean isValidItemStatusTransition(AgendaItemStatus from, AgendaItemStatus to) {
@@ -1083,10 +1152,7 @@ public class EsAgendaServlet extends HttpServlet {
         }
         // Finalization requires no items still in DRAFT or PROPOSED
         if (targetStatus == MeetingStatus.FINALIZED) {
-            boolean blocked = items.stream()
-                    .anyMatch(i -> i.getStatus() == AgendaItemStatus.DRAFT
-                            || i.getStatus() == AgendaItemStatus.PROPOSED);
-            if (blocked) {
+            if (isFinalizeBlocked(items)) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
                         "This meeting cannot be finalized until all draft and proposed agenda items are resolved.",
                         ANCHOR_DETAILS);
@@ -1805,6 +1871,160 @@ public class EsAgendaServlet extends HttpServlet {
     }
 
     // =========================================================================
+    // Page fragments that change with an item's status
+    // =========================================================================
+
+    private static boolean isActiveItem(EsMeetingAgendaItem item) {
+        return item.getStatus() != AgendaItemStatus.CANCELLED && item.getStatus() != AgendaItemStatus.POSTPONED;
+    }
+
+    /** Covered and Not Covered can only follow Accepted, so they count as accepted. */
+    private static long acceptedItemCount(List<EsMeetingAgendaItem> items) {
+        return items.stream().filter(i -> i.getStatus() == AgendaItemStatus.ACCEPTED
+                || i.getStatus() == AgendaItemStatus.COVERED
+                || i.getStatus() == AgendaItemStatus.NOT_COVERED).count();
+    }
+
+    static String acceptedProgressText(List<EsMeetingAgendaItem> items) {
+        long active = items.stream().filter(EsAgendaServlet::isActiveItem).count();
+        return acceptedItemCount(items) + " of " + active + (active == 1 ? " item" : " items") + " accepted";
+    }
+
+    static boolean allActiveItemsAccepted(List<EsMeetingAgendaItem> items) {
+        long active = items.stream().filter(EsAgendaServlet::isActiveItem).count();
+        return active > 0 && acceptedItemCount(items) == active;
+    }
+
+    /** Finalization requires no items still in DRAFT or PROPOSED. */
+    private static boolean isFinalizeBlocked(List<EsMeetingAgendaItem> items) {
+        return items.stream().anyMatch(i -> i.getStatus() == AgendaItemStatus.DRAFT
+                || i.getStatus() == AgendaItemStatus.PROPOSED);
+    }
+
+    /** When each active item runs, in the viewer's time zone, keyed by item id. */
+    static Map<Long, String> itemTimeRanges(List<EsMeetingAgendaItem> items, LocalDateTime start,
+            ZoneId meetingZone, ZoneId viewerZone) {
+        Map<Long, String> ranges = new LinkedHashMap<>();
+        if (start == null) {
+            return ranges;
+        }
+        LocalDateTime cursor = start;
+        for (EsMeetingAgendaItem item : items) {
+            if (!isActiveItem(item)) {
+                continue;
+            }
+            int minutes = item.getTimeMinutes() != null ? item.getTimeMinutes() : 0;
+            ZonedDateTime itemStart = ZonedDateTime.of(cursor, meetingZone).withZoneSameInstant(viewerZone);
+            ranges.put(item.getEsMeetingAgendaItemId(), DISPLAY_TIME_FMT.format(itemStart) + "–"
+                    + DISPLAY_TIME_FMT.format(itemStart.plusMinutes(minutes)));
+            cursor = cursor.plusMinutes(minutes);
+        }
+        return ranges;
+    }
+
+    private static String itemTimeHtml(EsMeetingAgendaItem item, String timeRange) {
+        String html = timeRange == null ? ""
+                : "<div class=\"agenda-item-time\">" + escapeHtml(timeRange) + "</div>";
+        if (item.getTimeMinutes() != null && isActiveItem(item)) {
+            html += "<div class=\"agenda-item-duration aira-no-print\">" + item.getTimeMinutes() + " min</div>";
+        }
+        return html;
+    }
+
+    private static String durationAlertHtml(List<EsMeetingAgendaItem> items, EsMeeting meeting) {
+        if (meeting.getScheduledStart() == null || meeting.getScheduledEnd() == null) {
+            return "";
+        }
+        int agendaMinutes = items.stream().filter(EsAgendaServlet::isActiveItem)
+                .mapToInt(i -> i.getTimeMinutes() != null ? i.getTimeMinutes() : 0).sum();
+        long meetingMinutes = ChronoUnit.MINUTES.between(meeting.getScheduledStart(), meeting.getScheduledEnd());
+        long diff = agendaMinutes - meetingMinutes;
+        if (diff > 0) {
+            return "<div class=\"aira-alert aira-alert--warning\"><p>Agenda uses <strong>" + agendaMinutes
+                    + " minutes</strong>, but meeting is scheduled for <strong>" + meetingMinutes
+                    + " minutes</strong>. Reduce agenda by <strong>" + diff + " minute" + (diff == 1 ? "" : "s")
+                    + "</strong>.</p></div>";
+        }
+        if (diff < 0) {
+            return "<div class=\"aira-alert aira-alert--info\"><p>Agenda has <strong>" + (-diff)
+                    + " unallocated minute" + (diff == -1 ? "" : "s") + "</strong>.</p></div>";
+        }
+        return "<div class=\"aira-alert aira-alert--success\">"
+                + "<p>Agenda time matches scheduled meeting length.</p></div>";
+    }
+
+    private static String itemStatusBadgeHtml(EsMeetingAgendaItem item) {
+        return "<span class=\"aira-badge " + agendaItemStatusBadgeVariant(item.getStatus()) + "\">"
+                + escapeHtml(titleCase(item.getStatus().name())) + "</span>";
+    }
+
+    /**
+     * An item's status with a one-click Accept, and its other changes in a menu.
+     * agenda-status.js posts it in place; without JavaScript it posts normally.
+     */
+    static String itemStatusFormHtml(String contextPath, EsMeetingAgendaItem item, boolean editOverride) {
+        List<AgendaItemStatus> transitions = validItemTransitions(item.getStatus());
+        if (transitions.isEmpty()) {
+            return itemStatusBadgeHtml(item);
+        }
+        String title = escapeHtml(orEmpty(item.getTitle()));
+        String menuId = "agenda-status-menu-" + item.getEsMeetingAgendaItemId();
+        StringBuilder html = new StringBuilder("<form class=\"agenda-status-form\" method=\"post\" action=\"")
+                .append(contextPath).append("/es/agenda\">")
+                .append(hiddenInput("meetingId", item.getEsMeetingId()))
+                .append(hiddenInput("action", "updateItemStatus"))
+                .append(hiddenInput("itemId", item.getEsMeetingAgendaItemId()));
+        if (editOverride) {
+            html.append(hiddenInput("edit", "true"));
+        }
+        html.append(itemStatusBadgeHtml(item));
+        if (transitions.contains(AgendaItemStatus.ACCEPTED)) {
+            html.append("<button class=\"aira-button aira-button--success aira-button--small\" type=\"submit\"")
+                    .append(" name=\"targetStatus\" value=\"ACCEPTED\" aria-label=\"Accept ").append(title)
+                    .append("\">&#10003; Accept</button>");
+        }
+        html.append("<button class=\"aira-button aira-button--tertiary aira-button--small agenda-status-more\"")
+                .append(" type=\"button\" popovertarget=\"").append(menuId)
+                .append("\" title=\"Change status\" aria-label=\"Change status of ").append(title)
+                .append("\">&#8943;</button>")
+                .append("<div class=\"aira-menu\" id=\"").append(menuId).append("\" popover>");
+        for (AgendaItemStatus target : transitions) {
+            if (target != AgendaItemStatus.ACCEPTED) {
+                html.append("<button class=\"aira-button aira-button--ghost aira-button--small\" type=\"submit\"")
+                        .append(" name=\"targetStatus\" value=\"").append(target.name()).append("\">")
+                        .append(escapeHtml(titleCase(target.name()))).append("</button>");
+            }
+        }
+        return html.append("</div></form>").toString();
+    }
+
+    private static String hiddenInput(String name, Object value) {
+        return "<input type=\"hidden\" name=\"" + name + "\" value=\"" + value + "\">";
+    }
+
+    /** How many items are accepted, with Finalize once they all are. */
+    static String progressLineHtml(String contextPath, EsMeeting meeting, List<EsMeetingAgendaItem> items,
+            boolean editOverride) {
+        StringBuilder html = new StringBuilder(
+                "<div class=\"aira-cluster aira-no-print agenda-progress\">"
+                        + "<span id=\"agenda-progress-text\" role=\"status\">")
+                .append(acceptedProgressText(items)).append("</span>");
+        if (meeting.getStatus() == MeetingStatus.DRAFT || meeting.getStatus() == MeetingStatus.PROPOSED) {
+            html.append("<form id=\"agenda-progress-finalize\" method=\"post\" action=\"").append(contextPath)
+                    .append("/es/agenda\"").append(allActiveItemsAccepted(items) ? "" : " hidden").append(">")
+                    .append(hiddenInput("meetingId", meeting.getEsMeetingId()))
+                    .append(hiddenInput("action", "updateMeetingStatus"))
+                    .append(hiddenInput("targetStatus", MeetingStatus.FINALIZED.name()));
+            if (editOverride) {
+                html.append(hiddenInput("edit", "true"));
+            }
+            html.append("<button class=\"aira-button aira-button--primary aira-button--small\" type=\"submit\"")
+                    .append(" onclick=\"return confirm('Finalize this meeting?')\">Finalize</button></form>");
+        }
+        return html.append("</div>").toString();
+    }
+
+    // =========================================================================
     // Page rendering
     // =========================================================================
 
@@ -1852,17 +2072,6 @@ public class EsAgendaServlet extends HttpServlet {
         String seriesName = topicMeeting != null && topicMeeting.getMeetingName() != null
                 ? topicMeeting.getMeetingName()
                 : null;
-
-        // Duration warning calculation
-        int agendaMinutes = items.stream()
-                .filter(i -> i.getStatus() != AgendaItemStatus.CANCELLED
-                        && i.getStatus() != AgendaItemStatus.POSTPONED)
-                .mapToInt(i -> i.getTimeMinutes() != null ? i.getTimeMinutes() : 0)
-                .sum();
-        Long meetingDurationMinutes = null;
-        if (meeting.getScheduledStart() != null && meeting.getScheduledEnd() != null) {
-            meetingDurationMinutes = ChronoUnit.MINUTES.between(meeting.getScheduledStart(), meeting.getScheduledEnd());
-        }
 
         // Topics: needed for linked-topic display (all users) and autocomplete
         // (editors)
@@ -2488,9 +2697,7 @@ public class EsAgendaServlet extends HttpServlet {
                     ? validMeetingTransitions(meeting.getStatus())
                     : List.of();
             boolean finalizeBlocked = statusTransitions.contains(MeetingStatus.FINALIZED)
-                    && items.stream()
-                            .anyMatch(it -> it.getStatus() == AgendaItemStatus.DRAFT
-                                    || it.getStatus() == AgendaItemStatus.PROPOSED);
+                    && isFinalizeBlocked(items);
             boolean completionAllowed = !statusTransitions.contains(MeetingStatus.COMPLETED)
                     || isMeetingStarted(meeting);
             out.println("            <div class=\"aira-field aira-no-print\">");
@@ -2516,13 +2723,10 @@ public class EsAgendaServlet extends HttpServlet {
                     if (editOverride)
                         out.println("                  <input type=\"hidden\" name=\"edit\" value=\"true\">");
                     if (ts == MeetingStatus.FINALIZED) {
-                        if (finalizeBlocked) {
-                            out.println(
-                                    "                  <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"submit\" disabled title=\"All active items must be ACCEPTED first\">Finalize</button>");
-                        } else {
-                            out.println(
-                                    "                  <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"submit\" onclick=\"return confirm('Finalize this meeting?')\">Finalize</button>");
-                        }
+                        out.println(
+                                "                  <button id=\"meeting-status-finalize\" class=\"aira-button aira-button--secondary aira-button--small\" type=\"submit\""
+                                        + (finalizeBlocked ? " disabled" : "")
+                                        + " onclick=\"return confirm('Finalize this meeting?')\">Finalize</button>");
                     } else if (ts == MeetingStatus.COMPLETED) {
                         if (!completionAllowed) {
                             out.println(
@@ -2543,9 +2747,10 @@ public class EsAgendaServlet extends HttpServlet {
                     }
                     out.println("                </form>");
                 }
-                if (finalizeBlocked) {
+                if (statusTransitions.contains(MeetingStatus.FINALIZED)) {
                     out.println(
-                            "                <span class=\"aira-field-help\">All active items must be accepted before finalizing.</span>");
+                            "                <span id=\"meeting-status-finalize-help\" class=\"aira-field-help\""
+                                    + (finalizeBlocked ? "" : " hidden") + ">All active items must be accepted before finalizing.</span>");
                 }
                 out.println(
                         "                <button class=\"aira-button aira-button--tertiary aira-button--small\" type=\"button\" onclick=\"esHideEdit('meeting-status')\">Close</button>");
@@ -2820,25 +3025,13 @@ public class EsAgendaServlet extends HttpServlet {
             }
 
             // --- DURATION WARNING ---
-            if (meetingDurationMinutes != null) {
-                long diff = agendaMinutes - meetingDurationMinutes;
-                if (diff > 0) {
-                    out.println("          <div class=\"aira-alert aira-alert--warning\">");
-                    out.println("            <p>Agenda uses <strong>" + agendaMinutes + " minutes</strong>, "
-                            + "but meeting is scheduled for <strong>" + meetingDurationMinutes + " minutes</strong>. "
-                            + "Reduce agenda by <strong>" + diff + " minute" + (diff == 1 ? "" : "s")
-                            + "</strong>.</p>");
-                    out.println("          </div>");
-                } else if (diff < 0) {
-                    out.println("          <div class=\"aira-alert aira-alert--info\">");
-                    out.println("            <p>Agenda has <strong>" + (-diff) + " unallocated minute"
-                            + ((-diff) == 1 ? "" : "s") + "</strong>.</p>");
-                    out.println("          </div>");
-                } else {
-                    out.println("          <div class=\"aira-alert aira-alert--success\">");
-                    out.println("            <p>Agenda time matches scheduled meeting length.</p>");
-                    out.println("          </div>");
-                }
+            String durationHtml = durationAlertHtml(items, meeting);
+            if (!durationHtml.isEmpty()) {
+                out.println("          <div id=\"agenda-duration\">" + durationHtml + "</div>");
+            }
+
+            if (canEdit) {
+                out.println("          " + progressLineHtml(contextPath, meeting, items, editOverride));
             }
 
             // --- AGENDA TABLE ---
@@ -2859,7 +3052,8 @@ public class EsAgendaServlet extends HttpServlet {
             out.println("            <tbody>");
 
             // Calculate item time ranges
-            LocalDateTime cursor = meeting.getScheduledStart();
+            Map<Long, String> itemTimeRanges = itemTimeRanges(items, meeting.getScheduledStart(), meetingZone,
+                    viewerZone);
 
             for (int i = 0; i < items.size(); i++) {
                 EsMeetingAgendaItem item = items.get(i);
@@ -2921,14 +3115,6 @@ public class EsAgendaServlet extends HttpServlet {
                 }
 
                 // Topic / Time column
-                int itemMinutes = item.getTimeMinutes() != null ? item.getTimeMinutes() : 0;
-                String itemTimeRange = "";
-                if (cursor != null && !isPostponedItem) {
-                    ZonedDateTime itemStart = ZonedDateTime.of(cursor, meetingZone).withZoneSameInstant(viewerZone);
-                    ZonedDateTime itemEnd = itemStart.plusMinutes(itemMinutes);
-                    itemTimeRange = DISPLAY_TIME_FMT.format(itemStart) + "–" + DISPLAY_TIME_FMT.format(itemEnd);
-                }
-
                 if (canEdit) {
                     out.println("                <td class=\"click-to-edit\" onclick=\"esShowEdit('item-"
                             + item.getEsMeetingAgendaItemId() + "')\" title=\"Click to edit\">");
@@ -2958,13 +3144,8 @@ public class EsAgendaServlet extends HttpServlet {
                         out.println("          <div class=\"agenda-topic-engagement\">" + engLine + "</div>");
                     }
                 }
-                if (!itemTimeRange.isEmpty()) {
-                    out.println("          <div class=\"agenda-item-time\">" + escapeHtml(itemTimeRange) + "</div>");
-                }
-                if (item.getTimeMinutes() != null && !isPostponedItem) {
-                    out.println("                  <div class=\"agenda-item-duration aira-no-print\">"
-                            + item.getTimeMinutes() + " min</div>");
-                }
+                out.println("          <div data-agenda-time>"
+                        + itemTimeHtml(item, itemTimeRanges.get(item.getEsMeetingAgendaItemId())) + "</div>");
                 out.println("                </td>");
 
                 // Agenda text column
@@ -3376,60 +3557,14 @@ public class EsAgendaServlet extends HttpServlet {
 
                 // Status column (editor only)
                 if (isEditor) {
-                    String statusLabel = titleCase(item.getStatus().name());
-                    String badgeVariant = agendaItemStatusBadgeVariant(item.getStatus());
-                    out.println("                <td class=\"aira-no-print\">");
-                    if (canEdit) {
-                        List<AgendaItemStatus> transitions = validItemTransitions(item.getStatus());
-                        if (!transitions.isEmpty()) {
-                            out.println("                  <span class=\"aira-badge " + badgeVariant
-                                    + " click-to-edit\" onclick=\"document.getElementById('status-"
-                                    + item.getEsMeetingAgendaItemId()
-                                    + "-form').style.display=''\" title=\"Click to change status\">"
-                                    + escapeHtml(statusLabel) + "</span>");
-                            out.println("                  <div id=\"status-" + item.getEsMeetingAgendaItemId()
-                                    + "-form\" class=\"aira-stack aira-stack--compact\" style=\"display:none;margin-top:0.3rem\">");
-                            for (AgendaItemStatus ts : transitions) {
-                                String tsLabel = titleCase(ts.name());
-                                out.println("                    <form method=\"post\" action=\"" + contextPath
-                                        + "/es/agenda\">");
-                                out.println("                      <input type=\"hidden\" name=\"meetingId\" value=\""
-                                        + meeting.getEsMeetingId() + "\">");
-                                out.println(
-                                        "                      <input type=\"hidden\" name=\"action\" value=\"updateItemStatus\">");
-                                out.println("                      <input type=\"hidden\" name=\"itemId\" value=\""
-                                        + item.getEsMeetingAgendaItemId() + "\">");
-                                out.println(
-                                        "                      <input type=\"hidden\" name=\"targetStatus\" value=\""
-                                                + ts.name()
-                                                + "\">");
-                                if (editOverride)
-                                    out.println(
-                                            "                      <input type=\"hidden\" name=\"edit\" value=\"true\">");
-                                out.println(
-                                        "                      <button class=\"aira-button aira-button--secondary aira-button--small\" type=\"submit\">"
-                                                + escapeHtml(tsLabel) + "</button>");
-                                out.println("                    </form>");
-                            }
-                            out.println("                  </div>");
-                        } else {
-                            out.println("                  <span class=\"aira-badge " + badgeVariant + "\">"
-                                    + escapeHtml(statusLabel) + "</span>");
-                        }
-                    } else {
-                        out.println("                  <span class=\"aira-badge " + badgeVariant + "\">"
-                                + escapeHtml(statusLabel) + "</span>");
-                    }
-                    out.println("                </td>");
+                    out.println("                <td class=\"aira-no-print\" data-agenda-status=\""
+                            + item.getStatus().name() + "\">"
+                            + (canEdit ? itemStatusFormHtml(contextPath, item, editOverride)
+                                    : itemStatusBadgeHtml(item))
+                            + "</td>");
                 }
 
                 out.println("              </tr>");
-
-                // Advance cursor (skip postponed — their slot is no longer part of this
-                // meeting)
-                if (!isPostponedItem && cursor != null) {
-                    cursor = cursor.plusMinutes(itemMinutes);
-                }
             }
 
             if (items.isEmpty()) {
@@ -3892,6 +4027,9 @@ public class EsAgendaServlet extends HttpServlet {
             out.println("<script src=\"" + contextPath + "/js/agenda-live.js\"></script>");
             renderNotice(out, savedMsg, errorMsg);
             out.println("<script src=\"" + contextPath + "/js/agenda-notice.js\"></script>");
+            if (canEdit) {
+                out.println("<script src=\"" + contextPath + "/js/agenda-status.js\"></script>");
+            }
 
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
@@ -4273,7 +4411,7 @@ public class EsAgendaServlet extends HttpServlet {
         return sb.toString();
     }
 
-    private List<AgendaItemStatus> validItemTransitions(AgendaItemStatus from) {
+    private static List<AgendaItemStatus> validItemTransitions(AgendaItemStatus from) {
         switch (from) {
             case DRAFT:
                 return List.of(AgendaItemStatus.PROPOSED, AgendaItemStatus.ACCEPTED,
