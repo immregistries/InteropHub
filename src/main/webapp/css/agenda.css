@@ -146,3 +146,18 @@
     padding-left: 1rem;
   }
 }
+
+/* After a save the page comes back at the changed row; leave a little of the
+   row above it in view. */
+.agenda-main-table tr[id] {
+  scroll-margin-top: 4rem;
+}
+
+/* Fade for the shared aira-toast; agenda-notice.js hides it afterwards. */
+#agenda-notice {
+  transition: opacity 0.6s;
+}
+
+#agenda-notice.agenda-notice-fading {
+  opacity: 0;
+}

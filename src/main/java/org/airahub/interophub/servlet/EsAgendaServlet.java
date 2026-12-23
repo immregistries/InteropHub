@@ -87,6 +87,16 @@ import org.json.JSONObject;
 public class EsAgendaServlet extends HttpServlet {
 
     private static final Logger LOGGER = Logger.getLogger(EsAgendaServlet.class.getName());
+
+    // Ids of the parts of the page a save goes back to; agenda items use agendaItemAnchor.
+    private static final String ANCHOR_SUGGESTION = "agenda-suggestion";
+    private static final String ANCHOR_INVITATIONS = "agenda-invitations";
+    private static final String ANCHOR_DETAILS = "agenda-details";
+    private static final String ANCHOR_INFORMATION = "agenda-information";
+    private static final String ANCHOR_RSVP = "agenda-rsvp";
+    private static final String ANCHOR_AGENDA = "agenda-items";
+    private static final String ANCHOR_ADD_ITEM = "agenda-add-item";
+
     private static final DateTimeFormatter DATE_PARSE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_PARSE_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DISPLAY_DATE_FMT = DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.ENGLISH);
@@ -415,10 +425,11 @@ public class EsAgendaServlet extends HttpServlet {
                     invites.withdraw(meeting.getEsTopicMeetingId(), user);
                 }
             } catch (IllegalArgumentException ex) {
-                redirectBackWithError(response, contextPath, meetingId, editOverride, ex.getMessage());
+                redirectBackWithError(response, contextPath, meetingId, editOverride, ex.getMessage(),
+                        ANCHOR_DETAILS);
                 return;
             }
-            redirectBack(response, contextPath, meetingId, editOverride);
+            redirectBack(response, contextPath, meetingId, editOverride, ANCHOR_DETAILS);
             return;
         }
 
@@ -584,10 +595,11 @@ public class EsAgendaServlet extends HttpServlet {
         try {
             new CalendarManagementService().setMeeting(meeting, next);
         } catch (IllegalArgumentException ex) {
-            redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride, ex.getMessage());
+            redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride, ex.getMessage(),
+                    ANCHOR_DETAILS);
             return;
         }
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
     }
 
     private void handleUpdateMeetingName(HttpServletRequest request, HttpServletResponse response,
@@ -595,19 +607,20 @@ public class EsAgendaServlet extends HttpServlet {
         String name = trimToNull(request.getParameter("name"));
         if (name == null) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting name is required.");
+                    "Meeting name is required.", ANCHOR_DETAILS);
             return;
         }
         meeting.setMeetingName(name);
         meetingDao.saveOrUpdate(meeting);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
     }
 
     private void handleUpdateMeetingDate(HttpServletRequest request, HttpServletResponse response,
             String contextPath, EsMeeting meeting, boolean editOverride) throws IOException {
         String dateRaw = trimToNull(request.getParameter("date"));
         if (dateRaw == null) {
-            redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride, "Date is required.");
+            redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride, "Date is required.",
+                    ANCHOR_DETAILS);
             return;
         }
         LocalDate newDate;
@@ -615,7 +628,7 @@ public class EsAgendaServlet extends HttpServlet {
             newDate = LocalDate.parse(dateRaw, DATE_PARSE_FMT);
         } catch (DateTimeParseException ex) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid date format.");
+                    "Invalid date format.", ANCHOR_DETAILS);
             return;
         }
         LocalTime existingStartTime = meeting.getScheduledStart() != null
@@ -624,7 +637,7 @@ public class EsAgendaServlet extends HttpServlet {
         LocalDateTime newStart = newDate.atTime(existingStartTime);
         if (isInPast(newStart, meeting)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting date cannot be in the past.");
+                    "Meeting date cannot be in the past.", ANCHOR_DETAILS);
             return;
         }
         if (meeting.getScheduledEnd() != null && meeting.getScheduledStart() != null) {
@@ -635,7 +648,7 @@ public class EsAgendaServlet extends HttpServlet {
         meetingDao.saveOrUpdate(meeting);
         // Standing calendar invites follow the new time (Section 7.4).
         MeetingInviteService.kick();
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
     }
 
     private void handleUpdateMeetingTime(HttpServletRequest request, HttpServletResponse response,
@@ -644,7 +657,7 @@ public class EsAgendaServlet extends HttpServlet {
         String endTimeRaw = trimToNull(request.getParameter("endTime"));
         if (startTimeRaw == null) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Start time is required.");
+                    "Start time is required.", ANCHOR_DETAILS);
             return;
         }
         LocalTime newStart;
@@ -652,7 +665,7 @@ public class EsAgendaServlet extends HttpServlet {
             newStart = LocalTime.parse(startTimeRaw, TIME_PARSE_FMT);
         } catch (DateTimeParseException ex) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid start time format (use HH:mm).");
+                    "Invalid start time format (use HH:mm).", ANCHOR_DETAILS);
             return;
         }
         LocalDate existingDate = meeting.getScheduledStart() != null
@@ -661,7 +674,7 @@ public class EsAgendaServlet extends HttpServlet {
         LocalDateTime newMeetingStart = existingDate.atTime(newStart);
         if (isInPast(newMeetingStart, meeting)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting time cannot be in the past.");
+                    "Meeting time cannot be in the past.", ANCHOR_DETAILS);
             return;
         }
         meeting.setScheduledStart(newMeetingStart);
@@ -671,7 +684,7 @@ public class EsAgendaServlet extends HttpServlet {
                 meeting.setScheduledEnd(existingDate.atTime(newEnd));
             } catch (DateTimeParseException ex) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "Invalid end time format (use HH:mm).");
+                        "Invalid end time format (use HH:mm).", ANCHOR_DETAILS);
                 return;
             }
         } else {
@@ -680,7 +693,7 @@ public class EsAgendaServlet extends HttpServlet {
         meetingDao.saveOrUpdate(meeting);
         // Standing calendar invites follow the new time (Section 7.4).
         MeetingInviteService.kick();
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
     }
 
     private void handleUpdateMeetingTimezone(HttpServletRequest request, HttpServletResponse response,
@@ -688,14 +701,14 @@ public class EsAgendaServlet extends HttpServlet {
         String tz = trimToNull(request.getParameter("timezoneId"));
         if (tz == null || !ViewerTimeZones.isValid(tz)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid or unsupported timezone.");
+                    "Invalid or unsupported timezone.", ANCHOR_DETAILS);
             return;
         }
         meeting.setTimezoneId(tz);
         meetingDao.saveOrUpdate(meeting);
         // Standing calendar invites follow the new time (Section 7.4).
         MeetingInviteService.kick();
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
     }
 
     private void handleUpdateMeetingTimeAndTimezone(HttpServletRequest request, HttpServletResponse response,
@@ -709,7 +722,7 @@ public class EsAgendaServlet extends HttpServlet {
         String startTimeRaw = trimToNull(request.getParameter("startTime"));
         if (startTimeRaw == null) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Start time is required.");
+                    "Start time is required.", ANCHOR_DETAILS);
             return;
         }
         LocalTime newStart;
@@ -717,7 +730,7 @@ public class EsAgendaServlet extends HttpServlet {
             newStart = LocalTime.parse(startTimeRaw, TIME_PARSE_FMT);
         } catch (DateTimeParseException ex) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid start time format (use HH:mm).");
+                    "Invalid start time format (use HH:mm).", ANCHOR_DETAILS);
             return;
         }
         LocalDate existingDate = meeting.getScheduledStart() != null
@@ -726,7 +739,7 @@ public class EsAgendaServlet extends HttpServlet {
         LocalDateTime newMeetingStart = existingDate.atTime(newStart);
         if (isInPast(newMeetingStart, meeting)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting time cannot be in the past.");
+                    "Meeting time cannot be in the past.", ANCHOR_DETAILS);
             return;
         }
         meeting.setScheduledStart(newMeetingStart);
@@ -738,7 +751,7 @@ public class EsAgendaServlet extends HttpServlet {
                 meeting.setScheduledEnd(existingDate.atTime(newEnd));
             } catch (DateTimeParseException ex) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "Invalid end time format (use HH:mm).");
+                        "Invalid end time format (use HH:mm).", ANCHOR_DETAILS);
                 return;
             }
         } else {
@@ -753,7 +766,7 @@ public class EsAgendaServlet extends HttpServlet {
             user.setTimezoneId(viewerTzRaw);
             userDao.saveOrUpdate(user);
         }
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
     }
 
     private void handleUpdateMeetingDescription(HttpServletRequest request, HttpServletResponse response,
@@ -761,7 +774,7 @@ public class EsAgendaServlet extends HttpServlet {
         String desc = trimToNull(request.getParameter("description"));
         meeting.setMeetingDescription(desc);
         meetingDao.saveOrUpdate(meeting);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INFORMATION);
     }
 
     private void handleUpdateMeetingOnlineInfo(HttpServletRequest request, HttpServletResponse response,
@@ -769,7 +782,7 @@ public class EsAgendaServlet extends HttpServlet {
         meeting.setOnlineMeetingUrl(trimToNull(request.getParameter("onlineMeetingUrl")));
         meeting.setOnlineMeetingDetails(trimToNull(request.getParameter("onlineMeetingDetails")));
         meetingDao.saveOrUpdate(meeting);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INFORMATION);
     }
 
     private void handleUpdateMeetingRoles(HttpServletRequest request, HttpServletResponse response,
@@ -777,7 +790,7 @@ public class EsAgendaServlet extends HttpServlet {
         meeting.setDesignatedChairUserId(parseId(trimToNull(request.getParameter("chairUserId"))));
         meeting.setDesignatedScribeUserId(parseId(trimToNull(request.getParameter("scribeUserId"))));
         meetingDao.saveOrUpdate(meeting);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INFORMATION);
     }
 
     private void handleUpdateViewerTimezone(HttpServletRequest request, HttpServletResponse response,
@@ -815,19 +828,19 @@ public class EsAgendaServlet extends HttpServlet {
         EsTopicSpace hostSpace = findMeetingHostSpace(meeting);
         if (hostSpace == null) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting host Topic Space could not be resolved.");
+                    "Meeting host Topic Space could not be resolved.", ANCHOR_ADD_ITEM);
             return;
         }
         if (topicId != null) {
             EsTopic linkedTopic = topicDao.findById(topicId).orElse(null);
             if (linkedTopic == null) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "Selected topic was not found.");
+                        "Selected topic was not found.", ANCHOR_ADD_ITEM);
                 return;
             }
             if (!isTopicAllowedForMeetingHost(linkedTopic, hostSpace)) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "Selected topic is not allowed for this meeting's host Topic Space.");
+                        "Selected topic is not allowed for this meeting's host Topic Space.", ANCHOR_ADD_ITEM);
                 return;
             }
         }
@@ -866,20 +879,21 @@ public class EsAgendaServlet extends HttpServlet {
         if (topicId != null) {
             newItem.setEsTopicId(topicId);
         }
-        agendaItemDao.save(newItem);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        EsMeetingAgendaItem saved = agendaItemDao.save(newItem);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride,
+                saved != null ? agendaItemAnchor(saved.getEsMeetingAgendaItemId()) : ANCHOR_AGENDA);
     }
 
     private void handleUpdateAgendaItem(HttpServletRequest request, HttpServletResponse response,
             String contextPath, EsMeeting meeting, boolean editOverride) throws IOException {
         Long itemId = parseId(trimToNull(request.getParameter("itemId")));
         if (itemId == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         EsMeetingAgendaItem item = agendaItemDao.findById(itemId).orElse(null);
         if (item == null || !meeting.getEsMeetingId().equals(item.getEsMeetingId())) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         String title = trimToNull(request.getParameter("title"));
@@ -907,7 +921,7 @@ public class EsAgendaServlet extends HttpServlet {
             item.setLinkTitle(trimToNull(request.getParameter("linkTitle")));
         }
         agendaItemDao.saveOrUpdate(item);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
     }
 
     private void handleMoveItem(HttpServletRequest request, HttpServletResponse response,
@@ -915,7 +929,7 @@ public class EsAgendaServlet extends HttpServlet {
             boolean editOverride, boolean moveUp) throws IOException {
         Long itemId = parseId(trimToNull(request.getParameter("itemId")));
         if (itemId == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         // Find the item and its neighbor in the ordered list
@@ -927,12 +941,12 @@ public class EsAgendaServlet extends HttpServlet {
             }
         }
         if (idx < 0) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         int neighborIdx = moveUp ? idx - 1 : idx + 1;
         if (neighborIdx < 0 || neighborIdx >= items.size()) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         EsMeetingAgendaItem item = items.get(idx);
@@ -947,7 +961,7 @@ public class EsAgendaServlet extends HttpServlet {
         reorderMap.put(item.getEsMeetingAgendaItemId(), neighborOrder);
         reorderMap.put(neighbor.getEsMeetingAgendaItemId(), itemOrder);
         agendaItemDao.reorderItems(reorderMap);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
     }
 
     private void handleCancelAgendaItem(HttpServletRequest request, HttpServletResponse response,
@@ -959,7 +973,8 @@ public class EsAgendaServlet extends HttpServlet {
                 agendaItemDao.cancelItem(itemId);
             }
         }
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride,
+                nearestShownItemAnchor(meeting.getEsMeetingId(), itemId));
     }
 
     private void handleUpdateItemStatus(HttpServletRequest request, HttpServletResponse response,
@@ -967,29 +982,32 @@ public class EsAgendaServlet extends HttpServlet {
         Long itemId = parseId(trimToNull(request.getParameter("itemId")));
         String targetStatusRaw = trimToNull(request.getParameter("targetStatus"));
         if (itemId == null || targetStatusRaw == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         EsMeetingAgendaItem item = agendaItemDao.findById(itemId).orElse(null);
         if (item == null || !meeting.getEsMeetingId().equals(item.getEsMeetingId())) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         AgendaItemStatus targetStatus;
         try {
             targetStatus = AgendaItemStatus.valueOf(targetStatusRaw);
         } catch (IllegalArgumentException ex) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         AgendaItemStatus current = item.getStatus();
         if (!isValidItemStatusTransition(current, targetStatus)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid status transition: " + current + " → " + targetStatus);
+                    "Invalid status transition: " + current + " → " + targetStatus, agendaItemAnchor(itemId));
             return;
         }
         applyItemStatusTransition(item, targetStatus);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride,
+                targetStatus == AgendaItemStatus.CANCELLED
+                        ? nearestShownItemAnchor(meeting.getEsMeetingId(), itemId)
+                        : agendaItemAnchor(itemId));
     }
 
     private boolean isValidItemStatusTransition(AgendaItemStatus from, AgendaItemStatus to) {
@@ -1046,7 +1064,7 @@ public class EsAgendaServlet extends HttpServlet {
             User user, boolean editOverride) throws IOException {
         String targetStatusRaw = trimToNull(request.getParameter("targetStatus"));
         if (targetStatusRaw == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_DETAILS);
             return;
         }
         MeetingStatus targetStatus;
@@ -1054,13 +1072,13 @@ public class EsAgendaServlet extends HttpServlet {
             targetStatus = MeetingStatus.valueOf(targetStatusRaw);
         } catch (IllegalArgumentException ex) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Unknown meeting status.");
+                    "Unknown meeting status.", ANCHOR_DETAILS);
             return;
         }
         MeetingStatus current = meeting.getStatus();
         if (!isValidMeetingStatusTransition(current, targetStatus)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid meeting status transition: " + current + " → " + targetStatus);
+                    "Invalid meeting status transition: " + current + " → " + targetStatus, ANCHOR_DETAILS);
             return;
         }
         // Finalization requires no items still in DRAFT or PROPOSED
@@ -1070,14 +1088,15 @@ public class EsAgendaServlet extends HttpServlet {
                             || i.getStatus() == AgendaItemStatus.PROPOSED);
             if (blocked) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "This meeting cannot be finalized until all draft and proposed agenda items are resolved.");
+                        "This meeting cannot be finalized until all draft and proposed agenda items are resolved.",
+                        ANCHOR_DETAILS);
                 return;
             }
         }
         // Completion requires meeting to have already started
         if (targetStatus == MeetingStatus.COMPLETED && !isMeetingStarted(meeting)) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "This meeting cannot be marked complete before it has started.");
+                    "This meeting cannot be marked complete before it has started.", ANCHOR_DETAILS);
             return;
         }
         applyMeetingStatusTransition(meeting, targetStatus,
@@ -1165,12 +1184,12 @@ public class EsAgendaServlet extends HttpServlet {
             String contextPath, EsMeeting meeting, User currentUser, boolean editOverride) throws IOException {
         Long itemId = parseId(trimToNull(request.getParameter("itemId")));
         if (itemId == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
         EsMeetingAgendaItem item = agendaItemDao.findById(itemId).orElse(null);
         if (item == null || !meeting.getEsMeetingId().equals(item.getEsMeetingId())) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
             return;
         }
 
@@ -1190,7 +1209,7 @@ public class EsAgendaServlet extends HttpServlet {
             User u = userDao.findById(userId).orElse(null);
             if (u == null) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "User not found.");
+                        "User not found.", agendaItemAnchor(itemId));
                 return;
             }
             email = u.getEmail();
@@ -1200,7 +1219,7 @@ public class EsAgendaServlet extends HttpServlet {
             displayName = trimToNull(request.getParameter("displayName"));
             if (email == null) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "Email is required.");
+                        "Email is required.", agendaItemAnchor(itemId));
                 return;
             }
         }
@@ -1213,7 +1232,7 @@ public class EsAgendaServlet extends HttpServlet {
                     && existing.getStatus() != EsAgendaItemPresenter.PresenterStatus.DECLINED
                     && emailNormalized.equals(existing.getEmailNormalized())) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "This presenter is already on the agenda item.");
+                        "This presenter is already on the agenda item.", agendaItemAnchor(itemId));
                 return;
             }
         }
@@ -1248,7 +1267,7 @@ public class EsAgendaServlet extends HttpServlet {
         if (status == EsAgendaItemPresenter.PresenterStatus.INVITED) {
             sendPresenterInvitationEmail(email, displayName, item, meeting, role);
         }
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, agendaItemAnchor(itemId));
     }
 
     private void handleAcceptPresenter(HttpServletRequest request, HttpServletResponse response,
@@ -1256,11 +1275,11 @@ public class EsAgendaServlet extends HttpServlet {
         Long presenterId = parseId(trimToNull(request.getParameter("presenterId")));
         EsAgendaItemPresenter p = validatePresenterForMeeting(presenterId, meeting);
         if (p == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
             return;
         }
         presenterDao.acceptInvitation(presenterId);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
     }
 
     private void handleRemovePresenter(HttpServletRequest request, HttpServletResponse response,
@@ -1268,11 +1287,11 @@ public class EsAgendaServlet extends HttpServlet {
         Long presenterId = parseId(trimToNull(request.getParameter("presenterId")));
         EsAgendaItemPresenter p = validatePresenterForMeeting(presenterId, meeting);
         if (p == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
             return;
         }
         presenterDao.removePresenter(presenterId);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
     }
 
     private void handleUpdatePresenterRole(HttpServletRequest request, HttpServletResponse response,
@@ -1280,12 +1299,12 @@ public class EsAgendaServlet extends HttpServlet {
         Long presenterId = parseId(trimToNull(request.getParameter("presenterId")));
         EsAgendaItemPresenter p = validatePresenterForMeeting(presenterId, meeting);
         if (p == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
             return;
         }
         String roleRaw = trimToNull(request.getParameter("presenterRole"));
         if (roleRaw == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
             return;
         }
         EsAgendaItemPresenter.PresenterRole role;
@@ -1293,30 +1312,30 @@ public class EsAgendaServlet extends HttpServlet {
             role = EsAgendaItemPresenter.PresenterRole.valueOf(roleRaw);
         } catch (IllegalArgumentException ex) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid presenter role.");
+                    "Invalid presenter role.", presenterItemAnchor(p));
             return;
         }
         presenterDao.updateRole(presenterId, role);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, presenterItemAnchor(p));
     }
 
     private void handlePresenterAccept(HttpServletRequest request, HttpServletResponse response,
             String contextPath, EsMeeting meeting, User currentUser, boolean editOverride) throws IOException {
         Long presenterId = parseId(trimToNull(request.getParameter("presenterId")));
         if (presenterId == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INVITATIONS);
             return;
         }
         EsAgendaItemPresenter p = presenterDao.findById(presenterId).orElse(null);
         if (p == null || !meeting.getEsMeetingId().equals(
                 agendaItemDao.findById(p.getEsMeetingAgendaItemId()).map(EsMeetingAgendaItem::getEsMeetingId)
                         .orElse(null))) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INVITATIONS);
             return;
         }
         if (currentUser.getUserId() == null || !currentUser.getUserId().equals(p.getUserId())) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "You can only respond to your own invitations.");
+                    "You can only respond to your own invitations.", ANCHOR_INVITATIONS);
             return;
         }
         String roleRaw = trimToNull(request.getParameter("presenterRole"));
@@ -1328,31 +1347,31 @@ public class EsAgendaServlet extends HttpServlet {
             }
         }
         presenterDao.acceptInvitation(presenterId);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INVITATIONS);
     }
 
     private void handlePresenterDecline(HttpServletRequest request, HttpServletResponse response,
             String contextPath, EsMeeting meeting, User currentUser, boolean editOverride) throws IOException {
         Long presenterId = parseId(trimToNull(request.getParameter("presenterId")));
         if (presenterId == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INVITATIONS);
             return;
         }
         EsAgendaItemPresenter p = presenterDao.findById(presenterId).orElse(null);
         if (p == null || !meeting.getEsMeetingId().equals(
                 agendaItemDao.findById(p.getEsMeetingAgendaItemId()).map(EsMeetingAgendaItem::getEsMeetingId)
                         .orElse(null))) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INVITATIONS);
             return;
         }
         if (currentUser.getUserId() == null || !currentUser.getUserId().equals(p.getUserId())) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "You can only respond to your own invitations.");
+                    "You can only respond to your own invitations.", ANCHOR_INVITATIONS);
             return;
         }
         String responseNote = trimToNull(request.getParameter("responseNote"));
         presenterDao.declineInvitation(presenterId, responseNote);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_INVITATIONS);
     }
 
     /**
@@ -1368,12 +1387,12 @@ public class EsAgendaServlet extends HttpServlet {
             rsvpResponse = MeetingRsvpResponse.valueOf(trimToNull(request.getParameter("response")));
         } catch (Exception ex) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Invalid RSVP response.");
+                    "Invalid RSVP response.", ANCHOR_RSVP);
             return;
         }
         String note = trimToNull(request.getParameter("rsvpNote"));
         rsvpDao.setRsvp(meeting.getEsMeetingId(), user.getUserId(), rsvpResponse, note);
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_RSVP);
     }
 
     private void sendPresenterInvitationEmail(String recipientEmail, String recipientName,
@@ -1437,25 +1456,26 @@ public class EsAgendaServlet extends HttpServlet {
             User user, boolean editOverride) throws IOException {
         Long sourceItemId = parseId(trimToNull(request.getParameter("sourceItemId")));
         if (sourceItemId == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_ADD_ITEM);
             return;
         }
         EsMeetingAgendaItem src = agendaItemDao.findById(sourceItemId).orElse(null);
         if (src == null) {
-            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+            redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride, ANCHOR_ADD_ITEM);
             return;
         }
         EsTopicSpace hostSpace = findMeetingHostSpace(meeting);
         if (hostSpace == null) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Meeting host Topic Space could not be resolved.");
+                    "Meeting host Topic Space could not be resolved.", ANCHOR_ADD_ITEM);
             return;
         }
         if (src.getEsTopicId() != null) {
             EsTopic linkedTopic = topicDao.findById(src.getEsTopicId()).orElse(null);
             if (linkedTopic == null || !isTopicAllowedForMeetingHost(linkedTopic, hostSpace)) {
                 redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                        "This agenda item cannot be copied because its linked topic is not allowed for this meeting host.");
+                        "This agenda item cannot be copied because its linked topic is not allowed for this meeting host.",
+                        ANCHOR_ADD_ITEM);
                 return;
             }
         }
@@ -1464,7 +1484,7 @@ public class EsAgendaServlet extends HttpServlet {
         if (srcMeeting == null
                 || !meeting.getEsTopicMeetingId().equals(srcMeeting.getEsTopicMeetingId())) {
             redirectBackWithError(response, contextPath, meeting.getEsMeetingId(), editOverride,
-                    "Source item does not belong to this meeting series.");
+                    "Source item does not belong to this meeting series.", ANCHOR_ADD_ITEM);
             return;
         }
         // Compute insertion order — before Wrap Up if present (same logic as
@@ -1533,7 +1553,8 @@ public class EsAgendaServlet extends HttpServlet {
                 presenterDao.save(np);
             }
         }
-        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride);
+        redirectBack(response, contextPath, meeting.getEsMeetingId(), editOverride,
+                saved != null ? agendaItemAnchor(saved.getEsMeetingAgendaItemId()) : ANCHOR_AGENDA);
     }
 
     private void createDefaultAgendaItems(EsMeeting meeting) {
@@ -1594,23 +1615,67 @@ public class EsAgendaServlet extends HttpServlet {
 
     private void redirectBack(HttpServletResponse response, String contextPath, Long meetingId,
             boolean editOverride) throws IOException {
-        String url = contextPath + "/es/agenda?meetingId=" + meetingId + "&saved=1";
-        if (editOverride) {
-            url += "&edit=true";
-        }
-        response.sendRedirect(url);
+        redirectBack(response, contextPath, meetingId, editOverride, null);
     }
 
+    /** Goes back to the agenda after a save, at the part of the page that was changed. */
+    private void redirectBack(HttpServletResponse response, String contextPath, Long meetingId,
+            boolean editOverride, String anchor) throws IOException {
+        response.sendRedirect(agendaUrl(contextPath, meetingId, "saved=1", editOverride, null, anchor));
+    }
+
+    /** A suggested next message is what the editor needs to see next, so it wins over the Details panel. */
     private void redirectBackWithSuggest(HttpServletResponse response, String contextPath,
             Long meetingId, boolean editOverride, String suggestType) throws IOException {
-        String url = contextPath + "/es/agenda?meetingId=" + meetingId + "&saved=1";
+        response.sendRedirect(agendaUrl(contextPath, meetingId, "saved=1", editOverride, suggestType,
+                suggestType != null ? ANCHOR_SUGGESTION : ANCHOR_DETAILS));
+    }
+
+    static String agendaUrl(String contextPath, Long meetingId, String outcome, boolean editOverride,
+            String suggestType, String anchor) {
+        String url = contextPath + "/es/agenda?meetingId=" + meetingId + "&" + outcome;
         if (editOverride) {
             url += "&edit=true";
         }
         if (suggestType != null) {
             url += "&suggest=" + URLEncoder.encode(suggestType, StandardCharsets.UTF_8);
         }
-        response.sendRedirect(url);
+        return anchor == null ? url : url + "#" + anchor;
+    }
+
+    /** The id of an agenda item's row, or null when there is no item to go back to. */
+    static String agendaItemAnchor(Long itemId) {
+        return itemId == null ? null : "agenda-item-" + itemId;
+    }
+
+    private static String presenterItemAnchor(EsAgendaItemPresenter presenter) {
+        return presenter == null ? null : agendaItemAnchor(presenter.getEsMeetingAgendaItemId());
+    }
+
+    private String nearestShownItemAnchor(Long meetingId, Long itemId) {
+        return nearestShownItemAnchor(agendaItemDao.findByMeetingIdOrdered(meetingId), itemId);
+    }
+
+    /**
+     * A cancelled item has no row any more, so go to the item that took its place:
+     * the next one shown, or the one before it when it was last.
+     */
+    static String nearestShownItemAnchor(List<EsMeetingAgendaItem> items, Long itemId) {
+        Long before = null;
+        boolean passed = false;
+        for (EsMeetingAgendaItem item : items) {
+            if (item.getEsMeetingAgendaItemId().equals(itemId)) {
+                passed = true;
+            }
+            if (item.getStatus() == AgendaItemStatus.CANCELLED) {
+                continue;
+            }
+            if (passed) {
+                return agendaItemAnchor(item.getEsMeetingAgendaItemId());
+            }
+            before = item.getEsMeetingAgendaItemId();
+        }
+        return before == null ? ANCHOR_AGENDA : agendaItemAnchor(before);
     }
 
     private String buildSuggestBanner(String contextPath, Long meetingId, String suggestType) {
@@ -1657,12 +1722,13 @@ public class EsAgendaServlet extends HttpServlet {
 
     private void redirectBackWithError(HttpServletResponse response, String contextPath, Long meetingId,
             boolean editOverride, String errorMsg) throws IOException {
-        String url = contextPath + "/es/agenda?meetingId=" + meetingId
-                + "&err=" + URLEncoder.encode(errorMsg, StandardCharsets.UTF_8);
-        if (editOverride) {
-            url += "&edit=true";
-        }
-        response.sendRedirect(url);
+        redirectBackWithError(response, contextPath, meetingId, editOverride, errorMsg, null);
+    }
+
+    private void redirectBackWithError(HttpServletResponse response, String contextPath, Long meetingId,
+            boolean editOverride, String errorMsg, String anchor) throws IOException {
+        response.sendRedirect(agendaUrl(contextPath, meetingId,
+                "err=" + URLEncoder.encode(errorMsg, StandardCharsets.UTF_8), editOverride, null, anchor));
     }
 
     // =========================================================================
@@ -2141,12 +2207,9 @@ public class EsAgendaServlet extends HttpServlet {
             }
 
             // Messages
-            if (savedMsg != null) {
-                out.println("      <div class=\"aira-alert aira-alert--success aira-no-print\"><p>"
-                        + escapeHtml(savedMsg) + "</p></div>");
-            }
             if (suggestBanner != null) {
-                out.println("      <div class=\"aira-alert aira-alert--info aira-no-print\"><p>" + suggestBanner
+                out.println("      <div class=\"aira-alert aira-alert--info aira-no-print\" id=\""
+                        + ANCHOR_SUGGESTION + "\"><p>" + suggestBanner
                         + "</p></div>");
             }
             if (errorMsg != null) {
@@ -2165,7 +2228,7 @@ public class EsAgendaServlet extends HttpServlet {
 
             // --- YOUR AGENDA ITEMS BANNER ---
             if (!myInvitations.isEmpty()) {
-                out.println("      <section class=\"aira-panel aira-no-print\">");
+                out.println("      <section class=\"aira-panel aira-no-print\" id=\"" + ANCHOR_INVITATIONS + "\">");
                 out.println("        <h2 class=\"aira-section-title\">Your Agenda Items</h2>");
                 out.println(
                         "        <p class=\"aira-meta\">You have been added as a presenter. Please confirm or decline each item below.</p>");
@@ -2281,7 +2344,7 @@ public class EsAgendaServlet extends HttpServlet {
             TimeZoneLine.write(out, request, timeZone, user != null);
 
             // --- METADATA BLOCK ---
-            out.println("          <section class=\"aira-panel\">");
+            out.println("          <section class=\"aira-panel\" id=\"" + ANCHOR_DETAILS + "\">");
 
             // Meeting name (editable)
             if (canEdit) {
@@ -2512,7 +2575,7 @@ public class EsAgendaServlet extends HttpServlet {
             boolean hasChair = designatedChairUser != null;
             boolean hasScribe = designatedScribeUser != null;
             if (hasDescription || canEdit || hasOnlineMeetingUrl || hasSeriesLink || hasChair || hasScribe) {
-                out.println("          <section class=\"aira-panel\">");
+                out.println("          <section class=\"aira-panel\" id=\"" + ANCHOR_INFORMATION + "\">");
                 out.println("            <div class=\"aira-cluster aira-cluster--between\">");
                 out.println("              <h2 class=\"aira-section-title\">Meeting Information</h2>");
                 if (hasSeriesLink) {
@@ -2686,7 +2749,7 @@ public class EsAgendaServlet extends HttpServlet {
             // needs to self-sign when they actually attend
             // (docs/meeting-attendance-console-design.md, Phase 4).
             if (rsvpOpen && user != null) {
-                out.println("          <section class=\"aira-panel\">");
+                out.println("          <section class=\"aira-panel\" id=\"" + ANCHOR_RSVP + "\">");
                 out.println("            <h2 class=\"aira-section-title\">Will you attend?</h2>");
                 out.println("            <div class=\"aira-action-group\">");
                 out.println(rsvpButtonForm(contextPath, meeting.getEsMeetingId(), "COMING", "I plan to attend",
@@ -2779,7 +2842,7 @@ public class EsAgendaServlet extends HttpServlet {
             }
 
             // --- AGENDA TABLE ---
-            out.println("          <div class=\"aira-table-wrap\">");
+            out.println("          <div class=\"aira-table-wrap\" id=\"" + ANCHOR_AGENDA + "\">");
             out.println("          <table class=\"aira-table agenda-main-table"
                     + (!canEdit && !isEditor ? " agenda-main-table--readonly" : "") + "\">");
             out.println("            <thead>");
@@ -2813,7 +2876,8 @@ public class EsAgendaServlet extends HttpServlet {
                 List<EsRecordedOutcome> itemOutcomes = itemNote != null
                         ? recordedOutcomeDao.findByNoteIdOrdered(itemNote.getEsTopicNoteId())
                         : List.of();
-                out.println("              <tr class=\"" + (isCurrentItem ? "agenda-row-current" : "")
+                out.println("              <tr id=\"" + agendaItemAnchor(item.getEsMeetingAgendaItemId())
+                        + "\" class=\"" + (isCurrentItem ? "agenda-row-current" : "")
                         + "\" data-agenda-item-id=\"" + item.getEsMeetingAgendaItemId() + "\">");
 
                 // Controls column
@@ -3379,7 +3443,7 @@ public class EsAgendaServlet extends HttpServlet {
 
             // --- ADD AGENDA ITEM ---
             if (canEdit) {
-                out.println("          <section class=\"aira-panel aira-no-print\">");
+                out.println("          <section class=\"aira-panel aira-no-print\" id=\"" + ANCHOR_ADD_ITEM + "\">");
                 out.println("            <form class=\"aira-form\" method=\"post\" action=\"" + contextPath
                         + "/es/agenda\">");
                 out.println("              <input type=\"hidden\" name=\"meetingId\" value=\""
@@ -3826,10 +3890,32 @@ public class EsAgendaServlet extends HttpServlet {
             out.println("<script type=\"application/json\" id=\"agenda-live-config\">"
                     + escapeScriptData(agendaLiveConfigJson(contextPath, meeting)) + "</script>");
             out.println("<script src=\"" + contextPath + "/js/agenda-live.js\"></script>");
+            renderNotice(out, savedMsg, errorMsg);
+            out.println("<script src=\"" + contextPath + "/js/agenda-notice.js\"></script>");
 
             out.println(InteropAiraPageFactory.headerSearchScriptTag(contextPath));
             page.writeEnd(out);
         }
+    }
+
+    /**
+     * The result of a save, in a corner of the screen because the page comes back
+     * at the changed item rather than at the top. agenda-notice.js reveals it and
+     * fades out a confirmation; an error stays until it is closed, and is also in
+     * the alert at the top of the page.
+     */
+    static void renderNotice(PrintWriter out, String savedMsg, String errorMsg) {
+        String message = errorMsg != null ? errorMsg : savedMsg;
+        out.println("<div class=\"aira-toast-region\" role=\"status\" aria-live=\"polite\" aria-atomic=\"false\">");
+        if (message != null) {
+            out.println("  <div class=\"aira-toast aira-toast--" + (errorMsg != null ? "error" : "success")
+                    + "\" id=\"agenda-notice\"" + (errorMsg != null ? "" : " data-fades=\"1\"") + " hidden>");
+            out.println("    <p class=\"aira-toast__message\">" + escapeHtml(message) + "</p>");
+            out.println("    <button type=\"button\" class=\"aira-toast__dismiss\""
+                    + " aria-label=\"Dismiss notice\">&times;</button>");
+            out.println("  </div>");
+        }
+        out.println("</div>");
     }
 
     /**
